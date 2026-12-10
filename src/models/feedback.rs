@@ -1,0 +1,13 @@
+use laravel::model::model;
+use laravel::time::Timestamp;
+
+#[model]
+pub struct Feedback {
+    pub id: u64,
+    pub project_id: u64,
+    pub message: String,
+    pub email: Option<String>,
+    pub status: String,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}

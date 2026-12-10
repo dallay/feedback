@@ -1,0 +1,89 @@
+# Feedback System
+
+An owner-operated feedback inbox. The owner creates projects, registers exact website origins, embeds a project-scoped iframe widget, and reviews submissions in a private dashboard.
+
+## Requirements
+
+- Rust 1.99 or later.
+- Node.js 24 and npm.
+- PostgreSQL for application runtime.
+
+## Local setup
+
+1. Copy `.env.example` to `.env`.
+2. Set `APP_URL` to the application's URL and configure `DB_CONNECTION=postgres` and `DATABASE_URL` for an available PostgreSQL database. The example uses `postgres://postgres@127.0.0.1/feedback`.
+3. Generate an application key and run database migrations:
+
+   ```sh
+   cargo run -- key:generate
+   cargo run -- migrate
+   ```
+
+4. Create the first owner account:
+
+   ```sh
+   cargo run -- owner:provision
+   ```
+
+   The command prompts for the owner name and email. It reads the password without echoing it, asks for confirmation, and refuses to create another owner when a user already exists. The application has no public signup route or default credentials.
+
+5. Install frontend dependencies and start the application, queue worker, and Vite development server:
+
+   ```sh
+   npm install
+   npm run dev
+   ```
+
+## Embed a project
+
+1. Sign in and create a project.
+2. Add each exact website origin, including its scheme and any non-default port. Do not include a path, query, wildcard, or fragment.
+3. Copy the project snippet and add it to the host page:
+
+   ```html
+   <script src="https://feedback.example.com/feedback-loader.js" data-project-id="PROJECT_ID" async></script>
+   ```
+
+To set the widget language, add `data-locale="es"` or `data-locale="en"` to the script. Without a valid override, the loader uses the first supported English or Spanish browser language and falls back to English. The owner app starts in English and saves the EN/ES selection in browser storage.
+
+The project ID is public and is not a credential. The loader hosts the iframe on this application and sends submissions from the host page so the browser's exact `Origin` can be checked against the project allowlist. The iframe response uses the same allowlist in its `frame-ancestors` policy. Browser Origin checks do not prevent non-browser clients from forging the header; input validation and rate limits reduce abuse but do not make the identifier secret.
+
+## Try the local demo
+
+Use the sample page in `demo/index.html` to see the widget on a separate website origin. Complete [Local setup](#local-setup) first and keep the application running.
+
+1. From the project root, start the demo server:
+
+   ```sh
+   npm run demo
+   ```
+
+   The server selects an available port starting at `8080`. Use the URL it prints under `Available on` in the following steps.
+
+2. Sign in to the dashboard, then create or open the project you want to test. Add the exact origin printed by the demo server to the project's allowed origins. For example:
+
+   ```text
+   http://127.0.0.1:<port>
+   ```
+
+   Replace `<port>` with the port shown by the server. The scheme, hostname, and port must match. Do not add a path or trailing slash. `localhost` and `127.0.0.1` are different origins.
+
+3. In `demo/index.html`, replace the sample `data-project-id="1"` with your project's numeric ID. If the application does not run at `http://127.0.0.1:8000`, also update the widget script's `src` to use your application URL.
+4. Open the URL printed by the server (for example, `http://127.0.0.1:8080/`) in your browser and click the feedback button. Submit a test message, then confirm it appears in the project's dashboard.
+
+Do not open `demo/index.html` directly as a `file://` URL. The browser will not treat that as the allowed HTTP origin, so the widget will not load.
+
+## Verification
+
+The test application reads `DB_CONNECTION` and `DATABASE_URL` from the shell or `.env.testing` (or `.env` when `.env.testing` is absent). Run the backend tests with SQLite:
+
+```sh
+DB_CONNECTION=sqlite DATABASE_URL='sqlite://storage/app/test.sqlite?mode=rwc' cargo test --features laravel-rust/database-sqlite
+npm test
+npm run types:check
+npm run build
+```
+
+To run the Rust suite against PostgreSQL, set `DB_CONNECTION=postgres` and `DATABASE_URL` to a disposable test database URL. The PostgreSQL user needs permission to create databases; `refresh_database()` creates isolated numbered databases for tests.
+
+The Rust suite covers owner access, project and origin management, CORS and framing, anonymous submissions, validation, per-project rate limits, project isolation, filtering, and status changes.

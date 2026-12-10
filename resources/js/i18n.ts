@@ -1,0 +1,297 @@
+import { ref } from 'vue';
+
+export type Locale = 'en' | 'es';
+export type LocaleStorage = Pick<Storage, 'getItem' | 'setItem'>;
+
+const en = {
+    'language.label': 'Language',
+    'theme.label': 'Theme',
+    'theme.toggle': 'Toggle theme',
+    'theme.light': 'Light',
+    'theme.dark': 'Dark',
+    'theme.system': 'System',
+    'welcome.title': 'Feedback, made useful.',
+    'welcome.description': 'Collect clear website feedback and keep every project organized.',
+    'welcome.instructions': 'Create a project, allow the website origins you trust, and add the feedback loader to your site.',
+    'welcome.signIn': 'Owner sign in',
+    'auth.ownerSignIn': 'Owner sign in',
+    'auth.welcome': 'Welcome back',
+    'auth.description': 'Sign in to manage your projects and feedback.',
+    'auth.email': 'Email',
+    'auth.password': 'Password',
+    'auth.signIn': 'Sign in',
+    'auth.signingIn': 'Signing in…',
+    'nav.main': 'Main navigation',
+    'nav.inbox': 'Inbox',
+    'nav.projects': 'Projects',
+    'nav.signOut': 'Sign out',
+    'dashboard.greeting': 'Welcome,',
+    'dashboard.description': 'Review and organize messages from all your projects.',
+    'dashboard.messages': 'Messages',
+    'dashboard.filterStatus': 'Filter feedback by status',
+    'status.all': 'All',
+    'status.new': 'New',
+    'status.inProgress': 'In progress',
+    'status.resolved': 'Resolved',
+    'feedback.emptyTitle': 'No feedback yet',
+    'feedback.emptyDescription': 'New messages from your website will appear here.',
+    'feedback.anonymous': 'Anonymous visitor',
+    'feedback.project': 'Project',
+    'feedback.statusFor': 'Status for feedback',
+    'feedback.replyByEmail': 'Reply by email',
+    'projects.title': 'Projects',
+    'projects.description': 'Create a project for each website that will collect feedback.',
+    'projects.createTitle': 'Create a project',
+    'projects.createDescription': 'Each project has its own allowed origins and feedback messages.',
+    'projects.nameLabel': 'Project name',
+    'projects.namePlaceholder': 'e.g. Product website',
+    'projects.creating': 'Creating…',
+    'projects.createAction': 'Create project',
+    'projects.emptyTitle': 'No projects yet',
+    'projects.emptyDescription': 'Create a project to configure its website origins and install the feedback widget.',
+    'projects.createFirst': 'Create your first project',
+    'projects.manageDescription': 'Manage website origins, the embed snippet, and project feedback.',
+    'projects.open': 'Open project',
+    'projectShow.description': 'Configure origins, install the widget, and review this project’s feedback.',
+    'projectShow.back': 'Back to projects',
+    'projectShow.embedTitle': 'Embed the feedback widget',
+    'projectShow.embedDescription': 'This snippet includes the public project identifier only. It is not a secret or an origin credential.',
+    'projectShow.copySnippet': 'Copy snippet',
+    'projectShow.snippetCopied': 'Snippet copied.',
+    'projectShow.clipboardUnavailable': 'Clipboard access is unavailable in this browser.',
+    'projectShow.allowedOrigins': 'Allowed website origins',
+    'projectShow.originDescription': 'Use an exact HTTP or HTTPS origin. Do not include a path.',
+    'projectShow.originLabel': 'Website origin',
+    'projectShow.originPlaceholder': 'https://www.example.com',
+    'projectShow.adding': 'Adding…',
+    'projectShow.addOrigin': 'Add origin',
+    'projectShow.allowedOrigin': 'Allowed origin',
+    'projectShow.originExactMatch': 'Exact browser origin match',
+    'projectShow.removeOrigin': 'Remove origin',
+    'projectShow.noOrigins': 'No origins are allowed yet. The widget cannot be framed until one is added.',
+    'projectShow.feedback': 'Project feedback',
+    'error.email': 'Check the email address and try again.',
+    'error.password': 'Check the password and try again.',
+    'error.projectName': 'Enter a project name with no more than 120 characters.',
+    'error.origin': 'Enter an exact HTTP or HTTPS origin without a path.',
+    'error.feedbackMessage': 'Enter a message with no more than 2,000 characters.',
+    'error.feedbackEmail': 'Check the email address and try again.',
+    'widget.title': 'Share feedback',
+    'widget.close': 'Close feedback',
+    'widget.description': 'Tell us what would make your experience better.',
+    'widget.openAllowed': 'Open this widget from an allowed website to send feedback.',
+    'widget.messageLabel': 'Message',
+    'widget.messagePlaceholder': 'What should we know?',
+    'widget.emailLabel': 'Email (optional)',
+    'widget.emailPlaceholder': 'you@example.com',
+    'widget.submitFailed': 'Submission failed',
+    'widget.sending': 'Sending…',
+    'widget.send': 'Send feedback',
+    'widget.messageRequired': 'Enter a message.',
+    'widget.messageTooLong': 'Message must be 2,000 characters or fewer.',
+    'widget.emailTooLong': 'Email must be 254 characters or fewer.',
+    'widget.requestFailed': 'The message could not be submitted. Please try again.',
+    'widget.timedOut': 'The submission timed out. Please try again.',
+    'widget.success': 'Feedback received.',
+} as const;
+
+export type TranslationKey = keyof typeof en;
+
+const es: Record<TranslationKey, string> = {
+    'language.label': 'Idioma',
+    'theme.label': 'Tema',
+    'theme.toggle': 'Cambiar tema',
+    'theme.light': 'Claro',
+    'theme.dark': 'Oscuro',
+    'theme.system': 'Sistema',
+    'welcome.title': 'Comentarios útiles, sin complicaciones.',
+    'welcome.description': 'Recopila comentarios claros sobre tu sitio y mantén cada proyecto organizado.',
+    'welcome.instructions': 'Crea un proyecto, autoriza los orígenes web que consideres confiables y agrega el cargador de comentarios a tu sitio.',
+    'welcome.signIn': 'Acceso del propietario',
+    'auth.ownerSignIn': 'Acceso del propietario',
+    'auth.welcome': 'Te damos la bienvenida',
+    'auth.description': 'Inicia sesión para administrar tus proyectos y comentarios.',
+    'auth.email': 'Correo electrónico',
+    'auth.password': 'Contraseña',
+    'auth.signIn': 'Iniciar sesión',
+    'auth.signingIn': 'Iniciando sesión…',
+    'nav.main': 'Navegación principal',
+    'nav.inbox': 'Bandeja de entrada',
+    'nav.projects': 'Proyectos',
+    'nav.signOut': 'Cerrar sesión',
+    'dashboard.greeting': 'Te damos la bienvenida,',
+    'dashboard.description': 'Revisa y organiza los mensajes de todos tus proyectos.',
+    'dashboard.messages': 'Mensajes',
+    'dashboard.filterStatus': 'Filtrar comentarios por estado',
+    'status.all': 'Todos',
+    'status.new': 'Nuevo',
+    'status.inProgress': 'En curso',
+    'status.resolved': 'Resuelto',
+    'feedback.emptyTitle': 'Todavía no hay comentarios',
+    'feedback.emptyDescription': 'Aquí aparecerán los mensajes nuevos de tu sitio web.',
+    'feedback.anonymous': 'Visitante anónimo',
+    'feedback.project': 'Proyecto',
+    'feedback.statusFor': 'Estado del comentario',
+    'feedback.replyByEmail': 'Responder por correo electrónico',
+    'projects.title': 'Proyectos',
+    'projects.description': 'Crea un proyecto para cada sitio web que recopile comentarios.',
+    'projects.createTitle': 'Crear un proyecto',
+    'projects.createDescription': 'Cada proyecto tiene sus propios orígenes autorizados y mensajes.',
+    'projects.nameLabel': 'Nombre del proyecto',
+    'projects.namePlaceholder': 'p. ej., Sitio web del producto',
+    'projects.creating': 'Creando…',
+    'projects.createAction': 'Crear proyecto',
+    'projects.emptyTitle': 'Todavía no hay proyectos',
+    'projects.emptyDescription': 'Crea un proyecto para configurar sus orígenes web e instalar el widget de comentarios.',
+    'projects.createFirst': 'Crea tu primer proyecto',
+    'projects.manageDescription': 'Administra los orígenes web, el fragmento de inserción y los comentarios del proyecto.',
+    'projects.open': 'Abrir proyecto',
+    'projectShow.description': 'Configura los orígenes, instala el widget y revisa los comentarios de este proyecto.',
+    'projectShow.back': 'Volver a los proyectos',
+    'projectShow.embedTitle': 'Insertar el widget de comentarios',
+    'projectShow.embedDescription': 'Este fragmento solo incluye el identificador público del proyecto. No es un secreto ni una credencial de origen.',
+    'projectShow.copySnippet': 'Copiar fragmento',
+    'projectShow.snippetCopied': 'Fragmento copiado.',
+    'projectShow.clipboardUnavailable': 'El navegador no permite acceder al portapapeles.',
+    'projectShow.allowedOrigins': 'Orígenes web autorizados',
+    'projectShow.originDescription': 'Usa un origen HTTP o HTTPS exacto. No incluyas una ruta.',
+    'projectShow.originLabel': 'Origen del sitio web',
+    'projectShow.originPlaceholder': 'https://www.example.com',
+    'projectShow.adding': 'Agregando…',
+    'projectShow.addOrigin': 'Agregar origen',
+    'projectShow.allowedOrigin': 'Origen autorizado',
+    'projectShow.originExactMatch': 'Coincidencia exacta del origen del navegador',
+    'projectShow.removeOrigin': 'Quitar origen',
+    'projectShow.noOrigins': 'Todavía no hay orígenes autorizados. No se puede insertar el widget hasta agregar uno.',
+    'projectShow.feedback': 'Comentarios del proyecto',
+    'error.email': 'Revisa la dirección de correo electrónico e inténtalo de nuevo.',
+    'error.password': 'Revisa la contraseña e inténtalo de nuevo.',
+    'error.projectName': 'Escribe un nombre de proyecto de 120 caracteres o menos.',
+    'error.origin': 'Escribe un origen HTTP o HTTPS exacto, sin una ruta.',
+    'error.feedbackMessage': 'Escribe un mensaje de 2.000 caracteres o menos.',
+    'error.feedbackEmail': 'Revisa la dirección de correo electrónico e inténtalo de nuevo.',
+    'widget.title': 'Compartir comentarios',
+    'widget.close': 'Cerrar comentarios',
+    'widget.description': 'Cuéntanos qué mejoraría tu experiencia.',
+    'widget.openAllowed': 'Abre este widget desde un sitio web autorizado para enviar comentarios.',
+    'widget.messageLabel': 'Mensaje',
+    'widget.messagePlaceholder': '¿Qué deberíamos saber?',
+    'widget.emailLabel': 'Correo electrónico (opcional)',
+    'widget.emailPlaceholder': 'tu@ejemplo.com',
+    'widget.submitFailed': 'No se pudo enviar',
+    'widget.sending': 'Enviando…',
+    'widget.send': 'Enviar comentario',
+    'widget.messageRequired': 'Escribe un mensaje.',
+    'widget.messageTooLong': 'El mensaje no puede superar los 2.000 caracteres.',
+    'widget.emailTooLong': 'El correo electrónico no puede superar los 254 caracteres.',
+    'widget.requestFailed': 'No se pudo enviar el mensaje. Inténtalo de nuevo.',
+    'widget.timedOut': 'Se agotó el tiempo de envío. Inténtalo de nuevo.',
+    'widget.success': 'Recibimos tus comentarios.',
+};
+
+const catalogs: Record<Locale, Record<TranslationKey, string>> = { en, es };
+
+type FieldError = 'email' | 'password' | 'projectName' | 'origin' | 'feedbackMessage' | 'feedbackEmail';
+
+const fieldErrorKeys: Record<FieldError, TranslationKey> = {
+    email: 'error.email',
+    password: 'error.password',
+    projectName: 'error.projectName',
+    origin: 'error.origin',
+    feedbackMessage: 'error.feedbackMessage',
+    feedbackEmail: 'error.feedbackEmail',
+};
+
+const dateTimeOptions: Intl.DateTimeFormatOptions = {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    second: '2-digit',
+};
+
+export const currentLocale = ref<Locale>('en');
+
+export function normalizeLocale(value: string | null | undefined): Locale {
+    const language = value?.toLowerCase().split(/[-_]/, 1)[0];
+    return language === 'es' ? 'es' : 'en';
+}
+
+function browserLanguages(): readonly string[] {
+    if (typeof navigator === 'undefined') {
+        return [];
+    }
+
+    return [...(navigator.languages ?? []), navigator.language];
+}
+
+export function readSavedLocale(
+    storage?: Pick<Storage, 'getItem'>,
+    preferredLanguages: readonly string[] = browserLanguages(),
+): Locale {
+    let savedLocale: string | null = null;
+
+    try {
+        savedLocale = (storage ?? window.localStorage).getItem('feedback.locale');
+    } catch {
+        // Use the browser language when storage is unavailable.
+    }
+
+    if (savedLocale === 'es' || savedLocale === 'en') {
+        return savedLocale;
+    }
+
+    for (const preferredLanguage of preferredLanguages) {
+        const language = preferredLanguage.toLowerCase().split(/[-_]/, 1)[0];
+
+        if (language === 'es' || language === 'en') {
+            return language;
+        }
+    }
+
+    return 'en';
+}
+
+export function initializeLocale(
+    storage?: LocaleStorage,
+    preferredLanguages: readonly string[] = browserLanguages(),
+): Locale {
+    const locale = readSavedLocale(storage, preferredLanguages);
+    setLocale(locale, true, storage);
+    return locale;
+}
+
+export function setLocale(next: Locale, persist = true, storage?: LocaleStorage): void {
+    currentLocale.value = next;
+
+    if (typeof document !== 'undefined') {
+        document.documentElement.lang = next;
+    }
+
+    if (!persist) {
+        return;
+    }
+
+    try {
+        (storage ?? window.localStorage).setItem('feedback.locale', next);
+    } catch {
+        // Keep the selected locale for this page when storage is unavailable.
+    }
+}
+
+export function translate(key: TranslationKey, locale: Locale): string {
+    return catalogs[locale][key];
+}
+
+export function t(key: TranslationKey): string {
+    return translate(key, currentLocale.value);
+}
+
+export function translateFieldError(field: FieldError, locale = currentLocale.value): string {
+    return translate(fieldErrorKeys[field], locale);
+}
+
+export function formatDate(value: string, locale = currentLocale.value): string {
+    return new Intl.DateTimeFormat(locale, dateTimeOptions).format(new Date(value));
+}

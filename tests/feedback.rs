@@ -1,0 +1,177 @@
+use app::models::{Project, ProjectOrigin};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+
+const ALLOWED_ORIGIN: &str = "https://customer.example";
+
+async fn project_with_allowed_origin() -> laravel::Result<Project> {
+    let project = Project::factory().create().await?;
+    create!(ProjectOrigin {
+        project_id: project.id,
+        origin: ALLOWED_ORIGIN,
+    })
+    .await?;
+
+    Ok(project)
+}
+
+#[laravel::test]
+async fn allowed_anonymous_submission_is_saved_for_its_project(app: Application) -> laravel::Result<()> {
+    let project = project_with_allowed_origin().await?;
+
+    app.post(format!("/api/feedback/{}", project.id))
+        .header("origin", ALLOWED_ORIGIN)
+        .json(json!({ "message": "Please add dark mode.", "email": "" }))
+        .await
+        .assert_created()
+        .assert_header("access-control-allow-origin", ALLOWED_ORIGIN);
+
+    app.assert_database_has(
+        "feedbacks",
+        json!({
+            "project_id": project.id,
+            "message": "Please add dark mode.",
+            "email": null,
+            "status": "new",
+        }),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn missing_or_disallowed_origin_is_rejected_without_cors_access(app: Application) -> laravel::Result<()> {
+    let project = project_with_allowed_origin().await?;
+
+    app.post(format!("/api/feedback/{}", project.id))
+        .json(json!({ "message": "Missing origin" }))
+        .await
+        .assert_status(403)
+        .assert_header_missing("access-control-allow-origin");
+
+    app.post(format!("/api/feedback/{}", project.id))
+        .header("origin", "https://other.example")
+        .json(json!({ "message": "Disallowed origin" }))
+        .await
+        .assert_status(403)
+        .assert_header_missing("access-control-allow-origin");
+
+    for origin in [
+        "https://customer.example.attacker.invalid",
+        "https://customer.example:8443",
+        "http://customer.example",
+    ] {
+        app.post(format!("/api/feedback/{}", project.id))
+            .header("origin", origin)
+            .json(json!({ "message": "Wrong origin" }))
+            .await
+            .assert_status(403)
+            .assert_header_missing("access-control-allow-origin");
+    }
+
+    app.assert_database_missing("feedbacks", json!({ "project_id": project.id }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn blank_oversized_messages_and_invalid_emails_are_rejected(app: Application) -> laravel::Result<()> {
+    let project = project_with_allowed_origin().await?;
+    let path = format!("/api/feedback/{}", project.id);
+
+    app.post(&path)
+        .header("origin", ALLOWED_ORIGIN)
+        .json(json!({ "message": "   " }))
+        .await
+        .assert_status(422)
+        .assert_header("access-control-allow-origin", ALLOWED_ORIGIN);
+
+    app.post(&path)
+        .header("origin", ALLOWED_ORIGIN)
+        .json(json!({ "message": "x".repeat(2001) }))
+        .await
+        .assert_status(422);
+
+    app.post(&path)
+        .header("origin", ALLOWED_ORIGIN)
+        .json(json!({ "message": "Valid message", "email": "not-an-email" }))
+        .await
+        .assert_status(422);
+
+    app.post(&path)
+        .header("origin", ALLOWED_ORIGIN)
+        .json(json!({ "message": "Valid message", "email": format!("{}@example.com", "a".repeat(250)) }))
+        .await
+        .assert_status(422);
+
+    app.assert_database_missing("feedbacks", json!({ "project_id": project.id }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn submissions_are_rate_limited_per_project_and_client(app: Application) -> laravel::Result<()> {
+    let project = project_with_allowed_origin().await?;
+    let path = format!("/api/feedback/{}", project.id);
+
+    for index in 0..5 {
+        app.post(&path)
+            .header("origin", ALLOWED_ORIGIN)
+            .json(json!({ "message": format!("Submission {index}") }))
+            .await
+            .assert_created();
+    }
+
+    app.post(&path)
+        .header("origin", ALLOWED_ORIGIN)
+        .json(json!({ "message": "Submission 5" }))
+        .await
+        .assert_status(429);
+
+    app.assert_database_missing("feedbacks", json!({ "message": "Submission 5" }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn rate_limits_are_isolated_between_projects(app: Application) -> laravel::Result<()> {
+    let project_a = project_with_allowed_origin().await?;
+    let project_b = project_with_allowed_origin().await?;
+    let path_a = format!("/api/feedback/{}", project_a.id);
+    let path_b = format!("/api/feedback/{}", project_b.id);
+
+    for index in 0..5 {
+        app.post(&path_a)
+            .header("origin", ALLOWED_ORIGIN)
+            .json(json!({ "message": format!("Project A submission {index}") }))
+            .await
+            .assert_created();
+    }
+
+    app.post(&path_a)
+        .header("origin", ALLOWED_ORIGIN)
+        .json(json!({ "message": "Project A overflow" }))
+        .await
+        .assert_status(429);
+
+    app.post(&path_b)
+        .header("origin", ALLOWED_ORIGIN)
+        .json(json!({ "message": "Project B remains available" }))
+        .await
+        .assert_created();
+
+    app.assert_database_has(
+        "feedbacks",
+        json!({
+            "project_id": project_b.id,
+            "message": "Project B remains available",
+        }),
+    )
+    .await;
+
+    Ok(())
+}

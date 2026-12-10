@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+    currentLocale,
+    formatDate,
+    initializeLocale,
+    normalizeLocale,
+    readSavedLocale,
+    setLocale,
+    translate,
+    translateFieldError,
+} from '../i18n.ts';
+
+test('starts with English selected', () => {
+    assert.equal(currentLocale.value, 'en');
+});
+
+test('normalizes supported regional locales and falls back to English', () => {
+    assert.equal(normalizeLocale('es-MX'), 'es');
+    assert.equal(normalizeLocale('en-GB'), 'en');
+    assert.equal(normalizeLocale('fr-FR'), 'en');
+    assert.equal(normalizeLocale(null), 'en');
+});
+
+test('reads only exact saved locales and handles unavailable storage', () => {
+    assert.equal(readSavedLocale({ getItem: () => 'es' }, []), 'es');
+    assert.equal(readSavedLocale({ getItem: () => 'en' }, []), 'en');
+    assert.equal(readSavedLocale({ getItem: () => 'es-MX' }, []), 'en');
+    assert.equal(readSavedLocale({ getItem: () => null }, []), 'en');
+    assert.equal(readSavedLocale({ getItem: () => { throw new Error('blocked'); } }, []), 'en');
+    assert.equal(readSavedLocale(undefined, []), 'en');
+});
+
+test('prefers a saved locale, then the first supported browser language', () => {
+    const spanishBrowser = ['fr-FR', 'es-MX', 'en-US'];
+
+    assert.equal(readSavedLocale({ getItem: () => 'en' }, spanishBrowser), 'en');
+    assert.equal(readSavedLocale({ getItem: () => 'es' }, ['en-US']), 'es');
+    assert.equal(readSavedLocale({ getItem: () => null }, spanishBrowser), 'es');
+    assert.equal(readSavedLocale({ getItem: () => 'invalid' }, spanishBrowser), 'es');
+    assert.equal(readSavedLocale({ getItem: () => null }, ['fr-FR']), 'en');
+    assert.equal(readSavedLocale({ getItem: () => { throw new Error('blocked'); } }, ['es-ES']), 'es');
+});
+
+test('initializes and persists the resolved locale', () => {
+    const values = new Map<string, string>();
+    const storage = {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => values.set(key, value),
+    };
+
+    assert.equal(initializeLocale(storage, ['fr-FR', 'es-MX']), 'es');
+    assert.equal(values.get('feedback.locale'), 'es');
+    assert.equal(currentLocale.value, 'es');
+
+    values.set('feedback.locale', 'en');
+    assert.equal(initializeLocale(storage, ['es-ES']), 'en');
+    assert.equal(values.get('feedback.locale'), 'en');
+    setLocale('en', false);
+});
+
+test('returns localized navigation and field-error messages', () => {
+    assert.equal(translate('nav.inbox', 'en'), 'Inbox');
+    assert.equal(translate('nav.inbox', 'es'), 'Bandeja de entrada');
+    assert.equal(translateFieldError('feedbackEmail', 'en'), 'Check the email address and try again.');
+    assert.equal(translateFieldError('feedbackEmail', 'es'), 'Revisa la dirección de correo electrónico e inténtalo de nuevo.');
+});
+
+void test('returns localized accessible theme action labels', () => {
+    assert.equal(translate('theme.toggle', 'en'), 'Toggle theme');
+    assert.equal(translate('theme.toggle', 'es'), 'Cambiar tema');
+});
+
+test('formats dates with the requested locale', () => {
+    const value = '2026-12-10T12:30:45.000Z';
+    const options: Intl.DateTimeFormatOptions = {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+        second: '2-digit',
+    };
+
+    assert.equal(formatDate(value, 'es'), new Intl.DateTimeFormat('es', options).format(new Date(value)));
+    assert.equal(formatDate(value, 'en'), new Intl.DateTimeFormat('en', options).format(new Date(value)));
+});
+
+test('updates the active locale and persists only when requested', () => {
+    const stored: string[] = [];
+
+    setLocale('es', true, { getItem: () => null, setItem: (_key, value) => stored.push(value) });
+    assert.equal(currentLocale.value, 'es');
+    assert.deepEqual(stored, ['es']);
+
+    setLocale('en', false, { getItem: () => null, setItem: (_key, value) => stored.push(value) });
+    assert.equal(currentLocale.value, 'en');
+    assert.deepEqual(stored, ['es']);
+});
+
+test('updates the document language when the active locale changes', () => {
+    const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+    const root = { lang: 'en' };
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: { documentElement: root } });
+
+    try {
+        setLocale('es', false);
+        assert.equal(root.lang, 'es');
+    } finally {
+        if (originalDocument) {
+            Object.defineProperty(globalThis, 'document', originalDocument);
+        } else {
+            Reflect.deleteProperty(globalThis, 'document');
+        }
+        setLocale('en', false);
+    }
+});

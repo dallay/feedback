@@ -1,0 +1,65 @@
+use laravel::http::{IntoResponse, Json, NoContent, Response, StatusCode};
+use laravel::inertia::{self, props};
+use laravel::model::create;
+use laravel::prelude::*;
+use laravel::routing::Params;
+use serde_json::json;
+
+use crate::models::{Feedback, Project, ProjectOrigin};
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct SubmitFeedback {
+    #[validate(required, max_length(2000))]
+    pub message: String,
+    #[validate(email, max_length(254))]
+    pub email: Option<String>,
+}
+
+pub async fn embed(Params(project_id): Params<u64>) -> laravel::Result<Response> {
+    let project = Project::find_or_fail(project_id).await?;
+    let origins = ProjectOrigin::query()
+        .filter(ProjectOrigin::project_id.eq(project.id))
+        .order_by(ProjectOrigin::origin.asc())
+        .get()
+        .await?;
+    let allowed_origins = origins.iter().map(|origin| origin.origin.clone()).collect::<Vec<_>>();
+    let ancestors = allowed_origins.iter().map(String::as_str).collect::<Vec<_>>();
+    let frame_ancestors = if ancestors.is_empty() {
+        "frame-ancestors 'none'".to_owned()
+    } else {
+        format!("frame-ancestors {}", ancestors.join(" "))
+    };
+
+    Ok(inertia::render(
+        "Widget",
+        props! { projectId => project.id, allowedOrigins => allowed_origins },
+    )
+    .with_header("content-security-policy", frame_ancestors)
+    .with_header("x-content-type-options", "nosniff")
+    .with_header("cache-control", "no-store")
+    .into_response())
+}
+
+pub async fn loader() -> Response {
+    include_str!("../../../public/feedback-loader.js")
+        .with_header("content-type", "text/javascript; charset=utf-8")
+        .with_header("cache-control", "public, max-age=300")
+}
+
+pub async fn submit(Params(project_id): Params<u64>, Valid(form): Valid<SubmitFeedback>) -> laravel::Result<Response> {
+    Project::find_or_fail(project_id).await?;
+    create!(Feedback {
+        project_id,
+        message: &form.message,
+        email: form.email,
+        status: "new",
+    })
+    .await?;
+
+    Ok(Json(json!({ "message": "Feedback received." })).with_status(StatusCode::CREATED))
+}
+
+pub async fn preflight() -> NoContent {
+    NoContent
+}

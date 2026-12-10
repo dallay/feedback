@@ -1,0 +1,29 @@
+use laravel::auth::Authenticate;
+use laravel::http::middleware::Throttle;
+use laravel::prelude::*;
+
+use crate::http::handlers::{auth, dashboard, feedback, projects, welcome, widget};
+
+pub fn routes(route: &mut Router) {
+    route.get("/", welcome::show);
+    route.get("/embed/{project_id}", widget::embed);
+    route.get("/feedback-loader.js", widget::loader);
+    route.get("/login", auth::show_login);
+    route.post("/login", auth::login).middleware(Throttle::per_minute(5));
+
+    route.middleware(Authenticate).group(|route| {
+        route.get("/dashboard", dashboard::show);
+        route.get("/projects", projects::index);
+        route.get("/projects/{project_id}", projects::show);
+        route.post("/projects", projects::store);
+        route.post("/projects/{project_id}/origins", projects::store_origin);
+        route.delete("/projects/{project_id}/origins/{origin_id}", projects::destroy_origin);
+        route.patch(
+            "/projects/{project_id}/feedback/{feedback_id}/status",
+            feedback::update_status,
+        );
+        route.post("/logout", auth::logout);
+    });
+
+    route.fallback(async || laravel::abort(404));
+}

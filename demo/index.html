@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="es">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#edf1ec">
+        <meta name="description" content="Una página de muestra para probar el widget de feedback.">
+        <title>Marea — ideas que avanzan</title>
+        <style>
+            :root {
+                color-scheme: light;
+                --paper: #edf1ec;
+                --surface: #fbfcf8;
+                --ink: #17312b;
+                --muted: #596c65;
+                --line: #d9ded3;
+                --accent: #d8f25c;
+                --soft-green: #e4eadf;
+                --coral: #e77959;
+                --content-width: 1160px;
+            }
+
+            html {
+                scroll-behavior: smooth;
+            }
+
+            body {
+                margin: 0;
+                background: var(--paper);
+                color: var(--ink);
+                font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+                line-height: 1.6;
+            }
+
+            a {
+                color: inherit;
+            }
+
+            a:focus-visible,
+            summary:focus-visible {
+                outline: 3px solid var(--coral);
+                outline-offset: 4px;
+            }
+
+            .skip-link {
+                position: absolute;
+                inset-block-start: 1rem;
+                inset-inline-start: 1rem;
+                z-index: 1;
+                padding: 0.65rem 1rem;
+                transform: translateY(-180%);
+                border-radius: 999px;
+                background: var(--ink);
+                color: white;
+            }
+
+            .skip-link:focus {
+                transform: translateY(0);
+            }
+
+            .shell {
+                width: min(var(--content-width), calc(100% - 3rem));
+                margin-inline: auto;
+            }
+
+            .site-header {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 2rem;
+                min-height: 88px;
+                border-bottom: 1px solid var(--line);
+            }
+
+            .brand {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.7rem;
+                font-size: 1.3rem;
+                font-weight: 750;
+                letter-spacing: -0.06em;
+                text-decoration: none;
+            }
+
+            .brand-mark {
+                display: grid;
+                width: 2rem;
+                aspect-ratio: 1;
+                place-items: center;
+                border-radius: 50% 50% 50% 12%;
+                background: var(--ink);
+                color: var(--accent);
+            }
+
+            .brand-mark svg {
+                width: 1.1rem;
+            }
+
+            .site-nav {
+                display: flex;
+                align-items: center;
+                flex-wrap: wrap;
+                gap: clamp(1rem, 3vw, 2.4rem);
+                font-size: 0.9rem;
+            }
+
+            .site-nav a {
+                text-decoration: none;
+            }
+
+            .site-nav a:hover {
+                text-decoration: underline;
+                text-decoration-thickness: 1px;
+                text-underline-offset: 0.3em;
+            }
+
+            .nav-cta,
+            .button {
+                display: inline-flex;
+                min-height: 48px;
+                align-items: center;
+                justify-content: center;
+                gap: 0.6rem;
+                padding: 0.7rem 1.15rem;
+                border: 1px solid var(--ink);
+                border-radius: 999px;
+                background: var(--ink);
+                color: white;
+                font: inherit;
+                font-size: 0.92rem;
+                font-weight: 650;
+                text-decoration: none;
+                transition: background-color 160ms ease, color 160ms ease, transform 160ms ease;
+            }
+
+            .nav-cta:hover,
+            .button:hover {
+                transform: translateY(-2px);
+                background: var(--accent);
+                color: var(--ink);
+            }
+
+            .hero {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr) minmax(300px, 0.92fr);
+                align-items: center;
+                gap: clamp(3rem, 8vw, 7rem);
+                padding-block: clamp(4.5rem, 10vw, 8rem);
+            }
+
+            .hero-copy {
+                max-width: 610px;
+            }
+
+            h1,
+            h2,
+            p {
+                margin-block-start: 0;
+            }
+
+            h1,
+            h2 {
+                font-family: Georgia, "Times New Roman", serif;
+                font-weight: 500;
+                letter-spacing: -0.045em;
+                line-height: 1.05;
+            }
+
+            h1 {
+                max-width: 11ch;
+                margin-block-end: 1.4rem;
+                font-size: clamp(3rem, 6vw, 5.3rem);
+            }
+
+            .hero-copy > p {
+                max-width: 48ch;
+                margin-block-end: 2rem;
+                color: var(--muted);
+                font-size: clamp(1rem, 1.4vw, 1.15rem);
+            }
+
+            .hero-actions {
+                display: flex;
+                align-items: center;
+                flex-wrap: wrap;
+                gap: 1rem;
+            }
+
+            .text-link {
+                display: inline-flex;
+                min-height: 48px;
+                align-items: center;
+                gap: 0.5rem;
+                font-size: 0.92rem;
+                font-weight: 650;
+                text-decoration-thickness: 1px;
+                text-underline-offset: 0.3em;
+            }
+
+            .preview-wrap {
+                position: relative;
+                margin: 0;
+                padding: 1.5rem 0 1.5rem 1.5rem;
+            }
+
+            .preview-wrap::before {
+                position: absolute;
+                inset: 0 2.4rem 0 0;
+                z-index: -1;
+                border-radius: 48% 48% 12px 12px;
+                background: var(--soft-green);
+                content: "";
+            }
+
+            .preview {
+                overflow: clip;
+                border: 1px solid #e6e8df;
+                border-radius: 14px;
+                background: var(--surface);
+                box-shadow: 0 22px 60px rgb(23 49 43 / 12%);
+                transform: rotate(2deg);
+            }
+
+            .preview-bar {
+                display: flex;
+                align-items: center;
+                gap: 0.4rem;
+                padding: 0.9rem 1rem;
+                border-bottom: 1px solid #eceee8;
+            }
+
+            .window-dot {
+                width: 0.48rem;
+                aspect-ratio: 1;
+                border-radius: 50%;
+                background: #d7dcd3;
+            }
+
+            .preview-address {
+                width: 48%;
+                margin-inline: auto;
+                padding: 0.25rem 0.7rem;
+                border-radius: 999px;
+                background: #f1f2ed;
+                color: var(--muted);
+                font-size: 0.7rem;
+                text-align: center;
+            }
+
+            .preview-content {
+                padding: clamp(1.3rem, 4vw, 2.5rem);
+            }
+
+            .preview-label {
+                margin-block-end: 0.8rem;
+                color: var(--muted);
+                font-size: 0.7rem;
+                font-weight: 700;
+                letter-spacing: 0.11em;
+                text-transform: uppercase;
+            }
+
+            .preview-title {
+                max-width: 12ch;
+                margin-block-end: 1.5rem;
+                font-family: Georgia, "Times New Roman", serif;
+                font-size: clamp(1.6rem, 3vw, 2.2rem);
+                font-weight: 500;
+                letter-spacing: -0.04em;
+                line-height: 1.1;
+            }
+
+            .preview-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 1rem;
+                padding-block: 1rem 0.85rem;
+                border-top: 1px solid #eceee8;
+                color: var(--muted);
+                font-size: 0.78rem;
+            }
+
+            .preview-row strong {
+                color: var(--ink);
+                font-weight: 650;
+            }
+
+            .status {
+                padding: 0.25rem 0.6rem;
+                border-radius: 999px;
+                background: var(--accent);
+                color: var(--ink);
+                font-size: 0.75rem;
+                font-weight: 700;
+                white-space: nowrap;
+            }
+
+            .note {
+                position: absolute;
+                inset-inline-end: -0.4rem;
+                inset-block-end: 0.25rem;
+                width: min(220px, 52%);
+                padding: 1rem 1.1rem;
+                border: 1px solid var(--line);
+                border-radius: 12px;
+                background: var(--surface);
+                box-shadow: 0 12px 32px rgb(23 49 43 / 10%);
+                font-size: 0.78rem;
+                transform: rotate(-3deg);
+            }
+
+            .note strong {
+                display: block;
+                margin-block-end: 0.3rem;
+                font-size: 0.84rem;
+            }
+
+            .note p {
+                margin: 0;
+                color: var(--muted);
+            }
+
+            .statement {
+                display: grid;
+                grid-template-columns: minmax(0, 0.8fr) minmax(250px, 0.6fr);
+                align-items: end;
+                gap: 3rem;
+                padding-block: 4rem 4rem;
+                border-top: 1px solid var(--line);
+            }
+
+            .statement h2 {
+                max-width: 13ch;
+                margin: 0;
+                font-size: clamp(2.2rem, 4.5vw, 3.8rem);
+            }
+
+            .statement-copy {
+                max-width: 42ch;
+                color: var(--muted);
+            }
+
+            .statement-copy p {
+                margin-block-end: 1.3rem;
+            }
+
+            .principles {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 0.65rem;
+            }
+
+            .principles span {
+                padding: 0.4rem 0.8rem;
+                border: 1px solid #c8d0c4;
+                border-radius: 999px;
+                color: var(--ink);
+                font-size: 0.78rem;
+            }
+
+            .invite {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr) auto;
+                align-items: center;
+                gap: 2rem;
+                margin-block-end: 5rem;
+                padding: clamp(1.5rem, 5vw, 3.5rem);
+                border-radius: 16px;
+                background: var(--ink);
+                color: white;
+            }
+
+            .invite h2 {
+                max-width: 14ch;
+                margin-block-end: 0.7rem;
+                font-size: clamp(2rem, 4vw, 3.4rem);
+            }
+
+            .invite p {
+                max-width: 48ch;
+                margin: 0;
+                color: #d4dfd7;
+            }
+
+            .invite .button {
+                border-color: var(--accent);
+                background: var(--accent);
+                color: var(--ink);
+                white-space: nowrap;
+            }
+
+            .invite .button:hover {
+                background: white;
+                border-color: white;
+            }
+
+            .setup {
+                margin-block-end: 3rem;
+                padding-block: 1.75rem;
+                border-top: 1px solid var(--line);
+                color: var(--muted);
+                font-size: 0.88rem;
+            }
+
+            .setup summary {
+                width: fit-content;
+                color: var(--ink);
+                cursor: pointer;
+                font-weight: 700;
+            }
+
+            .setup-content {
+                max-width: 75ch;
+                padding-block-start: 1rem;
+            }
+
+            .setup-content ol {
+                display: grid;
+                gap: 0.6rem;
+                padding-inline-start: 1.25rem;
+            }
+
+            code {
+                padding: 0.15rem 0.35rem;
+                border-radius: 4px;
+                background: #e9ebe3;
+                color: var(--ink);
+                font-size: 0.9em;
+                overflow-wrap: anywhere;
+            }
+
+            .snippet {
+                display: block;
+                margin-block: 0.8rem;
+                padding: 0.9rem 1rem;
+                border: 1px solid var(--line);
+                border-radius: 8px;
+            }
+
+            .site-footer {
+                padding-block: 1.5rem 2rem;
+                border-top: 1px solid var(--line);
+                color: var(--muted);
+                font-size: 0.8rem;
+            }
+
+            @media (max-width: 760px) {
+                .shell {
+                    width: min(var(--content-width), calc(100% - 2rem));
+                }
+
+                .site-header {
+                    min-height: 74px;
+                }
+
+                .site-nav {
+                    gap: 1rem;
+                }
+
+                .site-nav a:not(.nav-cta) {
+                    display: none;
+                }
+
+                .hero {
+                    grid-template-columns: 1fr;
+                    gap: 2.5rem;
+                    padding-block: 4rem 3.5rem;
+                }
+
+                .hero-copy {
+                    max-width: 600px;
+                }
+
+                .preview-wrap {
+                    width: min(100%, 520px);
+                    margin-inline: auto;
+                }
+
+                .statement {
+                    grid-template-columns: 1fr;
+                    gap: 1.4rem;
+                    padding-block: 3rem;
+                }
+
+                .invite {
+                    grid-template-columns: 1fr;
+                    justify-items: start;
+                    gap: 1.5rem;
+                    margin-block-end: 3.5rem;
+                }
+            }
+
+            @media (max-width: 420px) {
+                .shell {
+                    width: calc(100% - 1.5rem);
+                }
+
+                .site-header,
+                .site-nav {
+                    gap: 0.5rem;
+                }
+
+                .nav-cta {
+                    min-height: 42px;
+                    padding-inline: 0.85rem;
+                    font-size: 0.8rem;
+                }
+
+                .hero {
+                    padding-block-start: 3rem;
+                }
+
+                .preview-wrap {
+                    padding-inline-start: 0.6rem;
+                }
+
+                .note {
+                    inset-inline-end: -0.25rem;
+                }
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                html {
+                    scroll-behavior: auto;
+                }
+
+                *,
+                *::before,
+                *::after {
+                    transition-duration: 0.01ms !important;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <a class="skip-link" href="#contenido">Saltar al contenido</a>
+        <header class="shell site-header">
+            <a class="brand" href="#inicio" aria-label="Marea, inicio">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none">
+                        <path d="M4 15.5c2.8-4 5.6-4 8.4 0s5.6 4 7.6.8M4 9.5c2.8-4 5.6-4 8.4 0s5.6 4 7.6.8" stroke="currentColor" stroke-linecap="round" stroke-width="2" />
+                    </svg>
+                </span>
+                Marea
+            </a>
+            <nav class="site-nav" aria-label="Navegación principal">
+                <a href="#producto">El producto</a>
+                <a href="#escuchar">Nuestra idea</a>
+                <a class="nav-cta" href="#escuchar">Cuéntanos qué piensas</a>
+            </nav>
+        </header>
+
+        <main id="contenido" class="shell">
+            <section id="inicio" class="hero" aria-labelledby="hero-title">
+                <div class="hero-copy">
+                    <h1 id="hero-title">Las buenas ideas siempre encuentran su camino.</h1>
+                    <p>Un espacio de trabajo más claro para que los equipos compartan avances, escuchen a su gente y sigan mejorando.</p>
+                    <div class="hero-actions">
+                        <a class="button" href="#producto">Conoce Marea</a>
+                        <a class="text-link" href="#escuchar">Explora la página</a>
+                    </div>
+                </div>
+
+                <figure class="preview-wrap" aria-labelledby="preview-title">
+                    <div class="preview">
+                        <div class="preview-bar" aria-hidden="true">
+                            <span class="window-dot"></span>
+                            <span class="window-dot"></span>
+                            <span class="window-dot"></span>
+                            <span class="preview-address">marea.app / proyectos</span>
+                        </div>
+                        <div class="preview-content">
+                            <p class="preview-label">Tu espacio de trabajo</p>
+                            <h2 id="preview-title" class="preview-title">Cada proyecto, en la misma sintonía.</h2>
+                            <div class="preview-row"><strong>Nueva experiencia web</strong><span class="status">En marcha</span></div>
+                            <div class="preview-row"><span>Próxima revisión</span><strong>Jueves, 10:30</strong></div>
+                            <div class="preview-row"><span>Última nota</span><strong>Todo más claro</strong></div>
+                        </div>
+                    </div>
+                    <figcaption class="note">
+                        <strong>Una nota del equipo</strong>
+                        <p>“Ahora sí sabemos qué necesita atención primero.”</p>
+                    </figcaption>
+                </figure>
+            </section>
+
+            <section id="producto" class="statement" aria-labelledby="statement-title">
+                <h2 id="statement-title">Menos ruido. Más espacio para avanzar.</h2>
+                <div class="statement-copy">
+                    <p>Las mejores experiencias se construyen paso a paso. Marea reúne el trabajo y las conversaciones para que cada voz pueda aportar algo útil.</p>
+                    <div class="principles" aria-label="Principios de Marea">
+                        <span>Claridad</span>
+                        <span>Colaboración</span>
+                        <span>Progreso</span>
+                    </div>
+                </div>
+            </section>
+
+            <section id="escuchar" class="invite" aria-labelledby="invite-title">
+                <div>
+                    <h2 id="invite-title">Tu opinión ayuda a mejorar lo que viene.</h2>
+                    <p>Prueba el botón de feedback en la esquina inferior derecha y cuéntanos qué te gustaría ver.</p>
+                </div>
+                <a class="button" href="#configuracion">Cómo probarlo</a>
+            </section>
+
+            <details id="configuracion" class="setup">
+                <summary>Configurar esta demo local</summary>
+                <div class="setup-content">
+                    <p>Para que el widget cargue y pueda enviar comentarios, sirve esta carpeta desde un origen HTTP y autorízalo en los ajustes del proyecto.</p>
+                    <ol>
+                        <li>Desde la raíz del proyecto, ejecuta <code>python3 -m http.server 4174</code> y abre <code>http://127.0.0.1:4174/demo/</code>.</li>
+                        <li>En los orígenes permitidos de tu proyecto, agrega exactamente <code>http://127.0.0.1:4174</code>.</li>
+                        <li>El ID <code>1</code> de este ejemplo es solo una muestra. Cámbialo por el ID numérico del proyecto que quieres probar.</li>
+                    </ol>
+                    <p>Este es el snippet que carga el widget:</p>
+                    <code class="snippet">&lt;script src="http://127.0.0.1:8000/feedback-loader.js" data-project-id="1" async&gt;&lt;/script&gt;</code>
+                </div>
+            </details>
+        </main>
+
+        <footer class="shell site-footer">
+            Una página de muestra para probar el widget de feedback.
+        </footer>
+
+        <script src="http://127.0.0.1:8000/feedback-loader.js" data-project-id="1" async></script>
+    </body>
+</html>
