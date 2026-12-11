@@ -72,11 +72,14 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci --ignore-scripts
 
+      - name: Lint frontend and widget loader
+        run: npm run lint:frontend
+
       - name: Lint Playwright test
         run: ./node_modules/.bin/vp lint e2e/widget-smoke.spec.js playwright.config.js --type-aware --deny-warnings
 
-      - name: Check E2E and package formatting
-        run: ./node_modules/.bin/vp fmt --check e2e playwright.config.js package.json
+      - name: Check frontend and E2E formatting
+        run: npm run format:frontend
 
       - name: Run frontend tests and collect coverage
         run: npm run test:coverage
@@ -91,7 +94,7 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
 
       - name: Install cargo-llvm-cov
-        uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2
+        uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2
         with:
           tool: cargo-llvm-cov@0.9.4
 
