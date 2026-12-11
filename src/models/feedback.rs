@@ -8,6 +8,7 @@ pub struct Feedback {
     pub message: String,
     pub category: Option<String>,
     pub email: Option<String>,
+    pub reply_consent_at: Option<Timestamp>,
     pub external_issue_url: Option<String>,
     pub status: String,
     pub created_at: Timestamp,

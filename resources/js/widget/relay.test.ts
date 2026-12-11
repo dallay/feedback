@@ -11,6 +11,10 @@ interface FakeMessage {
     targetOrigin: string;
 }
 
+interface FetchOptions {
+    body?: string;
+}
+
 interface FakeElement {
     tagName: string;
     style: Record<string, string>;
@@ -118,6 +122,41 @@ void test('initializes the iframe only at the application origin', () => {
     assert.equal(iframe.contentWindow.messages.length, 1);
     assert.equal(JSON.stringify(iframe.contentWindow.messages[0]?.data), JSON.stringify({ type: 'feedback:init' }));
     assert.equal(iframe.contentWindow.messages[0]?.targetOrigin, applicationOrigin);
+});
+
+void test('forwards explicit reply consent to the feedback API', async () => {
+    const requests: unknown[][] = [];
+    const loader = startLoader(async (...args) => {
+        requests.push(args);
+        return { ok: true, json: async () => ({}) };
+    });
+    const iframe = loader.iframe;
+    assert.ok(iframe);
+
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: {
+            type: 'feedback:submit',
+            message: 'Please reply.',
+            email: 'visitor@example.com',
+            category: 'question',
+            replyConsent: true,
+        },
+    });
+
+    const request = requests[0];
+    assert.ok(request);
+    const options = request[1] as FetchOptions;
+    assert.equal(
+        options.body,
+        JSON.stringify({
+            message: 'Please reply.',
+            email: 'visitor@example.com',
+            category: 'question',
+            reply_consent: true,
+        }),
+    );
 });
 
 void test('initializes the iframe when the widget announces it is ready', async () => {
