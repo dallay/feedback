@@ -2,6 +2,8 @@
 
 An owner-operated feedback inbox. The owner creates projects, registers exact website origins, embeds a project-scoped iframe widget, and reviews submissions in a private dashboard.
 
+The standalone Astro marketing preview is in [landing/](landing/README.md). It is not served by the Rust app.
+
 ## Requirements
 
 - Rust 1.99 or later.
