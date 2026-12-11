@@ -3,7 +3,8 @@
 
 @import 'tailwindcss';
 @import "tw-animate-css";
-@import "shadcn-vue/tailwind.css";
+/* shadcn-vue 2.9.0 stylesheet, vendored with its MIT notice. */
+@import "./vendor/shadcn-vue-tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
 
