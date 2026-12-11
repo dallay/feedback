@@ -1,61 +1,71 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta name="theme-color" content="#edf1ec">
-        <meta name="description" content="Una página de muestra para probar el widget de feedback.">
-        <title>Marea — ideas que avanzan</title>
+        <meta name="description" content="Five host-site contexts for the Feedback widget.">
+        <link rel="preload" href="fonts/barlow-condensed-700-latin.woff2" as="font" type="font/woff2" crossorigin>
+        <link rel="preload" href="fonts/source-sans-3-latin.woff2" as="font" type="font/woff2" crossorigin>
+        <title>Feedback widget demos</title>
         <style>
+            @font-face {
+                font-family: "Barlow Condensed";
+                font-style: normal;
+                font-weight: 700;
+                font-display: swap;
+                src: url("fonts/barlow-condensed-700-latin.woff2") format("woff2");
+            }
+
+            @font-face {
+                font-family: "Source Sans 3";
+                font-style: normal;
+                font-weight: 400 700;
+                font-display: swap;
+                src: url("fonts/source-sans-3-latin.woff2") format("woff2");
+            }
+
             :root {
                 color-scheme: light;
-                --paper: #edf1ec;
-                --surface: #fbfcf8;
-                --ink: #17312b;
-                --muted: #596c65;
-                --line: #d9ded3;
-                --accent: #d8f25c;
-                --soft-green: #e4eadf;
-                --coral: #e77959;
+                --sheet: #203bd4;
+                --stock: #f4f5ef;
+                --ink: #111827;
+                --pale-ink: #dce3ff;
+                --rule: rgb(244 245 239 / 38%);
+                --registration: #f1d34a;
+                --vermilion: #e74632;
                 --content-width: 1160px;
+            }
+
+            * {
+                box-sizing: border-box;
             }
 
             html {
                 scroll-behavior: smooth;
+                scrollbar-color: var(--registration) var(--sheet);
+            }
+
+            ::selection {
+                background: var(--registration);
+                color: var(--ink);
             }
 
             body {
                 margin: 0;
-                background: var(--paper);
-                color: var(--ink);
-                font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-                line-height: 1.6;
+                background: var(--sheet);
+                color: var(--stock);
+                font-family: "Source Sans 3", sans-serif;
+                font-synthesis: none;
+                line-height: 1.55;
             }
 
             a {
                 color: inherit;
             }
 
-            a:focus-visible,
-            summary:focus-visible {
-                outline: 3px solid var(--coral);
+            a:focus-visible {
+                outline: 2px solid var(--registration);
                 outline-offset: 4px;
-            }
-
-            .skip-link {
-                position: absolute;
-                inset-block-start: 1rem;
-                inset-inline-start: 1rem;
-                z-index: 1;
-                padding: 0.65rem 1rem;
-                transform: translateY(-180%);
-                border-radius: 999px;
-                background: var(--ink);
-                color: white;
-            }
-
-            .skip-link:focus {
-                transform: translateY(0);
             }
 
             .shell {
@@ -63,93 +73,63 @@
                 margin-inline: auto;
             }
 
-            .site-header {
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                gap: 2rem;
-                min-height: 88px;
-                border-bottom: 1px solid var(--line);
-            }
-
-            .brand {
-                display: inline-flex;
-                align-items: center;
-                gap: 0.7rem;
-                font-size: 1.3rem;
-                font-weight: 750;
-                letter-spacing: -0.06em;
-                text-decoration: none;
-            }
-
-            .brand-mark {
-                display: grid;
-                width: 2rem;
-                aspect-ratio: 1;
-                place-items: center;
-                border-radius: 50% 50% 50% 12%;
-                background: var(--ink);
-                color: var(--accent);
-            }
-
-            .brand-mark svg {
-                width: 1.1rem;
-            }
-
-            .site-nav {
-                display: flex;
-                align-items: center;
-                flex-wrap: wrap;
-                gap: clamp(1rem, 3vw, 2.4rem);
-                font-size: 0.9rem;
-            }
-
-            .site-nav a {
-                text-decoration: none;
-            }
-
-            .site-nav a:hover {
-                text-decoration: underline;
-                text-decoration-thickness: 1px;
-                text-underline-offset: 0.3em;
-            }
-
-            .nav-cta,
-            .button {
-                display: inline-flex;
-                min-height: 48px;
-                align-items: center;
-                justify-content: center;
-                gap: 0.6rem;
-                padding: 0.7rem 1.15rem;
-                border: 1px solid var(--ink);
-                border-radius: 999px;
-                background: var(--ink);
-                color: white;
-                font: inherit;
-                font-size: 0.92rem;
-                font-weight: 650;
-                text-decoration: none;
-                transition: background-color 160ms ease, color 160ms ease, transform 160ms ease;
-            }
-
-            .nav-cta:hover,
-            .button:hover {
-                transform: translateY(-2px);
-                background: var(--accent);
+            .skip-link {
+                position: absolute;
+                z-index: 1;
+                inset-block-start: 0.5rem;
+                inset-inline-start: 0.5rem;
+                padding: 0.7rem 1rem;
+                transform: translateY(-160%);
+                background: var(--stock);
                 color: var(--ink);
             }
 
-            .hero {
-                display: grid;
-                grid-template-columns: minmax(0, 1fr) minmax(300px, 0.92fr);
-                align-items: center;
-                gap: clamp(3rem, 8vw, 7rem);
-                padding-block: clamp(4.5rem, 10vw, 8rem);
+            .skip-link:focus {
+                transform: translateY(0);
             }
 
-            .hero-copy {
-                max-width: 610px;
+            .topbar {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                min-height: 78px;
+                border-bottom: 1px solid var(--rule);
+            }
+
+            .wordmark {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.7rem;
+                font-size: 1rem;
+                font-weight: 700;
+                letter-spacing: -0.035em;
+                text-decoration: none;
+            }
+
+            .mark {
+                display: block;
+                width: 1.8rem;
+                aspect-ratio: 1;
+                flex: none;
+                color: var(--registration);
+            }
+
+            .mark svg {
+                display: block;
+                width: 100%;
+                height: 100%;
+            }
+
+            main {
+                padding-block: clamp(2.5rem, 5vw, 4rem) 3rem;
+            }
+
+            .intro {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr) minmax(240px, 0.52fr);
+                align-items: end;
+                gap: clamp(1.5rem, 4vw, 4rem);
+                margin-bottom: clamp(1.5rem, 3vw, 2rem);
             }
 
             h1,
@@ -160,289 +140,144 @@
 
             h1,
             h2 {
-                font-family: Georgia, "Times New Roman", serif;
-                font-weight: 500;
-                letter-spacing: -0.045em;
-                line-height: 1.05;
+                font-family: "Barlow Condensed", sans-serif;
+                font-weight: 700;
+                letter-spacing: -0.025em;
+                line-height: 0.98;
+                text-wrap: balance;
+            }
+
+            p {
+                text-wrap: pretty;
             }
 
             h1 {
-                max-width: 11ch;
-                margin-block-end: 1.4rem;
-                font-size: clamp(3rem, 6vw, 5.3rem);
+                max-width: 16ch;
+                margin-block-end: 0;
+                font-size: clamp(3.2rem, 7vw, 6rem);
             }
 
-            .hero-copy > p {
-                max-width: 48ch;
-                margin-block-end: 2rem;
-                color: var(--muted);
-                font-size: clamp(1rem, 1.4vw, 1.15rem);
+            .intro-copy {
+                max-width: 42ch;
+                margin-block-end: 0;
+                color: var(--stock);
+                font-size: 1.05rem;
             }
 
-            .hero-actions {
-                display: flex;
-                align-items: center;
-                flex-wrap: wrap;
-                gap: 1rem;
-            }
-
-            .text-link {
-                display: inline-flex;
-                min-height: 48px;
-                align-items: center;
-                gap: 0.5rem;
-                font-size: 0.92rem;
-                font-weight: 650;
-                text-decoration-thickness: 1px;
-                text-underline-offset: 0.3em;
-            }
-
-            .preview-wrap {
-                position: relative;
+            .demo-grid {
+                display: grid;
                 margin: 0;
-                padding: 1.5rem 0 1.5rem 1.5rem;
+                padding: 0 clamp(1rem, 3vw, 2rem);
+                background: var(--stock);
+                color: var(--ink);
+                list-style: none;
             }
 
-            .preview-wrap::before {
-                position: absolute;
-                inset: 0 2.4rem 0 0;
-                z-index: -1;
-                border-radius: 48% 48% 12px 12px;
-                background: var(--soft-green);
-                content: "";
+            .demo-card {
+                display: grid;
+                grid-template-columns: 1.5rem minmax(135px, 0.55fr) minmax(0, 1.6fr) minmax(120px, 0.45fr);
+                grid-template-rows: 1fr;
+                align-items: center;
+                gap: 1.25rem;
+                min-block-size: 88px;
+                padding-block: 0.85rem;
+                border-block-end: 1px solid rgb(17 24 39 / 18%);
+                text-decoration: none;
+                transition: color 150ms ease;
             }
 
-            .preview {
-                overflow: clip;
-                border: 1px solid #e6e8df;
-                border-radius: 14px;
-                background: var(--surface);
-                box-shadow: 0 22px 60px rgb(23 49 43 / 12%);
-                transform: rotate(2deg);
+            .demo-card:hover,
+            .demo-card:focus-visible {
+                color: var(--sheet);
             }
 
-            .preview-bar {
+            .demo-card:focus-visible {
+                outline-color: var(--sheet);
+                outline-offset: -2px;
+            }
+
+            .registration {
+                grid-column: 1;
+                grid-row: 1;
+                width: 1.2rem;
+                height: 1.2rem;
+                color: var(--sheet);
+                transition: rotate 150ms ease;
+            }
+
+            .demo-card:hover .registration,
+            .demo-card:focus-visible .registration {
+                rotate: 45deg;
+            }
+
+            .card-copy {
+                grid-column: 3;
+                grid-row: 1;
+                display: grid;
+                gap: 0.15rem;
+            }
+
+            .card-bottom {
+                grid-column: 4;
+                grid-row: 1;
                 display: flex;
                 align-items: center;
-                gap: 0.4rem;
-                padding: 0.9rem 1rem;
-                border-bottom: 1px solid #eceee8;
-            }
-
-            .window-dot {
-                width: 0.48rem;
-                aspect-ratio: 1;
-                border-radius: 50%;
-                background: #d7dcd3;
-            }
-
-            .preview-address {
-                width: 48%;
-                margin-inline: auto;
-                padding: 0.25rem 0.7rem;
-                border-radius: 999px;
-                background: #f1f2ed;
-                color: var(--muted);
-                font-size: 0.7rem;
-                text-align: center;
-            }
-
-            .preview-content {
-                padding: clamp(1.3rem, 4vw, 2.5rem);
-            }
-
-            .preview-label {
-                margin-block-end: 0.8rem;
-                color: var(--muted);
-                font-size: 0.7rem;
+                justify-content: flex-start;
+                gap: 0.65rem;
+                color: var(--ink);
+                font-size: 0.88rem;
                 font-weight: 700;
-                letter-spacing: 0.11em;
+                text-decoration: underline;
+                text-underline-offset: 0.24em;
+            }
+
+            .demo-card:hover .card-bottom,
+            .demo-card:focus-visible .card-bottom {
+                color: var(--sheet);
+            }
+
+            .card-type {
+                grid-column: 2;
+                grid-row: 1;
+                color: var(--sheet);
+                font-size: 0.88rem;
+                font-weight: 650;
                 text-transform: uppercase;
             }
 
-            .preview-title {
-                max-width: 12ch;
-                margin-block-end: 1.5rem;
-                font-family: Georgia, "Times New Roman", serif;
-                font-size: clamp(1.6rem, 3vw, 2.2rem);
-                font-weight: 500;
-                letter-spacing: -0.04em;
-                line-height: 1.1;
-            }
-
-            .preview-row {
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                gap: 1rem;
-                padding-block: 1rem 0.85rem;
-                border-top: 1px solid #eceee8;
-                color: var(--muted);
-                font-size: 0.78rem;
-            }
-
-            .preview-row strong {
-                color: var(--ink);
-                font-weight: 650;
-            }
-
-            .status {
-                padding: 0.25rem 0.6rem;
-                border-radius: 999px;
-                background: var(--accent);
-                color: var(--ink);
-                font-size: 0.75rem;
-                font-weight: 700;
-                white-space: nowrap;
-            }
-
-            .note {
-                position: absolute;
-                inset-inline-end: -0.4rem;
-                inset-block-end: 0.25rem;
-                width: min(220px, 52%);
-                padding: 1rem 1.1rem;
-                border: 1px solid var(--line);
-                border-radius: 12px;
-                background: var(--surface);
-                box-shadow: 0 12px 32px rgb(23 49 43 / 10%);
-                font-size: 0.78rem;
-                transform: rotate(-3deg);
-            }
-
-            .note strong {
-                display: block;
-                margin-block-end: 0.3rem;
-                font-size: 0.84rem;
-            }
-
-            .note p {
+            .demo-card h2 {
                 margin: 0;
-                color: var(--muted);
+                color: var(--ink);
+                font-size: clamp(1.55rem, 2.4vw, 2rem);
             }
 
-            .statement {
-                display: grid;
-                grid-template-columns: minmax(0, 0.8fr) minmax(250px, 0.6fr);
-                align-items: end;
-                gap: 3rem;
-                padding-block: 4rem 4rem;
-                border-top: 1px solid var(--line);
-            }
-
-            .statement h2 {
-                max-width: 13ch;
+            .demo-card p {
+                max-width: 56ch;
                 margin: 0;
-                font-size: clamp(2.2rem, 4.5vw, 3.8rem);
+                color: #424a5a;
             }
 
-            .statement-copy {
-                max-width: 42ch;
-                color: var(--muted);
+            .arrow {
+                width: 1.2rem;
+                height: 1.2rem;
+                transition: translate 150ms ease;
             }
 
-            .statement-copy p {
-                margin-block-end: 1.3rem;
+            .demo-card:hover .arrow {
+                translate: 3px 0;
             }
 
-            .principles {
-                display: flex;
-                flex-wrap: wrap;
-                gap: 0.65rem;
+            .setup-note {
+                margin: 1.5rem 0 0;
+                color: var(--pale-ink);
+                font-size: 0.9rem;
             }
 
-            .principles span {
-                padding: 0.4rem 0.8rem;
-                border: 1px solid #c8d0c4;
-                border-radius: 999px;
-                color: var(--ink);
-                font-size: 0.78rem;
-            }
-
-            .invite {
-                display: grid;
-                grid-template-columns: minmax(0, 1fr) auto;
-                align-items: center;
-                gap: 2rem;
-                margin-block-end: 5rem;
-                padding: clamp(1.5rem, 5vw, 3.5rem);
-                border-radius: 16px;
-                background: var(--ink);
-                color: white;
-            }
-
-            .invite h2 {
-                max-width: 14ch;
-                margin-block-end: 0.7rem;
-                font-size: clamp(2rem, 4vw, 3.4rem);
-            }
-
-            .invite p {
-                max-width: 48ch;
-                margin: 0;
-                color: #d4dfd7;
-            }
-
-            .invite .button {
-                border-color: var(--accent);
-                background: var(--accent);
-                color: var(--ink);
-                white-space: nowrap;
-            }
-
-            .invite .button:hover {
-                background: white;
-                border-color: white;
-            }
-
-            .setup {
-                margin-block-end: 3rem;
-                padding-block: 1.75rem;
-                border-top: 1px solid var(--line);
-                color: var(--muted);
-                font-size: 0.88rem;
-            }
-
-            .setup summary {
-                width: fit-content;
-                color: var(--ink);
-                cursor: pointer;
-                font-weight: 700;
-            }
-
-            .setup-content {
-                max-width: 75ch;
-                padding-block-start: 1rem;
-            }
-
-            .setup-content ol {
-                display: grid;
-                gap: 0.6rem;
-                padding-inline-start: 1.25rem;
-            }
-
-            code {
-                padding: 0.15rem 0.35rem;
-                border-radius: 4px;
-                background: #e9ebe3;
-                color: var(--ink);
-                font-size: 0.9em;
-                overflow-wrap: anywhere;
-            }
-
-            .snippet {
-                display: block;
-                margin-block: 0.8rem;
-                padding: 0.9rem 1rem;
-                border: 1px solid var(--line);
-                border-radius: 8px;
-            }
-
-            .site-footer {
-                padding-block: 1.5rem 2rem;
-                border-top: 1px solid var(--line);
-                color: var(--muted);
-                font-size: 0.8rem;
+            footer {
+                padding-block: 1.25rem 2rem;
+                border-top: 1px solid var(--rule);
+                color: var(--stock);
+                font-size: 0.82rem;
             }
 
             @media (max-width: 760px) {
@@ -450,73 +285,68 @@
                     width: min(var(--content-width), calc(100% - 2rem));
                 }
 
-                .site-header {
-                    min-height: 74px;
-                }
-
-                .site-nav {
-                    gap: 1rem;
-                }
-
-                .site-nav a:not(.nav-cta) {
-                    display: none;
-                }
-
-                .hero {
+                .intro {
                     grid-template-columns: 1fr;
-                    gap: 2.5rem;
-                    padding-block: 4rem 3.5rem;
+                    gap: 0.8rem;
                 }
 
-                .hero-copy {
-                    max-width: 600px;
+                .demo-card {
+                    grid-template-columns: 1.2rem minmax(0, 1.25fr) minmax(100px, 0.45fr);
+                    grid-template-rows: auto auto;
+                    gap: 0.7rem;
                 }
 
-                .preview-wrap {
-                    width: min(100%, 520px);
-                    margin-inline: auto;
+                .registration {
+                    grid-row: 1 / 3;
                 }
 
-                .statement {
-                    grid-template-columns: 1fr;
-                    gap: 1.4rem;
-                    padding-block: 3rem;
+                .card-type {
+                    grid-column: 2;
+                    grid-row: 1;
                 }
 
-                .invite {
-                    grid-template-columns: 1fr;
-                    justify-items: start;
-                    gap: 1.5rem;
-                    margin-block-end: 3.5rem;
+                .card-copy {
+                    grid-column: 2;
+                    grid-row: 2;
+                }
+
+                .card-bottom {
+                    grid-column: 3;
+                    grid-row: 1 / 3;
+                    justify-content: flex-start;
                 }
             }
 
-            @media (max-width: 420px) {
+            @media (max-width: 480px) {
                 .shell {
                     width: calc(100% - 1.5rem);
                 }
 
-                .site-header,
-                .site-nav {
-                    gap: 0.5rem;
+                .demo-card {
+                    grid-template-columns: 1.2rem minmax(0, 1fr);
+                    grid-template-rows: auto auto auto;
+                    gap: 0.2rem 0.65rem;
+                    min-block-size: 88px;
+                    padding-block: 0.75rem;
                 }
 
-                .nav-cta {
-                    min-height: 42px;
-                    padding-inline: 0.85rem;
-                    font-size: 0.8rem;
+                .registration {
+                    grid-row: 1 / 4;
                 }
 
-                .hero {
-                    padding-block-start: 3rem;
+                .card-type {
+                    grid-column: 2;
+                    grid-row: 1;
                 }
 
-                .preview-wrap {
-                    padding-inline-start: 0.6rem;
+                .card-copy {
+                    grid-column: 2;
+                    grid-row: 2;
                 }
 
-                .note {
-                    inset-inline-end: -0.25rem;
+                .card-bottom {
+                    grid-column: 2;
+                    grid-row: 3;
                 }
             }
 
@@ -525,105 +355,60 @@
                     scroll-behavior: auto;
                 }
 
-                *,
-                *::before,
-                *::after {
-                    transition-duration: 0.01ms !important;
+                .arrow {
+                    transition: none;
+                }
+
+                .demo-card:hover .arrow {
+                    translate: none;
+                }
+
+                .registration {
+                    transition: none;
+                }
+
+                .demo-card:hover .registration {
+                    rotate: none;
+                }
+            }
+
+            @media (forced-colors: active) {
+                .demo-card:focus-visible {
+                    outline-color: Highlight;
+                }
+
+                .demo-card:hover,
+                .demo-card:focus-visible {
+                    color: LinkText;
                 }
             }
         </style>
     </head>
     <body>
-        <a class="skip-link" href="#contenido">Saltar al contenido</a>
-        <header class="shell site-header">
-            <a class="brand" href="#inicio" aria-label="Marea, inicio">
-                <span class="brand-mark" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none">
-                        <path d="M4 15.5c2.8-4 5.6-4 8.4 0s5.6 4 7.6.8M4 9.5c2.8-4 5.6-4 8.4 0s5.6 4 7.6.8" stroke="currentColor" stroke-linecap="round" stroke-width="2" />
-                    </svg>
-                </span>
-                Marea
-            </a>
-            <nav class="site-nav" aria-label="Navegación principal">
-                <a href="#producto">El producto</a>
-                <a href="#escuchar">Nuestra idea</a>
-                <a class="nav-cta" href="#escuchar">Cuéntanos qué piensas</a>
-            </nav>
+        <header class="shell topbar">
+            <a class="skip-link" href="#main">Skip to content</a>
+            <a class="wordmark" href="index.html" aria-current="page"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="5" stroke="currentColor" stroke-width="1.2" /><path d="M12 1v5M12 18v5M1 12h5M18 12h5" stroke="currentColor" stroke-width="1.2" stroke-linecap="square" /><path d="M11 11h2v2h-2z" fill="var(--vermilion)" /></svg></span>Feedback demos</a>
         </header>
 
-        <main id="contenido" class="shell">
-            <section id="inicio" class="hero" aria-labelledby="hero-title">
-                <div class="hero-copy">
-                    <h1 id="hero-title">Las buenas ideas siempre encuentran su camino.</h1>
-                    <p>Un espacio de trabajo más claro para que los equipos compartan avances, escuchen a su gente y sigan mejorando.</p>
-                    <div class="hero-actions">
-                        <a class="button" href="#producto">Conoce Marea</a>
-                        <a class="text-link" href="#escuchar">Explora la página</a>
-                    </div>
-                </div>
-
-                <figure class="preview-wrap" aria-labelledby="preview-title">
-                    <div class="preview">
-                        <div class="preview-bar" aria-hidden="true">
-                            <span class="window-dot"></span>
-                            <span class="window-dot"></span>
-                            <span class="window-dot"></span>
-                            <span class="preview-address">marea.app / proyectos</span>
-                        </div>
-                        <div class="preview-content">
-                            <p class="preview-label">Tu espacio de trabajo</p>
-                            <h2 id="preview-title" class="preview-title">Cada proyecto, en la misma sintonía.</h2>
-                            <div class="preview-row"><strong>Nueva experiencia web</strong><span class="status">En marcha</span></div>
-                            <div class="preview-row"><span>Próxima revisión</span><strong>Jueves, 10:30</strong></div>
-                            <div class="preview-row"><span>Última nota</span><strong>Todo más claro</strong></div>
-                        </div>
-                    </div>
-                    <figcaption class="note">
-                        <strong>Una nota del equipo</strong>
-                        <p>“Ahora sí sabemos qué necesita atención primero.”</p>
-                    </figcaption>
-                </figure>
+        <main class="shell" id="main" tabindex="-1">
+            <section class="intro" aria-labelledby="page-title">
+                <h1 id="page-title">Feedback widget demos</h1>
+                <p class="intro-copy">Five standalone pages show how to place the widget on a SaaS workspace, storefront, creative portfolio, booking page, or publication.</p>
             </section>
 
-            <section id="producto" class="statement" aria-labelledby="statement-title">
-                <h2 id="statement-title">Menos ruido. Más espacio para avanzar.</h2>
-                <div class="statement-copy">
-                    <p>Las mejores experiencias se construyen paso a paso. Marea reúne el trabajo y las conversaciones para que cada voz pueda aportar algo útil.</p>
-                    <div class="principles" aria-label="Principios de Marea">
-                        <span>Claridad</span>
-                        <span>Colaboración</span>
-                        <span>Progreso</span>
-                    </div>
-                </div>
-            </section>
+            <nav aria-label="Feedback widget demos">
+                <ul class="demo-grid">
+                    <li><a class="demo-card" href="marea.html"><svg class="registration" aria-hidden="true" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="5" stroke="currentColor" stroke-width="1.2" /><path d="M12 1v5M12 18v5M1 12h5M18 12h5" stroke="currentColor" stroke-width="1.2" stroke-linecap="square" /><path d="M11 11h2v2h-2z" fill="var(--vermilion)" /></svg><span class="card-type">SaaS workspace</span><div class="card-copy"><h2>Marea</h2><p>A project workspace with feedback alongside the work.</p></div><span class="card-bottom">Open Marea <svg class="arrow" aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="M3.5 10h12m-5-5 5 5-5 5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" /></svg></span></a></li>
+                    <li><a class="demo-card" href="shop.html"><svg class="registration" aria-hidden="true" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="5" stroke="currentColor" stroke-width="1.2" /><path d="M12 1v5M12 18v5M1 12h5M18 12h5" stroke="currentColor" stroke-width="1.2" stroke-linecap="square" /><path d="M11 11h2v2h-2z" fill="var(--vermilion)" /></svg><span class="card-type">Online store</span><div class="card-copy"><h2>Shop</h2><p>A storefront where visitors can comment on the shopping experience.</p></div><span class="card-bottom">Open store <svg class="arrow" aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="M3.5 10h12m-5-5 5 5-5 5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" /></svg></span></a></li>
+                    <li><a class="demo-card" href="portfolio.html"><svg class="registration" aria-hidden="true" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="5" stroke="currentColor" stroke-width="1.2" /><path d="M12 1v5M12 18v5M1 12h5M18 12h5" stroke="currentColor" stroke-width="1.2" stroke-linecap="square" /><path d="M11 11h2v2h-2z" fill="var(--vermilion)" /></svg><span class="card-type">Creative portfolio</span><div class="card-copy"><h2>Portfolio</h2><p>A body of creative work with a direct route to feedback.</p></div><span class="card-bottom">Open portfolio <svg class="arrow" aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="M3.5 10h12m-5-5 5 5-5 5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" /></svg></span></a></li>
+                    <li><a class="demo-card" href="studio.html"><svg class="registration" aria-hidden="true" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="5" stroke="currentColor" stroke-width="1.2" /><path d="M12 1v5M12 18v5M1 12h5M18 12h5" stroke="currentColor" stroke-width="1.2" stroke-linecap="square" /><path d="M11 11h2v2h-2z" fill="var(--vermilion)" /></svg><span class="card-type">Booking service</span><div class="card-copy"><h2>Studio bookings</h2><p>A scheduling page that can collect notes about its booking flow.</p></div><span class="card-bottom">Open studio <svg class="arrow" aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="M3.5 10h12m-5-5 5 5-5 5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" /></svg></span></a></li>
+                    <li><a class="demo-card" href="fieldnotes.html"><svg class="registration" aria-hidden="true" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="5" stroke="currentColor" stroke-width="1.2" /><path d="M12 1v5M12 18v5M1 12h5M18 12h5" stroke="currentColor" stroke-width="1.2" stroke-linecap="square" /><path d="M11 11h2v2h-2z" fill="var(--vermilion)" /></svg><span class="card-type">Editorial community</span><div class="card-copy"><h2>Journal</h2><p>An independent publication with feedback on the reading experience.</p></div><span class="card-bottom">Open journal <svg class="arrow" aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="M3.5 10h12m-5-5 5 5-5 5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" /></svg></span></a></li>
+                </ul>
+            </nav>
 
-            <section id="escuchar" class="invite" aria-labelledby="invite-title">
-                <div>
-                    <h2 id="invite-title">Tu opinión ayuda a mejorar lo que viene.</h2>
-                    <p>Prueba el botón de feedback en la esquina inferior derecha y cuéntanos qué te gustaría ver.</p>
-                </div>
-                <a class="button" href="#configuracion">Cómo probarlo</a>
-            </section>
-
-            <details id="configuracion" class="setup">
-                <summary>Configurar esta demo local</summary>
-                <div class="setup-content">
-                    <p>Para que el widget cargue y pueda enviar comentarios, sirve esta carpeta desde un origen HTTP y autorízalo en los ajustes del proyecto.</p>
-                    <ol>
-                        <li>Desde la raíz del proyecto, ejecuta <code>npm run demo</code> y abre la URL que aparece en la terminal.</li>
-                        <li>En los orígenes permitidos de tu proyecto, agrega exactamente el origen de esa URL, por ejemplo <code>http://127.0.0.1:8081</code>.</li>
-                        <li>El ID <code>1</code> de este ejemplo es solo una muestra. Cámbialo por el ID numérico del proyecto que quieres probar.</li>
-                    </ol>
-                    <p>Este es el snippet que carga el widget:</p>
-                    <code class="snippet">&lt;script src="http://127.0.0.1:9305/feedback-loader.js" data-project-id="1" async&gt;&lt;/script&gt;</code>
-                </div>
-            </details>
+            <p class="setup-note">Each page includes its own local loader setup.</p>
         </main>
 
-        <footer class="shell site-footer">
-            Una página de muestra para probar el widget de feedback.
-        </footer>
-
-        <script src="http://127.0.0.1:9305/feedback-loader.js" data-project-id="1" async></script>
+        <footer><div class="shell">Feedback widget demo gallery</div></footer>
     </body>
 </html>

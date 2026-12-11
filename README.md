@@ -69,7 +69,7 @@ Las etiquetas vacías conservan el texto traducido del botón. Si no seleccionas
 
 ## Try the local demo
 
-Use the sample page in `demo/index.html` to see the widget on a separate website origin. Complete [Local setup](#local-setup) first and keep the application running.
+Use the gallery in `demo/index.html` to open five standalone English websites and see the widget in different contexts. Complete [Local setup](#local-setup) first and keep the application running.
 
 1. From the project root, start the demo server:
 
@@ -87,10 +87,10 @@ Use the sample page in `demo/index.html` to see the widget on a separate website
 
    Replace `<port>` with the port shown by the server. The scheme, hostname, and port must match. Do not add a path or trailing slash. `localhost` and `127.0.0.1` are different origins.
 
-3. In `demo/index.html`, replace the sample `data-project-id="1"` with your project's numeric ID. If the application does not run at `http://127.0.0.1:8000`, also update the widget script's `src` to use your application URL.
-4. Open the URL printed by the server (for example, `http://127.0.0.1:8080/`) in your browser and click the feedback button. Submit a test message, then confirm it appears in the project's dashboard.
+3. In each of the five demo pages (`demo/marea.html`, `demo/shop.html`, `demo/portfolio.html`, `demo/studio.html`, and `demo/fieldnotes.html`), replace `data-project-id="1"` with your project's numeric ID. Set each script's `src` to your application's `APP_URL`; the `.env.example` default is `http://localhost:8000`.
+4. Open the URL printed by the server (for example, `http://127.0.0.1:8080/`) in your browser and choose a demo. All five pages share this origin, so add it to the allowed origins once. Click the feedback button, submit a test message, then confirm it appears in the project's dashboard.
 
-Do not open `demo/index.html` directly as a `file://` URL. The browser will not treat that as the allowed HTTP origin, so the widget will not load.
+Do not open a demo directly as a `file://` URL. The browser will not treat that as the allowed HTTP origin, so the widget will not load. The loader URL (`APP_URL`) and the demo's allowed origin are different values: the loader points to the Feedback application, while the allowed origin is the URL printed by `npm run demo`.
 
 ## Verification
 
