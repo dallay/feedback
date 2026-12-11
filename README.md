@@ -106,3 +106,29 @@ npm run build
 To run the Rust suite against PostgreSQL, set `DB_CONNECTION=postgres` and `DATABASE_URL` to a disposable test database URL. The PostgreSQL user needs permission to create databases; `refresh_database()` creates isolated numbered databases for tests.
 
 The Rust suite covers owner access, project and origin management, CORS and framing, anonymous submissions, validation, per-project rate limits, project isolation, filtering, and status changes.
+
+## CI and cross-origin smoke test
+
+GitHub Actions runs on pull requests and pushes to `main`. The workflow runs Rust formatting and lint checks, lint and formatting for the Playwright test/configuration, the project-wide Vue type check, frontend tests and build, the Rust suite against a temporary PostgreSQL service, and a Playwright smoke test. Playwright submits feedback from an allowed website origin, verifies the entry in the signed-in owner inbox, and confirms that a different origin cannot submit. The test account and messages are synthetic; Playwright traces are uploaded only when the workflow fails.
+
+To run the browser smoke test locally, use a disposable PostgreSQL database. The example creates a synthetic owner, project, and allowed origin in the selected database:
+
+```sh
+npm ci
+export APP_ENV=testing
+export APP_KEY='base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+export APP_URL=http://127.0.0.1:8000
+export SERVER_PORT=8000
+export DB_CONNECTION=postgres
+export DATABASE_URL='postgres://postgres:postgres@127.0.0.1:5432/feedback_test'
+export SESSION_DRIVER=memory
+export CACHE_STORE=memory
+export QUEUE_CONNECTION=sync
+cargo run -- migrate
+export E2E_PROJECT_ID="$(cargo run --quiet -- ci:seed-widget)"
+npm run build
+npm exec -- playwright install chromium
+npm run test:e2e
+```
+
+The Playwright configuration starts the app and loopback-only host pages on ports `4173` and `4174`; only `4173` is allowed for the project. The selected database must be disposable because the seed command adds an owner and project.

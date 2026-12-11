@@ -1,0 +1,117 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: feedback_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d feedback_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "true"
+      APP_KEY: "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      APP_URL: http://127.0.0.1:8000
+      SERVER_PORT: "8000"
+      DB_CONNECTION: postgres
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/feedback_test
+      BCRYPT_ROUNDS: "4"
+      SESSION_DRIVER: memory
+      CACHE_STORE: memory
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: log
+      BROADCAST_CONNECTION: log
+      OTEL_SDK_DISABLED: "true"
+      INERTIA_SSR: "false"
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Set up Rust
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          toolchain: stable
+
+      - name: Install Rust check components
+        run: rustup component add rustfmt clippy
+
+      - name: Check Rust formatting
+        run: cargo fmt --all -- --check
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Lint Playwright test
+        run: npm exec -- vp lint e2e/widget-smoke.spec.js playwright.config.js --type-aware --deny-warnings
+
+      - name: Check E2E and package formatting
+        run: npm exec -- vp fmt --check e2e playwright.config.js package.json
+
+      - name: Run frontend tests
+        run: npm test
+
+      - name: Check frontend types
+        run: npm run types:check
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Run Rust lint checks
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run Rust tests on PostgreSQL
+        run: cargo test
+
+      - name: Apply migrations for browser smoke test
+        run: cargo run -- migrate
+
+      - name: Seed synthetic browser-test data
+        run: |
+          project_id="$(cargo run --quiet -- ci:seed-widget)"
+          printf 'E2E_PROJECT_ID=%s\n' "$project_id" >> "$GITHUB_ENV"
+
+      - name: Install Playwright Chromium
+        run: npm exec -- playwright install --with-deps chromium
+
+      - name: Run cross-origin widget smoke test
+        run: npm run test:e2e
+
+      - name: Upload Playwright traces on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-traces-${{ github.run_id }}
+          path: test-results/**/trace.zip
+          if-no-files-found: ignore
+          retention-days: 7
