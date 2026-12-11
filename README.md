@@ -36,6 +36,26 @@ The standalone Astro marketing preview is in [landing/](landing/README.md). It i
    npm run dev
    ```
 
+## Respuestas por email
+
+Los visitantes pueden solicitar una respuesta por email al ingresar una dirección y marcar la casilla de consentimiento. El owner debe previsualizar y enviar cada respuesta de forma explícita desde el detalle privado del feedback. Ni los envíos de feedback ni los cambios de estado generan correos automáticos.
+
+Delivery is attempted at most once per approved reply. If provider acceptance cannot be confirmed,
+the reply is marked failed and is not resent automatically. Check the provider before manually
+creating another reply.
+
+La configuración de ejemplo usa `MAIL_MAILER=log`, que no entrega correos a un proveedor externo. Para enviar respuestas con Resend, configura estos valores en `.env`:
+
+```dotenv
+MAIL_MAILER=resend
+RESEND_API_KEY=your-resend-api-key
+MAIL_FROM_ADDRESS=feedback@example.com
+MAIL_FROM_NAME="Feedback"
+QUEUE_CONNECTION=database
+```
+
+Mantén el worker de cola activo para que envíe las respuestas y actualice su estado. `npm run dev` inicia el worker junto con la aplicación y Vite; para ejecutarlo por separado, usa `npm run dev:queue`.
+
 ## Development tools
 
 Install `just` separately, then run `just setup` to install npm dependencies and the configured Lefthook Git hooks. Lefthook normally installs hooks through its npm package lifecycle; `just setup` also calls `npm run hooks:install` for environments where npm lifecycle scripts are disabled.

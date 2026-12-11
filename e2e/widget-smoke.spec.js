@@ -89,3 +89,36 @@ test('allowed widget submissions reach the owner inbox and other origins are rej
     await expect(page.getByText(disallowedMessage, { exact: true })).toHaveCount(0);
     await disallowedPage.close();
 });
+
+test('owner triage does not offer a reply shortcut for an address without consent', async ({ page }) => {
+    const message = `Email without reply consent ${randomUUID()}`;
+    const email = 'no-consent@example.com';
+
+    await page.addInitScript(() => window.localStorage.setItem('feedback.locale', 'en'));
+    await page.goto(hostUrl(allowedOrigin));
+    await page.getByRole('button', { name: 'Share feedback' }).click();
+    const widget = page.frameLocator('iframe[title="Share feedback"]');
+    await expect(widget.getByRole('checkbox', { name: 'I would like a reply by email.' })).not.toBeChecked();
+    await widget.getByRole('combobox').click();
+    await widget.getByRole('option', { name: 'Bug', exact: true }).click();
+    await widget.getByLabel('Message').fill(message);
+    await widget.getByRole('textbox', { name: 'Email (optional)' }).fill(email);
+    const submission = page.waitForResponse(
+        (response) =>
+            response.url() === `${appUrl}/api/feedback/${projectId}` && response.request().method() === 'POST',
+    );
+    await widget.getByRole('button', { name: 'Send feedback' }).click();
+    expect((await submission).status()).toBe(201);
+
+    await page.goto(`${appUrl}/login`);
+    await page.getByLabel('Email').fill('ci-owner@example.com');
+    await page.getByLabel('Password').fill('ci-e2e-password');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    const card = page.locator('[data-slot="card"]').filter({ hasText: message });
+    await expect(card).toBeVisible();
+    await expect(card.getByRole('link', { name: 'Reply by email' })).toHaveCount(0);
+    await card.getByRole('link', { name: 'Open triage' }).click();
+    await expect(page.getByRole('textbox', { name: 'Private note' })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'GitHub or Linear issue URL' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Preview reply' })).toHaveCount(0);
+});

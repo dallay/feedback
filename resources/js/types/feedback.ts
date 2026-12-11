@@ -7,6 +7,14 @@ export const FEEDBACK_STATUS = {
 export type FeedbackStatus = (typeof FEEDBACK_STATUS)[keyof typeof FEEDBACK_STATUS];
 export type FeedbackFilter = FeedbackStatus | 'all';
 
+export const FEEDBACK_REPLY_STATUS = {
+    Queued: 'queued',
+    Sent: 'sent',
+    Failed: 'failed',
+} as const;
+
+export type FeedbackReplyStatus = (typeof FEEDBACK_REPLY_STATUS)[keyof typeof FEEDBACK_REPLY_STATUS];
+
 export const FEEDBACK_CATEGORY_VALUES = ['bug', 'feature', 'question', 'praise'] as const;
 export type FeedbackCategory = (typeof FEEDBACK_CATEGORY_VALUES)[number];
 export type FeedbackCategoryFilter = FeedbackCategory | 'all' | 'uncategorized';
@@ -36,7 +44,24 @@ export interface FeedbackMessage {
     message: string;
     category: FeedbackCategory | null;
     email: string | null;
+    reply_consent_at: string | null;
+    external_issue_url: string | null;
     status: FeedbackStatus;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface FeedbackReply {
+    id: number;
+    feedback_id: number;
+    to_email: string;
+    subject: string;
+    body: string;
+    status: FeedbackReplyStatus;
+    provider_message_id: string | null;
+    failure_detail: string | null;
+    delivery_started_at: string | null;
+    sent_at: string | null;
     created_at: string;
     updated_at: string;
 }
@@ -48,6 +73,23 @@ export interface FeedbackPagination {
     total: number;
     previousUrl: string | null;
     nextUrl: string | null;
+}
+
+export interface FeedbackNote {
+    id: number;
+    feedback_id: number;
+    body: string;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface FeedbackStatusEvent {
+    id: number;
+    feedback_id: number;
+    previous_status: FeedbackStatus;
+    new_status: FeedbackStatus;
+    created_at: string;
+    updated_at: string;
 }
 
 export interface Project extends WidgetAppearance {

@@ -3,6 +3,39 @@ import { ref } from 'vue';
 export type Locale = 'en' | 'es';
 export type LocaleStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
+const replyMessages = {
+    'feedback.replyTitle': ['Reply to visitor', 'Responder al visitante'],
+    'feedback.replyDescription': [
+        'The visitor agreed to receive a reply by email.',
+        'El visitante aceptó recibir una respuesta por correo electrónico.',
+    ],
+    'feedback.replyUnavailable': [
+        'A reply is unavailable because the visitor did not provide both an email address and consent.',
+        'No se puede responder porque el visitante no proporcionó correo y consentimiento.',
+    ],
+    'feedback.replyBody': ['Your reply', 'Tu respuesta'],
+    'feedback.replyBodyPlaceholder': ['Write your reply…', 'Escribe tu respuesta…'],
+    'feedback.replyPreviewAction': ['Preview reply', 'Previsualizar respuesta'],
+    'feedback.replyPreviewTitle': ['Email preview', 'Vista previa del correo'],
+    'feedback.replyTo': ['To', 'Para'],
+    'feedback.replySubject': ['Subject', 'Asunto'],
+    'feedback.replySend': ['Send reply', 'Enviar respuesta'],
+    'feedback.replySending': ['Sending reply…', 'Enviando respuesta…'],
+    'feedback.replyQueued': ['Reply queued for delivery.', 'La respuesta quedó en cola para su envío.'],
+    'feedback.replySendFailed': [
+        'The reply could not be queued. Please try again.',
+        'No se pudo poner la respuesta en cola. Inténtalo de nuevo.',
+    ],
+    'feedback.replyHistory': ['Reply history', 'Historial de respuestas'],
+    'feedback.replyStatusQueued': ['Queued', 'En cola'],
+    'feedback.replyStatusSent': ['Sent', 'Enviada'],
+    'feedback.replyStatusFailed': ['Failed', 'Fallida'],
+    'feedback.replyBodyInvalid': [
+        'Enter a reply of no more than 2,000 characters.',
+        'Escribe una respuesta de no más de 2000 caracteres.',
+    ],
+} as const;
+
 const en = {
     'language.label': 'Language',
     'theme.label': 'Theme',
@@ -43,12 +76,25 @@ const en = {
     'feedback.anonymous': 'Anonymous visitor',
     'feedback.project': 'Project',
     'feedback.statusFor': 'Status for feedback',
-    'feedback.replyByEmail': 'Reply by email',
+    'feedback.openTriage': 'Open triage',
     'feedback.pagination': 'Feedback pages',
     'feedback.page': 'Page',
     'feedback.of': 'of',
     'feedback.previousPage': 'Previous',
     'feedback.nextPage': 'Next',
+    'feedback.triageTitle': 'Feedback triage',
+    'feedback.privateDetails': 'Private report details',
+    'feedback.backToProject': 'Back to project inbox',
+    'feedback.addPrivateNote': 'Add a private note',
+    'feedback.noteLabel': 'Private note',
+    'feedback.saveNote': 'Add note',
+    'feedback.issueLink': 'Link an existing issue',
+    'feedback.issueUrlLabel': 'GitHub or Linear issue URL',
+    'feedback.saveIssueLink': 'Save issue link',
+    'feedback.timeline': 'Triage timeline',
+    'feedback.statusChanged': 'Status changed',
+    'feedback.privateNote': 'Private note',
+    'feedback.timelineEmpty': 'No notes or status changes yet.',
     'category.all': 'All categories',
     'category.uncategorized': 'Uncategorized',
     'category.bug': 'Bug',
@@ -139,6 +185,9 @@ const en = {
     'widget.messagePlaceholder': 'What should we know?',
     'widget.emailLabel': 'Email (optional)',
     'widget.emailPlaceholder': 'you@example.com',
+    'widget.replyConsent': 'I would like a reply by email.',
+    'widget.replyConsentDescription': 'To request a reply, enter your email. You can submit feedback without it.',
+    'widget.replyEmailRequired': 'Enter your email address to request a reply.',
     'widget.submitFailed': 'Submission failed',
     'widget.sending': 'Sending…',
     'widget.send': 'Send feedback',
@@ -150,9 +199,10 @@ const en = {
     'widget.success': 'Feedback received.',
 } as const;
 
-export type TranslationKey = keyof typeof en;
+export type TranslationKey = keyof typeof en | keyof typeof replyMessages;
+type CatalogKey = keyof typeof en;
 
-const es: Record<TranslationKey, string> = {
+const es: Record<CatalogKey, string> = {
     'language.label': 'Idioma',
     'theme.label': 'Tema',
     'theme.toggle': 'Cambiar tema',
@@ -192,12 +242,25 @@ const es: Record<TranslationKey, string> = {
     'feedback.anonymous': 'Visitante anónimo',
     'feedback.project': 'Proyecto',
     'feedback.statusFor': 'Estado del comentario',
-    'feedback.replyByEmail': 'Responder por correo electrónico',
+    'feedback.openTriage': 'Abrir triage',
     'feedback.pagination': 'Páginas de comentarios',
     'feedback.page': 'Página',
     'feedback.of': 'de',
     'feedback.previousPage': 'Anterior',
     'feedback.nextPage': 'Siguiente',
+    'feedback.triageTitle': 'Triage de comentarios',
+    'feedback.privateDetails': 'Detalles privados del comentario',
+    'feedback.backToProject': 'Volver a la bandeja del proyecto',
+    'feedback.addPrivateNote': 'Agregar una nota privada',
+    'feedback.noteLabel': 'Nota privada',
+    'feedback.saveNote': 'Agregar nota',
+    'feedback.issueLink': 'Enlazar un issue existente',
+    'feedback.issueUrlLabel': 'URL del issue de GitHub o Linear',
+    'feedback.saveIssueLink': 'Guardar enlace del issue',
+    'feedback.timeline': 'Historial de triage',
+    'feedback.statusChanged': 'Estado actualizado',
+    'feedback.privateNote': 'Nota privada',
+    'feedback.timelineEmpty': 'Todavía no hay notas ni cambios de estado.',
     'category.all': 'Todas las categorías',
     'category.uncategorized': 'Sin categoría',
     'category.bug': 'Error',
@@ -290,6 +353,10 @@ const es: Record<TranslationKey, string> = {
     'widget.messagePlaceholder': '¿Qué deberíamos saber?',
     'widget.emailLabel': 'Correo electrónico (opcional)',
     'widget.emailPlaceholder': 'tu@ejemplo.com',
+    'widget.replyConsent': 'Quiero recibir una respuesta por correo electrónico.',
+    'widget.replyConsentDescription':
+        'Para solicitar una respuesta, escribe tu correo. Puedes enviar comentarios sin ese dato.',
+    'widget.replyEmailRequired': 'Escribe tu correo electrónico para solicitar una respuesta.',
     'widget.submitFailed': 'No se pudo enviar',
     'widget.sending': 'Enviando…',
     'widget.send': 'Enviar comentario',
@@ -301,7 +368,7 @@ const es: Record<TranslationKey, string> = {
     'widget.success': 'Recibimos tus comentarios.',
 };
 
-const catalogs: Record<Locale, Record<TranslationKey, string>> = { en, es };
+const catalogs: Record<Locale, Record<CatalogKey, string>> = { en, es };
 
 export type FieldError =
     | 'email'
@@ -411,7 +478,12 @@ export function setLocale(next: Locale, persist = true, storage?: LocaleStorage)
 }
 
 export function translate(key: TranslationKey, locale: Locale): string {
-    return catalogs[locale][key];
+    if (key in replyMessages) {
+        const messages = replyMessages[key as keyof typeof replyMessages];
+        return messages[locale === 'en' ? 0 : 1];
+    }
+
+    return catalogs[locale][key as CatalogKey];
 }
 
 export function t(key: TranslationKey): string {

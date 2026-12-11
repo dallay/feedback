@@ -108,9 +108,13 @@ function categoryLabel(category: FeedbackCategory | null): string {
                     <ToggleGroupItem :value="FEEDBACK_STATUS.InProgress">{{ t('status.inProgress') }}</ToggleGroupItem>
                     <ToggleGroupItem :value="FEEDBACK_STATUS.Resolved">{{ t('status.resolved') }}</ToggleGroupItem>
                 </ToggleGroup>
-                <Button v-if="message.email" as-child variant="ghost" size="sm">
-                    <a :href="`mailto:${message.email}`">{{ t('feedback.replyByEmail') }}</a>
-                </Button>
+                <div class="flex flex-wrap items-center gap-2">
+                    <Button as-child variant="ghost" size="sm">
+                        <Link :href="`/projects/${message.project_id}/feedback/${message.id}`">
+                            {{ t('feedback.openTriage') }}
+                        </Link>
+                    </Button>
+                </div>
             </CardFooter>
         </Card>
     </div>
