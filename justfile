@@ -1,0 +1,57 @@
+# Show available project recipes by default.
+default:
+    @just --list
+
+# Install npm dependencies and install Lefthook Git hooks.
+setup:
+    npm install
+    npm run hooks:install
+
+# Run the application, queue worker, and Vite development server.
+dev:
+    npm run dev
+
+# Run individual development processes.
+dev-server:
+    npm run dev:server
+
+dev-queue:
+    npm run dev:queue
+
+dev-vite:
+    npm run dev:vite
+
+# Serve the sample feedback widget page.
+demo:
+    npm run demo
+
+# Format and check Rust code.
+format:
+    cargo fmt --all
+
+format-check:
+    cargo fmt --all -- --check
+
+rust-check:
+    cargo check --all-targets
+
+clippy:
+    cargo clippy --all-targets -- -D warnings
+
+# Run frontend checks, tests, and type checking.
+frontend-check:
+    npm run check
+
+types:
+    npm run types:check
+
+test: test-backend test-frontend
+
+test-backend:
+    DB_CONNECTION=sqlite DATABASE_URL='sqlite://storage/app/test.sqlite?mode=rwc' cargo test --features laravel-rust/database-sqlite
+
+test-frontend:
+    npm test
+
+build:
+    npm run build

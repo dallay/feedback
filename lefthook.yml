@@ -1,0 +1,23 @@
+pre-commit:
+  parallel: true
+  commands:
+    rustfmt:
+      run: cargo fmt --all -- --check
+    frontend:
+      run: npm run check -- --no-error-on-unmatched-pattern {staged_files}
+      glob:
+        - "resources/js/*.{js,ts,vue,css,json}"
+        - "resources/js/**/*.{js,ts,vue,css,json}"
+        - "public/feedback-loader.js"
+        - "vite.config.ts"
+        - "tsconfig.json"
+
+pre-push:
+  parallel: false
+  commands:
+    backend-tests:
+      run: DB_CONNECTION=sqlite DATABASE_URL='sqlite://storage/app/test.sqlite?mode=rwc' cargo test --features laravel-rust/database-sqlite
+    frontend-tests:
+      run: npm test
+    frontend-types:
+      run: npm run types:check

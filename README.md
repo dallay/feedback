@@ -34,6 +34,14 @@ An owner-operated feedback inbox. The owner creates projects, registers exact we
    npm run dev
    ```
 
+## Development tools
+
+Install `just` separately, then run `just setup` to install npm dependencies and the configured Lefthook Git hooks. Lefthook normally installs hooks through its npm package lifecycle; `just setup` also calls `npm run hooks:install` for environments where npm lifecycle scripts are disabled.
+
+Run `just --list` to see the available recipes. Common commands include `just dev`, `just demo`, `just format-check`, `just frontend-check`, `just test`, and `just build`. `just test` runs the SQLite-backed Rust suite followed by the frontend tests; `just clippy` and `just types` run Clippy and the TypeScript/Vue type check.
+
+The pre-commit hook checks Rust formatting and runs Vite Plus checks on staged frontend files only. The pre-push hook runs the SQLite backend tests, frontend tests, and type check. Run either hook manually with `npx lefthook run pre-commit` or `npx lefthook run pre-push`.
+
 ## Embed a project
 
 1. Sign in and create a project.
