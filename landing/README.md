@@ -30,7 +30,7 @@ guide; example configuration intentionally points to a reserved placeholder host
 From the repository root, build the landing before running browser audits:
 
     cd landing
-    npm exec -- playwright install chromium
+    ./node_modules/.bin/playwright install chromium
     npm run test:a11y
     npm run test:lighthouse
 
