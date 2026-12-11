@@ -5,7 +5,8 @@ use laravel::prelude::*;
 use laravel::routing::Params;
 use url::Url;
 
-use crate::models::{Feedback, FeedbackNote, FeedbackStatusEvent, Project};
+use crate::jobs::SendFeedbackReply;
+use crate::models::{Feedback, FeedbackNote, FeedbackReply, FeedbackStatusEvent, Project};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -28,6 +29,15 @@ pub struct UpdateFeedbackIssueLink {
     pub external_issue_url: Option<String>,
 }
 
+#[laravel::input]
+#[validate(authenticated)]
+pub struct StoreFeedbackReply {
+    #[validate(required, max_length(2000))]
+    pub body: String,
+    #[validate(required, max_length(128))]
+    pub idempotency_key: String,
+}
+
 pub async fn show(Params((project_id, feedback_id)): Params<(u64, u64)>) -> laravel::Result<Page> {
     let project = Project::find_or_fail(project_id).await?;
     let feedback = feedback_in_project(project_id, feedback_id).await?;
@@ -43,6 +53,16 @@ pub async fn show(Params((project_id, feedback_id)): Params<(u64, u64)>) -> lara
         .order_by(FeedbackStatusEvent::id.asc())
         .get()
         .await?;
+    let replies = FeedbackReply::query()
+        .filter(FeedbackReply::feedback_id.eq(feedback.id))
+        .order_by(FeedbackReply::created_at.desc())
+        .order_by(FeedbackReply::id.desc())
+        .get()
+        .await?;
+    let can_reply =
+        feedback.reply_consent_at.is_some() && feedback.email.as_deref().is_some_and(|email| !email.trim().is_empty());
+    let reply_subject = can_reply.then(|| feedback_reply_subject(&feedback.message));
+
     Ok(inertia::render(
         "Feedback/Show",
         props! {
@@ -50,6 +70,9 @@ pub async fn show(Params((project_id, feedback_id)): Params<(u64, u64)>) -> lara
             feedback,
             notes,
             statusEvents => status_events,
+            canReply => can_reply,
+            replySubject => reply_subject,
+            replies,
         },
     ))
 }
@@ -68,6 +91,62 @@ pub async fn store_note(
         feedback_id: feedback.id,
         body,
     })
+    .await?;
+
+    Ok(Redirect::back())
+}
+
+pub async fn store_reply(
+    Params((project_id, feedback_id)): Params<(u64, u64)>,
+    Valid(form): Valid<StoreFeedbackReply>,
+) -> laravel::Result<Redirect> {
+    let feedback = feedback_in_project(project_id, feedback_id).await?;
+    if feedback.reply_consent_at.is_none() {
+        laravel::validation::invalid!(email => "This visitor did not opt in to an email reply.");
+    }
+    let Some(recipient) = feedback
+        .email
+        .as_deref()
+        .map(str::trim)
+        .filter(|email| !email.is_empty())
+    else {
+        laravel::validation::invalid!(email => "This visitor did not provide an email address.");
+    };
+
+    let body = form.body.trim();
+    if body.is_empty() {
+        laravel::validation::invalid!(body => "Enter a reply.");
+    }
+
+    let idempotency_key = form.idempotency_key.trim();
+    if idempotency_key.is_empty() {
+        laravel::validation::invalid!(idempotency_key => "Enter a valid request key.");
+    }
+
+    if FeedbackReply::query()
+        .filter(FeedbackReply::feedback_id.eq(feedback.id))
+        .filter(FeedbackReply::idempotency_key.eq(idempotency_key))
+        .first()
+        .await?
+        .is_some()
+    {
+        return Ok(Redirect::back());
+    }
+
+    let reply = create!(FeedbackReply {
+        feedback_id: feedback.id,
+        idempotency_key,
+        to_email: recipient,
+        subject: feedback_reply_subject(&feedback.message),
+        body,
+        status: "queued",
+    })
+    .await?;
+
+    SendFeedbackReply {
+        feedback_reply_id: reply.id,
+    }
+    .dispatch()
     .await?;
 
     Ok(Redirect::back())
@@ -156,6 +235,19 @@ fn is_supported_issue_url(value: &str) -> bool {
         }
         _ => false,
     }
+}
+
+fn feedback_reply_subject(message: &str) -> String {
+    let excerpt = message
+        .lines()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or("Feedback")
+        .trim()
+        .chars()
+        .take(80)
+        .collect::<String>();
+
+    format!("Re: {excerpt}")
 }
 
 fn is_url_segment(value: &str) -> bool {
