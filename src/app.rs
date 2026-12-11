@@ -5,6 +5,7 @@ use laravel::{Application, inertia, model};
 use crate::http::middleware::{FeedbackSecurityHeaders, HandleInertiaRequests, example_middleware};
 use crate::models::User;
 use crate::routes;
+use crate::services::FeedbackReplyMailer;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
 
@@ -32,6 +33,9 @@ pub fn configure() -> ApplicationBuilder {
                         .append(inertia::middleware(HandleInertiaRequests))
                         .append(example_middleware);
                 });
+        })
+        .with_services(|services| {
+            services.instance(FeedbackReplyMailer::configured());
         })
 }
 
