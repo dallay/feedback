@@ -8,7 +8,7 @@
 ## Alcance
 
 - PR #27 (`feat/inbox-search-pagination`): eliminar el import `ref` si no tiene uso en ese head y dar un nombre accesible explícito al campo de nota privada.
-- PR #29 (`yacosta738-patch-1`): conservar la eliminación aprobada de `skills-lock.json` y sincronizar la rama con `main`.
+- PR #29 (`yacosta738-patch-1`): confirmar la eliminación aprobada de `skills-lock.json` y su integración segura en `main`.
 - PR #28 (`feat/feedback-status-history`): verificar los fixes publicados para transiciones atómicas, despacho idempotente y recuperación de entrega; añadir una regresión para solicitudes concurrentes con la misma clave.
 - Consultar y registrar checks, cobertura, revisiones y el estado de merge de las tres PRs. No fusionar sin la aprobación humana requerida por el ruleset de `main`.
 
@@ -29,9 +29,9 @@
 
 ### Evidencia local y estado remoto
 
-- PR #27: el merge local `88de093` integra `origin/main` (`7fbccf8`); aún no se publicó. El head remoto anterior tenía `verify`, CodeQL, SonarCloud y Codecov aprobados, una aprobación de `yuniel-acosta` y cero hilos sin resolver.
-- PR #28, head remoto `37dae23`: contiene las correcciones revisadas por CodeRabbit, pero conserva cinco hilos obsoletos sin resolver, un review `CHANGES_REQUESTED` de CodeRabbit y no tiene aprobación humana vigente.
-- PR #29: revisión `APPROVED` y cero hilos sin resolver; falta sincronizar la rama con la `main` actual y volver a validar los checks.
+- PR #27: el merge local `b3ce9e3` integra `origin/main` (`aabadbd`); falta publicar y ejecutar CI para ese head. El head anterior tenía todos los checks aprobados, pero la última actualización requiere una nueva aprobación humana.
+- PR #28, head remoto `37dae23`: su diff contra la `main` actual eliminaría el panel de respuestas y la migración de intentos; además conserva cinco hilos sin resolver y un review `CHANGES_REQUESTED`. No se debe fusionar sin una decisión sobre cómo sustituir o cerrar esta PR.
+- PR #29: fusionada en `main` tras aprobación humana y todos los checks requeridos aprobados; GitHub marcó `mergeStateStatus=CLEAN` antes del merge.
 - La PR #26 ya está integrada en `main`. El ruleset requiere una aprobación humana válida, checks requeridos y conversaciones resueltas; no se elude.
 
 ## Limitaciones
@@ -42,4 +42,4 @@
 
 ## Estado
 
-Working — el merge local de #27 está pendiente de publicación; #29 requiere sincronización y checks; #28 requiere prueba concurrente, checks y resolución autorizada de los hilos obsoletos y aprobación humana.
+Working — #29 está integrada; #27 requiere publicar el merge de base, esperar CI y obtener aprobación humana; #28 requiere una decisión de alcance antes de cambios o cierre.
