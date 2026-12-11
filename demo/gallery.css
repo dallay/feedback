@@ -489,10 +489,6 @@ main {
         width: min(var(--content-width), calc(100% - 2rem));
     }
 
-    .gallery-wrap {
-        padding-inline: 0.75rem;
-    }
-
     .intro {
         grid-template-columns: 1fr;
         gap: 1rem;
