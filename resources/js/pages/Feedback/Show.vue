@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed, ref } from 'vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { Badge, type BadgeVariants } from '@/components/ui/badge';
@@ -13,6 +14,7 @@ import {
     type FeedbackMessage,
     type FeedbackNote,
     type FeedbackStatus,
+    type FeedbackStatusEvent,
 } from '@/types/feedback';
 import { formatDate, t, type TranslationKey } from '@/i18n';
 
@@ -20,6 +22,7 @@ const props = defineProps<{
     projectName: string;
     feedback: FeedbackMessage;
     notes: FeedbackNote[];
+    statusEvents: FeedbackStatusEvent[];
 }>();
 
 const noteForm = useForm({ body: '' });
@@ -35,6 +38,12 @@ const categoryKeys: Record<FeedbackCategory, TranslationKey> = {
     praise: 'category.praise',
 };
 
+const timeline = computed(() =>
+    [
+        ...props.notes.map((note) => ({ ...note, kind: 'note' as const })),
+        ...props.statusEvents.map((event) => ({ ...event, kind: 'status' as const })),
+    ].sort((left, right) => left.created_at.localeCompare(right.created_at) || left.id - right.id),
+);
 function addNote(): void {
     noteForm.post(`/projects/${props.feedback.project_id}/feedback/${props.feedback.id}/notes`, {
         preserveScroll: true,
@@ -147,6 +156,29 @@ function categoryLabel(category: FeedbackCategory | null): string {
                                 {{ t('feedback.saveNote') }}
                             </Button>
                         </form>
+                    </CardContent>
+                </Card>
+            </section>
+
+            <section class="flex flex-col gap-4" aria-labelledby="triage-timeline-title">
+                <h2 id="triage-timeline-title" class="text-lg font-medium">{{ t('feedback.timeline') }}</h2>
+                <p v-if="timeline.length === 0" class="text-sm text-muted-foreground">
+                    {{ t('feedback.timelineEmpty') }}
+                </p>
+                <Card v-for="item in timeline" :key="`${item.kind}-${item.id}`">
+                    <CardHeader class="flex-row items-center justify-between gap-3">
+                        <CardTitle class="text-sm">
+                            {{ item.kind === 'note' ? t('feedback.privateNote') : t('feedback.statusChanged') }}
+                        </CardTitle>
+                        <CardDescription>{{ formatDate(item.created_at) }}</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <p v-if="item.kind === 'note'" class="whitespace-pre-wrap break-words leading-6">
+                            {{ item.body }}
+                        </p>
+                        <p v-else class="text-sm">
+                            {{ statusLabel(item.previous_status) }} → {{ statusLabel(item.new_status) }}
+                        </p>
                     </CardContent>
                 </Card>
             </section>

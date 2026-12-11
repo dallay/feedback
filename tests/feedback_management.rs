@@ -354,3 +354,43 @@ async fn feedback_triage_requires_the_matching_project_context(app: Application)
 
     Ok(())
 }
+
+#[laravel::test]
+async fn owner_can_track_feedback_status_changes_in_the_private_timeline(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let project = Project::factory().create().await?;
+    let feedback = create_feedback(project.id, "A report", "new").await?;
+    let detail_path = format!("/projects/{}/feedback/{}", project.id, feedback.id);
+
+    for status in ["in progress", "resolved", "resolved"] {
+        app.patch(format!("{detail_path}/status"))
+            .acting_as(&owner)
+            .from(&detail_path)
+            .form([("status", status)])
+            .await
+            .assert_redirect();
+    }
+
+    app.assert_database_count("feedback_status_events", 2).await;
+    app.assert_database_has(
+        "feedback_status_events",
+        json!({ "feedback_id": feedback.id, "previous_status": "new", "new_status": "in progress" }),
+    )
+    .await;
+    app.assert_database_has(
+        "feedback_status_events",
+        json!({ "feedback_id": feedback.id, "previous_status": "in progress", "new_status": "resolved" }),
+    )
+    .await;
+
+    app.get(detail_path)
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .component("Feedback/Show")
+        .equals("statusEvents.0.previous_status", "new")
+        .equals("statusEvents.1.new_status", "resolved")
+        .missing("statusEvents.2");
+
+    Ok(())
+}
