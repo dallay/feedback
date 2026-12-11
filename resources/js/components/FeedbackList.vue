@@ -1,11 +1,17 @@
 <script setup lang="ts">
-import { router } from '@inertiajs/vue3';
+import { Link, router } from '@inertiajs/vue3';
 import { Badge, type BadgeVariants } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { FEEDBACK_STATUS, type FeedbackCategory, type FeedbackMessage, type FeedbackStatus } from '@/types/feedback';
+import {
+    FEEDBACK_STATUS,
+    type FeedbackCategory,
+    type FeedbackMessage,
+    type FeedbackPagination,
+    type FeedbackStatus,
+} from '@/types/feedback';
 import { formatDate, t, type TranslationKey } from '@/i18n';
 
 const statusKeys: Record<FeedbackStatus, TranslationKey> = {
@@ -23,6 +29,7 @@ const categoryKeys: Record<FeedbackCategory, TranslationKey> = {
 
 const props = defineProps<{
     messages: FeedbackMessage[];
+    pagination: FeedbackPagination;
     showProject?: boolean;
 }>();
 
@@ -107,4 +114,23 @@ function categoryLabel(category: FeedbackCategory | null): string {
             </CardFooter>
         </Card>
     </div>
+    <nav
+        v-if="pagination.lastPage > 1"
+        class="flex flex-wrap items-center justify-between gap-3"
+        :aria-label="t('feedback.pagination')"
+    >
+        <p class="text-sm text-muted-foreground">
+            {{ t('feedback.page') }} {{ pagination.currentPage }} {{ t('feedback.of') }} {{ pagination.lastPage }}
+        </p>
+        <div class="flex items-center gap-2">
+            <Button v-if="pagination.previousUrl" as-child variant="outline" size="sm">
+                <Link :href="pagination.previousUrl">{{ t('feedback.previousPage') }}</Link>
+            </Button>
+            <Button v-else variant="outline" size="sm" disabled>{{ t('feedback.previousPage') }}</Button>
+            <Button v-if="pagination.nextUrl" as-child variant="outline" size="sm">
+                <Link :href="pagination.nextUrl">{{ t('feedback.nextPage') }}</Link>
+            </Button>
+            <Button v-else variant="outline" size="sm" disabled>{{ t('feedback.nextPage') }}</Button>
+        </div>
+    </nav>
 </template>

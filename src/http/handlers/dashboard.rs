@@ -2,11 +2,15 @@ use crate::models::{Feedback, User};
 use laravel::auth::Authenticated;
 use laravel::http::Query;
 use laravel::inertia::{self, Page, props};
+use serde_json::json;
+
+const INBOX_PAGE_SIZE: u64 = 25;
 
 #[laravel::query]
 pub struct DashboardFilter {
     status: Option<String>,
     category: Option<String>,
+    search: Option<String>,
 }
 
 pub async fn show(
@@ -21,11 +25,21 @@ pub async fn show(
         .category
         .filter(|category| is_filter_category(category))
         .unwrap_or_else(|| "all".to_owned());
-    let mut query = Feedback::query().order_by(Feedback::created_at.desc());
+    let selected_search = filter
+        .search
+        .map(|search| search.trim().to_owned())
+        .filter(|search| !search.is_empty());
+    let mut query = Feedback::query()
+        .order_by(Feedback::created_at.desc())
+        .order_by(Feedback::id.desc());
 
     if selected_status != "all" {
         let status = selected_status.as_str();
         query = query.filter(Feedback::status.eq(status));
+    }
+
+    if let Some(search) = selected_search.as_deref() {
+        query = query.filter(Feedback::message.contains(search) | Feedback::email.contains(search));
     }
 
     match selected_category.as_str() {
@@ -34,15 +48,26 @@ pub async fn show(
         category => query = query.filter(Feedback::category.eq(Some(category.to_owned()))),
     }
 
-    let messages = query.get().await?;
+    let paginator = query.paginate(INBOX_PAGE_SIZE).await?.with_query_string();
+    let pagination = json!({
+        "currentPage": paginator.current_page(),
+        "lastPage": paginator.last_page(),
+        "perPage": paginator.per_page(),
+        "total": paginator.total(),
+        "previousUrl": paginator.previous_page_url(),
+        "nextUrl": paginator.next_page_url(),
+    });
+    let messages = paginator.into_items();
 
     Ok(inertia::render(
         "Dashboard",
         props! {
             ownerName => &owner.name,
             messages,
+            pagination,
             selectedStatus => selected_status,
             selectedCategory => selected_category,
+            selectedSearch => selected_search.as_deref().unwrap_or(""),
         },
     ))
 }
