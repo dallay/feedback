@@ -120,6 +120,41 @@ void test('initializes the iframe only at the application origin', () => {
     assert.equal(iframe.contentWindow.messages[0]?.targetOrigin, applicationOrigin);
 });
 
+void test('initializes the iframe when the widget announces it is ready', async () => {
+    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
+    const iframe = loader.iframe;
+    assert.ok(iframe);
+
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: { type: 'feedback:ready' },
+    });
+
+    assert.equal(iframe.contentWindow.messages.length, 1);
+    assert.equal(JSON.stringify(iframe.contentWindow.messages[0]?.data), JSON.stringify({ type: 'feedback:init' }));
+    assert.equal(iframe.contentWindow.messages[0]?.targetOrigin, applicationOrigin);
+});
+
+void test('ignores widget-ready messages from a different iframe or origin', async () => {
+    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
+    const iframe = loader.iframe;
+    assert.ok(iframe);
+
+    await loader.onMessage?.({
+        source: createElement('iframe').contentWindow,
+        origin: applicationOrigin,
+        data: { type: 'feedback:ready' },
+    });
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: 'https://other.example',
+        data: { type: 'feedback:ready' },
+    });
+
+    assert.equal(iframe.contentWindow.messages.length, 0);
+});
+
 void test('uses the first supported browser language for loader labels and iframe URL', () => {
     const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }), {
         languages: ['fr-FR', 'es-MX', 'en-US'],

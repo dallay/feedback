@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { reactive } from 'vue';
 import {
     buttonLabelForLocale,
     buttonPositionStyles,
@@ -89,6 +90,26 @@ void test('prefers the custom button label for the active locale', () => {
 
     assert.equal(buttonLabelForLocale(appearance, 'en'), 'Tell us');
     assert.equal(buttonLabelForLocale(appearance, 'es'), 'Cuéntanos');
+});
+
+void test('creates a structured-clone-safe appearance relay message', async () => {
+    const appearanceModule = (await import('./appearance.ts')) as unknown as {
+        createWidgetAppearanceMessage?: (appearance: WidgetAppearance) => unknown;
+    };
+
+    assert.equal(typeof appearanceModule.createWidgetAppearanceMessage, 'function');
+    if (typeof appearanceModule.createWidgetAppearanceMessage !== 'function') {
+        return;
+    }
+
+    const appearance = reactive(createAppearance({ button_label_en: 'Tell us', panel_width: 420 }));
+    const message = appearanceModule.createWidgetAppearanceMessage(appearance);
+
+    assert.doesNotThrow(() => structuredClone(message));
+    assert.deepEqual(message, {
+        type: 'feedback:appearance',
+        appearance: { ...createAppearance({ button_label_en: 'Tell us', panel_width: 420 }) },
+    });
 });
 
 void test('uses the existing localized button label when a custom label is empty', () => {

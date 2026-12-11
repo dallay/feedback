@@ -175,6 +175,13 @@ export function resolveWidgetAppearance(appearance: WidgetAppearance | null): Re
     };
 }
 
+export function createWidgetAppearanceMessage(appearance: WidgetAppearance) {
+    return {
+        type: 'feedback:appearance' as const,
+        appearance: { ...appearance },
+    };
+}
+
 export function buttonLabelForLocale(appearance: ResolvedWidgetAppearance, locale: Locale): string {
     const customLabel = locale === 'es' ? appearance.button_label_es : appearance.button_label_en;
 

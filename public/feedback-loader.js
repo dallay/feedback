@@ -79,6 +79,11 @@
     document.body.appendChild(container);
 
     window.addEventListener('message', async (event) => {
+        if (isWidgetReady(event, iframe.contentWindow, applicationOrigin)) {
+            iframe.contentWindow.postMessage({ type: 'feedback:init' }, applicationOrigin);
+            return;
+        }
+
         const appearance = readWidgetAppearance(event, iframe.contentWindow, applicationOrigin);
 
         if (appearance) {
@@ -184,6 +189,17 @@
 
     function isFeedbackCategory(category) {
         return ['bug', 'feature', 'question', 'praise'].includes(category);
+    }
+
+    function isWidgetReady(event, iframeWindow, origin) {
+        return (
+            event.source === iframeWindow &&
+            event.origin === origin &&
+            typeof event.data === 'object' &&
+            event.data !== null &&
+            !Array.isArray(event.data) &&
+            event.data.type === 'feedback:ready'
+        );
     }
 
     function readWidgetAppearance(event, iframeWindow, origin) {

@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Textarea } from '@/components/ui/textarea';
 import type { FeedbackCategory, WidgetAppearance } from '@/types/feedback';
 import { normalizeLocale, setLocale, t, translateFieldError } from '@/i18n';
-import { panelThemeStyles, resolveWidgetAppearance } from '@/widget/appearance';
+import { createWidgetAppearanceMessage, panelThemeStyles, resolveWidgetAppearance } from '@/widget/appearance';
 import { isFeedbackCategory } from '@/widget/category';
 
 const props = defineProps<{
@@ -79,7 +79,7 @@ function handleParentMessage(event: MessageEvent<unknown>): void {
 
     if (event.data.type === 'feedback:init') {
         parentOrigin.value = event.origin;
-        window.parent.postMessage({ type: 'feedback:appearance', appearance: props.appearance }, event.origin);
+        window.parent.postMessage(createWidgetAppearanceMessage(props.appearance), event.origin);
         return;
     }
 
@@ -166,7 +166,13 @@ function submit(): void {
     }, 15000);
 }
 
-onMounted(() => window.addEventListener('message', handleParentMessage));
+onMounted(() => {
+    window.addEventListener('message', handleParentMessage);
+
+    for (const origin of props.allowedOrigins) {
+        window.parent.postMessage({ type: 'feedback:ready' }, origin);
+    }
+});
 onUnmounted(() => {
     window.removeEventListener('message', handleParentMessage);
     if (responseTimeout) {
