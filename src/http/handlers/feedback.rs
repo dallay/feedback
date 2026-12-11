@@ -4,7 +4,7 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::routing::Params;
 
-use crate::models::{Feedback, FeedbackNote, Project};
+use crate::models::{Feedback, FeedbackNote, FeedbackStatusEvent, Project};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -29,12 +29,19 @@ pub async fn show(Params((project_id, feedback_id)): Params<(u64, u64)>) -> lara
         .order_by(FeedbackNote::id.asc())
         .get()
         .await?;
+    let status_events = FeedbackStatusEvent::query()
+        .filter(FeedbackStatusEvent::feedback_id.eq(feedback.id))
+        .order_by(FeedbackStatusEvent::created_at.asc())
+        .order_by(FeedbackStatusEvent::id.asc())
+        .get()
+        .await?;
     Ok(inertia::render(
         "Feedback/Show",
         props! {
             projectName => project.name,
             feedback,
             notes,
+            statusEvents => status_events,
         },
     ))
 }
@@ -66,12 +73,17 @@ pub async fn update_status(
         laravel::validation::invalid!(status => "Choose new, in progress, or resolved.");
     }
 
-    Project::find_or_fail(project_id).await?;
-    let mut feedback = Feedback::find_or_fail(feedback_id).await?;
-    if feedback.project_id != project_id {
-        return Err(laravel::abort(404));
+    let mut feedback = feedback_in_project(project_id, feedback_id).await?;
+    if feedback.status != form.status {
+        let previous_status = feedback.status.clone();
+        update!(feedback { status: &form.status }).await?;
+        create!(FeedbackStatusEvent {
+            feedback_id: feedback.id,
+            previous_status: &previous_status,
+            new_status: &form.status,
+        })
+        .await?;
     }
-    update!(feedback { status: &form.status }).await?;
 
     Ok(Redirect::back())
 }
