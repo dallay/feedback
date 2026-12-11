@@ -40,6 +40,10 @@ The standalone Astro marketing preview is in [landing/](landing/README.md). It i
 
 Los visitantes pueden solicitar una respuesta por email al ingresar una dirección y marcar la casilla de consentimiento. El owner debe previsualizar y enviar cada respuesta de forma explícita desde el detalle privado del feedback. Ni los envíos de feedback ni los cambios de estado generan correos automáticos.
 
+Delivery is attempted at most once per approved reply. If provider acceptance cannot be confirmed,
+the reply is marked failed and is not resent automatically. Check the provider before manually
+creating another reply.
+
 La configuración de ejemplo usa `MAIL_MAILER=log`, que no entrega correos a un proveedor externo. Para enviar respuestas con Resend, configura estos valores en `.env`:
 
 ```dotenv

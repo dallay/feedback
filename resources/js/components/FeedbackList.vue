@@ -114,9 +114,6 @@ function categoryLabel(category: FeedbackCategory | null): string {
                             {{ t('feedback.openTriage') }}
                         </Link>
                     </Button>
-                    <Button v-if="message.email" as-child variant="ghost" size="sm">
-                        <a :href="`mailto:${message.email}`">{{ t('feedback.replyByEmail') }}</a>
-                    </Button>
                 </div>
             </CardFooter>
         </Card>
