@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { Badge, type BadgeVariants } from '@/components/ui/badge';
@@ -144,6 +144,7 @@ function categoryLabel(category: FeedbackCategory | null): string {
                                     <FieldLabel for="private-note">{{ t('feedback.noteLabel') }}</FieldLabel>
                                     <Textarea
                                         id="private-note"
+                                        :aria-label="t('feedback.noteLabel')"
                                         v-model="noteForm.body"
                                         required
                                         maxlength="2000"
