@@ -1,6 +1,108 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:recommended"
+    "config:recommended",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "timezone": "Europe/Madrid",
+  "schedule": [
+    "* 4-6 * * 1"
+  ],
+  "minimumReleaseAge": "3 days",
+  "prConcurrentLimit": 4,
+  "prHourlyLimit": 2,
+  "assignees": [
+    "yacosta738"
+  ],
+  "reviewers": [
+    "yacosta738"
+  ],
+  "dependencyDashboard": {
+    "enabled": true,
+    "labels": [
+      "dependency-dashboard"
+    ]
+  },
+  "automerge": false,
+  "vulnerabilityAlerts": {
+    "schedule": [
+      "at any time"
+    ],
+    "minimumReleaseAge": null,
+    "addLabels": [
+      "security"
+    ],
+    "automerge": false,
+    "dependencyDashboardApproval": false
+  },
+  "packageRules": [
+    {
+      "description": "Do not batch breaking upgrades with routine updates",
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Update Rust crates together except framework updates and major upgrades",
+      "matchManagers": [
+        "cargo"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "Rust libraries",
+      "matchPackageNames": [
+        "!laravel-rust"
+      ]
+    },
+    {
+      "description": "Keep Vue and Inertia peers together for routine updates",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchPackageNames": [
+        "vue",
+        "vue-tsc",
+        "@vitejs/plugin-vue",
+        "@inertiajs/vue3",
+        "@inertiajs/vite",
+        "@vueuse/core",
+        "reka-ui"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "Vue and Inertia"
+    },
+    {
+      "description": "Update Tailwind packages together",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchPackageNames": [
+        "tailwindcss",
+        "@tailwindcss/vite",
+        "tw-animate-css"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "Tailwind CSS"
+    },
+    {
+      "description": "Review CI digest-only changes as a batch",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchUpdateTypes": [
+        "digest",
+        "pinDigest"
+      ],
+      "groupName": "GitHub Actions digests"
+    }
   ]
 }
