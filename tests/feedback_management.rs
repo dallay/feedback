@@ -394,3 +394,74 @@ async fn owner_can_track_feedback_status_changes_in_the_private_timeline(app: Ap
 
     Ok(())
 }
+
+#[laravel::test]
+async fn owner_can_link_existing_github_and_linear_issues(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let project = Project::factory().create().await?;
+    let feedback = create_feedback(project.id, "A report", "new").await?;
+    let detail_path = format!("/projects/{}/feedback/{}", project.id, feedback.id);
+
+    for issue_url in [
+        "https://github.com/acme/product/issues/12",
+        "https://linear.app/acme/issue/APP-34/add-keyboard-shortcut",
+    ] {
+        app.patch(format!("{detail_path}/issue-link"))
+            .acting_as(&owner)
+            .from(&detail_path)
+            .form([("external_issue_url", issue_url)])
+            .await
+            .assert_redirect();
+    }
+
+    app.assert_database_has(
+        "feedbacks",
+        json!({
+            "id": feedback.id,
+            "external_issue_url": "https://linear.app/acme/issue/APP-34/add-keyboard-shortcut",
+        }),
+    )
+    .await;
+
+    app.get(detail_path)
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .component("Feedback/Show")
+        .equals(
+            "feedback.external_issue_url",
+            "https://linear.app/acme/issue/APP-34/add-keyboard-shortcut",
+        );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn owner_cannot_link_a_non_issue_url(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let project = Project::factory().create().await?;
+    let feedback = create_feedback(project.id, "A report", "new").await?;
+    let detail_path = format!("/projects/{}/feedback/{}", project.id, feedback.id);
+
+    for issue_url in [
+        "https://example.com/acme/product/issues/12",
+        "http://github.com/acme/product/issues/12",
+        "https://github.com/acme/product/pull/12",
+        "https://linear.app/acme/issue/invalid",
+    ] {
+        app.patch(format!("{detail_path}/issue-link"))
+            .acting_as(&owner)
+            .from(&detail_path)
+            .form([("external_issue_url", issue_url)])
+            .await
+            .assert_redirect_back_with_errors(&["external_issue_url"]);
+    }
+
+    app.assert_database_missing(
+        "feedbacks",
+        json!({ "id": feedback.id, "external_issue_url": "https://example.com/acme/product/issues/12" }),
+    )
+    .await;
+
+    Ok(())
+}

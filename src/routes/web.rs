@@ -25,6 +25,10 @@ pub fn routes(route: &mut Router) {
             feedback::store_note,
         );
         route.patch(
+            "/projects/{project_id}/feedback/{feedback_id}/issue-link",
+            feedback::update_issue_link,
+        );
+        route.patch(
             "/projects/{project_id}/feedback/{feedback_id}/status",
             feedback::update_status,
         );
