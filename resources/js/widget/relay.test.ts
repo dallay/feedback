@@ -375,7 +375,7 @@ void test('ignores each invalid style while applying the other valid appearance 
     assert.equal(iframe.style.width, 'min(420px, calc(100vw - 32px))');
 });
 
-void test('submits only a message from the app iframe through the host page', async () => {
+void test('submits the selected category from the app iframe through the host page', async () => {
     const requests: { input: unknown; init: unknown }[] = [];
     const loader = startLoader(async (input, init) => {
         requests.push({ input, init });
@@ -388,7 +388,12 @@ void test('submits only a message from the app iframe through the host page', as
     await loader.onMessage?.({
         source: iframe.contentWindow,
         origin: applicationOrigin,
-        data: { type: 'feedback:submit', message: 'Please add dark mode.', email: 'person@example.com' },
+        data: {
+            type: 'feedback:submit',
+            message: 'Please add dark mode.',
+            email: 'person@example.com',
+            category: 'feature',
+        },
     });
 
     assert.equal(requests.length, 1);
@@ -398,11 +403,90 @@ void test('submits only a message from the app iframe through the host page', as
         mode: 'cors',
         credentials: 'omit',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: 'Please add dark mode.', email: 'person@example.com' }),
+        body: JSON.stringify({ message: 'Please add dark mode.', email: 'person@example.com', category: 'feature' }),
     });
     assert.deepEqual(JSON.parse(JSON.stringify(iframe.contentWindow.messages[0])), {
         data: { type: 'feedback:response', ok: true, errors: null, message: null },
         targetOrigin: applicationOrigin,
+    });
+});
+
+void test('closes the feedback panel after a successful submission', async () => {
+    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
+    const iframe = loader.iframe;
+    const button = loader.button;
+    assert.ok(iframe);
+    assert.ok(button);
+
+    button.listeners.get('click')?.(undefined);
+    assert.equal(iframe.hidden, false);
+
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: { type: 'feedback:submit', message: 'A helpful comment.', category: 'praise' },
+    });
+
+    assert.equal(iframe.hidden, true);
+    assert.equal(button.textContent, 'Share feedback');
+    assert.equal(button.attributes.get('aria-expanded'), 'false');
+});
+
+void test('keeps the feedback panel open when a submission fails', async () => {
+    const loader = startLoader(async () => ({ ok: false, json: async () => ({}) }));
+    const iframe = loader.iframe;
+    const button = loader.button;
+    assert.ok(iframe);
+    assert.ok(button);
+
+    button.listeners.get('click')?.(undefined);
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: { type: 'feedback:submit', message: 'A helpful comment.', category: 'praise' },
+    });
+
+    assert.equal(iframe.hidden, false);
+    assert.equal(button.textContent, 'Close feedback');
+    assert.equal(button.attributes.get('aria-expanded'), 'true');
+});
+
+void test('rejects unsupported categories without sending a request', async () => {
+    let requestCount = 0;
+    const loader = startLoader(async () => {
+        requestCount += 1;
+        return { ok: true, json: async () => ({}) };
+    });
+
+    await loader.onMessage?.({
+        source: loader.iframe?.contentWindow,
+        origin: applicationOrigin,
+        data: { type: 'feedback:submit', message: 'Please add dark mode.', category: 'unsupported' },
+    });
+
+    assert.equal(requestCount, 0);
+});
+
+void test('continues to submit valid messages from older iframes without a category', async () => {
+    const requests: { init: unknown }[] = [];
+    const loader = startLoader(async (_input, init) => {
+        requests.push({ init });
+        return { ok: true, json: async () => ({}) };
+    });
+
+    await loader.onMessage?.({
+        source: loader.iframe?.contentWindow,
+        origin: applicationOrigin,
+        data: { type: 'feedback:submit', message: 'Legacy message' },
+    });
+
+    assert.equal(requests.length, 1);
+    assert.deepEqual(JSON.parse(JSON.stringify(requests[0]?.init)), {
+        method: 'POST',
+        mode: 'cors',
+        credentials: 'omit',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: 'Legacy message' }),
     });
 });
 

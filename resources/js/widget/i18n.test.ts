@@ -11,27 +11,37 @@ import {
     translateFieldError,
 } from '../i18n.ts';
 
-test('starts with English selected', () => {
+void test('starts with English selected', () => {
     assert.equal(currentLocale.value, 'en');
 });
 
-test('normalizes supported regional locales and falls back to English', () => {
+void test('normalizes supported regional locales and falls back to English', () => {
     assert.equal(normalizeLocale('es-MX'), 'es');
     assert.equal(normalizeLocale('en-GB'), 'en');
     assert.equal(normalizeLocale('fr-FR'), 'en');
     assert.equal(normalizeLocale(null), 'en');
 });
 
-test('reads only exact saved locales and handles unavailable storage', () => {
+void test('reads only exact saved locales and handles unavailable storage', () => {
     assert.equal(readSavedLocale({ getItem: () => 'es' }, []), 'es');
     assert.equal(readSavedLocale({ getItem: () => 'en' }, []), 'en');
     assert.equal(readSavedLocale({ getItem: () => 'es-MX' }, []), 'en');
     assert.equal(readSavedLocale({ getItem: () => null }, []), 'en');
-    assert.equal(readSavedLocale({ getItem: () => { throw new Error('blocked'); } }, []), 'en');
+    assert.equal(
+        readSavedLocale(
+            {
+                getItem: () => {
+                    throw new Error('blocked');
+                },
+            },
+            [],
+        ),
+        'en',
+    );
     assert.equal(readSavedLocale(undefined, []), 'en');
 });
 
-test('prefers a saved locale, then the first supported browser language', () => {
+void test('prefers a saved locale, then the first supported browser language', () => {
     const spanishBrowser = ['fr-FR', 'es-MX', 'en-US'];
 
     assert.equal(readSavedLocale({ getItem: () => 'en' }, spanishBrowser), 'en');
@@ -39,10 +49,20 @@ test('prefers a saved locale, then the first supported browser language', () => 
     assert.equal(readSavedLocale({ getItem: () => null }, spanishBrowser), 'es');
     assert.equal(readSavedLocale({ getItem: () => 'invalid' }, spanishBrowser), 'es');
     assert.equal(readSavedLocale({ getItem: () => null }, ['fr-FR']), 'en');
-    assert.equal(readSavedLocale({ getItem: () => { throw new Error('blocked'); } }, ['es-ES']), 'es');
+    assert.equal(
+        readSavedLocale(
+            {
+                getItem: () => {
+                    throw new Error('blocked');
+                },
+            },
+            ['es-ES'],
+        ),
+        'es',
+    );
 });
 
-test('initializes and persists the resolved locale', () => {
+void test('initializes and persists the resolved locale', () => {
     const values = new Map<string, string>();
     const storage = {
         getItem: (key: string) => values.get(key) ?? null,
@@ -59,11 +79,22 @@ test('initializes and persists the resolved locale', () => {
     setLocale('en', false);
 });
 
-test('returns localized navigation and field-error messages', () => {
+void test('returns localized navigation and field-error messages', () => {
     assert.equal(translate('nav.inbox', 'en'), 'Inbox');
     assert.equal(translate('nav.inbox', 'es'), 'Bandeja de entrada');
     assert.equal(translateFieldError('feedbackEmail', 'en'), 'Check the email address and try again.');
-    assert.equal(translateFieldError('feedbackEmail', 'es'), 'Revisa la dirección de correo electrónico e inténtalo de nuevo.');
+    assert.equal(
+        translateFieldError('feedbackEmail', 'es'),
+        'Revisa la dirección de correo electrónico e inténtalo de nuevo.',
+    );
+});
+
+void test('returns localized feedback category labels and errors', () => {
+    assert.equal(translate('category.bug', 'en'), 'Bug');
+    assert.equal(translate('category.feature', 'es'), 'Idea o mejora');
+    assert.equal(translate('category.uncategorized', 'en'), 'Uncategorized');
+    assert.equal(translate('error.feedbackCategory', 'es'), 'Elige una categoría de comentarios válida.');
+    assert.equal(translateFieldError('feedbackCategory', 'en'), 'Choose a valid feedback category.');
 });
 
 void test('returns localized accessible theme action labels', () => {
@@ -71,7 +102,7 @@ void test('returns localized accessible theme action labels', () => {
     assert.equal(translate('theme.toggle', 'es'), 'Cambiar tema');
 });
 
-test('formats dates with the requested locale', () => {
+void test('formats dates with the requested locale', () => {
     const value = '2026-12-10T12:30:45.000Z';
     const options: Intl.DateTimeFormatOptions = {
         year: 'numeric',
@@ -86,7 +117,7 @@ test('formats dates with the requested locale', () => {
     assert.equal(formatDate(value, 'en'), new Intl.DateTimeFormat('en', options).format(new Date(value)));
 });
 
-test('updates the active locale and persists only when requested', () => {
+void test('updates the active locale and persists only when requested', () => {
     const stored: string[] = [];
 
     setLocale('es', true, { getItem: () => null, setItem: (_key, value) => stored.push(value) });
@@ -98,7 +129,7 @@ test('updates the active locale and persists only when requested', () => {
     assert.deepEqual(stored, ['es']);
 });
 
-test('updates the document language when the active locale changes', () => {
+void test('updates the document language when the active locale changes', () => {
     const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
     const root = { lang: 'en' };
     Object.defineProperty(globalThis, 'document', { configurable: true, value: { documentElement: root } });

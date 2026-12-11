@@ -5,13 +5,20 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { FEEDBACK_STATUS, type FeedbackMessage, type FeedbackStatus } from '@/types/feedback';
+import { FEEDBACK_STATUS, type FeedbackCategory, type FeedbackMessage, type FeedbackStatus } from '@/types/feedback';
 import { formatDate, t, type TranslationKey } from '@/i18n';
 
 const statusKeys: Record<FeedbackStatus, TranslationKey> = {
     [FEEDBACK_STATUS.New]: 'status.new',
     [FEEDBACK_STATUS.InProgress]: 'status.inProgress',
     [FEEDBACK_STATUS.Resolved]: 'status.resolved',
+};
+
+const categoryKeys: Record<FeedbackCategory, TranslationKey> = {
+    bug: 'category.bug',
+    feature: 'category.feature',
+    question: 'category.question',
+    praise: 'category.praise',
 };
 
 const props = defineProps<{
@@ -34,7 +41,9 @@ function updateStatus(id: number, status: unknown): void {
 }
 
 function isFeedbackStatus(status: unknown): status is FeedbackStatus {
-    return status === FEEDBACK_STATUS.New || status === FEEDBACK_STATUS.InProgress || status === FEEDBACK_STATUS.Resolved;
+    return (
+        status === FEEDBACK_STATUS.New || status === FEEDBACK_STATUS.InProgress || status === FEEDBACK_STATUS.Resolved
+    );
 }
 
 function statusVariant(status: FeedbackStatus): BadgeVariants['variant'] {
@@ -47,6 +56,10 @@ function statusVariant(status: FeedbackStatus): BadgeVariants['variant'] {
 
 function statusLabel(status: FeedbackStatus): string {
     return t(statusKeys[status]);
+}
+
+function categoryLabel(category: FeedbackCategory | null): string {
+    return t(category === null ? 'category.uncategorized' : categoryKeys[category]);
 }
 </script>
 
@@ -67,7 +80,10 @@ function statusLabel(status: FeedbackStatus): string {
                         <span v-if="showProject">{{ t('feedback.project') }} {{ message.project_id }}</span>
                     </CardDescription>
                 </div>
-                <Badge :variant="statusVariant(message.status)">{{ statusLabel(message.status) }}</Badge>
+                <div class="flex flex-wrap items-center gap-2">
+                    <Badge variant="outline">{{ categoryLabel(message.category) }}</Badge>
+                    <Badge :variant="statusVariant(message.status)">{{ statusLabel(message.status) }}</Badge>
+                </div>
             </CardHeader>
             <CardContent>
                 <p class="whitespace-pre-wrap break-words leading-6">{{ message.message }}</p>

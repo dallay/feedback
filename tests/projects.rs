@@ -1,6 +1,29 @@
-use app::models::{Feedback, Project, User};
+use app::models::{Feedback, Project, ProjectOrigin, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
+
+const ALLOWED_ORIGIN: &str = "https://customer.example";
+
+async fn create_project_with_allowed_origin() -> laravel::Result<Project> {
+    let project = Project::factory().create().await?;
+    create!(ProjectOrigin {
+        project_id: project.id,
+        origin: ALLOWED_ORIGIN,
+    })
+    .await?;
+
+    Ok(project)
+}
+
+async fn submit_feedback(app: &Application, project_id: u64, message: &str, category: &str) -> laravel::Result<()> {
+    app.post(format!("/api/feedback/{project_id}"))
+        .header("origin", ALLOWED_ORIGIN)
+        .json(json!({ "message": message, "category": category }))
+        .await
+        .assert_created();
+
+    Ok(())
+}
 
 #[laravel::test]
 async fn project_list_requires_owner_login(app: Application) {
@@ -55,6 +78,7 @@ async fn project_details_show_only_feedback_for_that_project(app: Application) -
     let selected_feedback = create!(Feedback {
         project_id: selected_project.id,
         message: "Selected project message",
+        category: None,
         email: None,
         status: "new",
     })
@@ -62,6 +86,7 @@ async fn project_details_show_only_feedback_for_that_project(app: Application) -
     create!(Feedback {
         project_id: other_project.id,
         message: "Other project message",
+        category: None,
         email: None,
         status: "new",
     })
@@ -74,6 +99,30 @@ async fn project_details_show_only_feedback_for_that_project(app: Application) -
         .component("Projects/Show")
         .equals("messages.0.id", selected_feedback.id)
         .missing("messages.1");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn project_feedback_filters_combine_category_and_status_without_leaking_other_projects(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let selected_project = create_project_with_allowed_origin().await?;
+    let other_project = create_project_with_allowed_origin().await?;
+    submit_feedback(&app, selected_project.id, "Selected bug", "bug").await?;
+    submit_feedback(&app, selected_project.id, "Selected feature", "feature").await?;
+    submit_feedback(&app, other_project.id, "Other project bug", "bug").await?;
+
+    app.get(format!("/projects/{}?status=new&category=bug", selected_project.id))
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .component("Projects/Show")
+        .equals("messages.0.message", "Selected bug")
+        .missing("messages.1")
+        .equals("selectedStatus", "new")
+        .equals("selectedCategory", "bug");
 
     Ok(())
 }

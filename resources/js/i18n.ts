@@ -30,6 +30,7 @@ const en = {
     'dashboard.description': 'Review and organize messages from all your projects.',
     'dashboard.messages': 'Messages',
     'dashboard.filterStatus': 'Filter feedback by status',
+    'dashboard.filterCategory': 'Filter feedback by category',
     'status.all': 'All',
     'status.new': 'New',
     'status.inProgress': 'In progress',
@@ -40,6 +41,12 @@ const en = {
     'feedback.project': 'Project',
     'feedback.statusFor': 'Status for feedback',
     'feedback.replyByEmail': 'Reply by email',
+    'category.all': 'All categories',
+    'category.uncategorized': 'Uncategorized',
+    'category.bug': 'Bug',
+    'category.feature': 'Feature request',
+    'category.question': 'Question',
+    'category.praise': 'Praise',
     'projects.title': 'Projects',
     'projects.description': 'Create a project for each website that will collect feedback.',
     'projects.createTitle': 'Create a project',
@@ -113,10 +120,13 @@ const en = {
     'error.appearanceWidth': 'Choose a panel width between 320 and 520 pixels.',
     'error.feedbackMessage': 'Enter a message with no more than 2,000 characters.',
     'error.feedbackEmail': 'Check the email address and try again.',
+    'error.feedbackCategory': 'Choose a valid feedback category.',
     'widget.title': 'Share feedback',
     'widget.close': 'Close feedback',
     'widget.description': 'Tell us what would make your experience better.',
     'widget.openAllowed': 'Open this widget from an allowed website to send feedback.',
+    'widget.categoryLabel': 'Category',
+    'widget.categoryPlaceholder': 'Choose a category',
     'widget.messageLabel': 'Message',
     'widget.messagePlaceholder': 'What should we know?',
     'widget.emailLabel': 'Email (optional)',
@@ -161,6 +171,7 @@ const es: Record<TranslationKey, string> = {
     'dashboard.description': 'Revisa y organiza los mensajes de todos tus proyectos.',
     'dashboard.messages': 'Mensajes',
     'dashboard.filterStatus': 'Filtrar comentarios por estado',
+    'dashboard.filterCategory': 'Filtrar comentarios por categoría',
     'status.all': 'Todos',
     'status.new': 'Nuevo',
     'status.inProgress': 'En curso',
@@ -171,6 +182,12 @@ const es: Record<TranslationKey, string> = {
     'feedback.project': 'Proyecto',
     'feedback.statusFor': 'Estado del comentario',
     'feedback.replyByEmail': 'Responder por correo electrónico',
+    'category.all': 'Todas las categorías',
+    'category.uncategorized': 'Sin categoría',
+    'category.bug': 'Error',
+    'category.feature': 'Idea o mejora',
+    'category.question': 'Pregunta',
+    'category.praise': 'Elogio',
     'projects.title': 'Proyectos',
     'projects.description': 'Crea un proyecto para cada sitio web que recopile comentarios.',
     'projects.createTitle': 'Crear un proyecto',
@@ -246,10 +263,13 @@ const es: Record<TranslationKey, string> = {
     'error.appearanceWidth': 'Elige un ancho de panel entre 320 y 520 píxeles.',
     'error.feedbackMessage': 'Escribe un mensaje de 2.000 caracteres o menos.',
     'error.feedbackEmail': 'Revisa la dirección de correo electrónico e inténtalo de nuevo.',
+    'error.feedbackCategory': 'Elige una categoría de comentarios válida.',
     'widget.title': 'Compartir comentarios',
     'widget.close': 'Cerrar comentarios',
     'widget.description': 'Cuéntanos qué mejoraría tu experiencia.',
     'widget.openAllowed': 'Abre este widget desde un sitio web autorizado para enviar comentarios.',
+    'widget.categoryLabel': 'Categoría',
+    'widget.categoryPlaceholder': 'Elige una categoría',
     'widget.messageLabel': 'Mensaje',
     'widget.messagePlaceholder': '¿Qué deberíamos saber?',
     'widget.emailLabel': 'Correo electrónico (opcional)',
@@ -278,7 +298,8 @@ export type FieldError =
     | 'appearancePosition'
     | 'appearanceWidth'
     | 'feedbackMessage'
-    | 'feedbackEmail';
+    | 'feedbackEmail'
+    | 'feedbackCategory';
 
 const fieldErrorKeys: Record<FieldError, TranslationKey> = {
     email: 'error.email',
@@ -292,6 +313,7 @@ const fieldErrorKeys: Record<FieldError, TranslationKey> = {
     appearanceWidth: 'error.appearanceWidth',
     feedbackMessage: 'error.feedbackMessage',
     feedbackEmail: 'error.feedbackEmail',
+    feedbackCategory: 'error.feedbackCategory',
 };
 
 const dateTimeOptions: Intl.DateTimeFormatOptions = {

@@ -5,6 +5,12 @@ use url::Url;
 
 use crate::models::{Feedback, Project, ProjectOrigin};
 
+#[laravel::query]
+pub struct ProjectFeedbackFilter {
+    status: Option<String>,
+    category: Option<String>,
+}
+
 #[laravel::input(fills = Project)]
 #[validate(authenticated)]
 pub struct StoreProject {
@@ -119,20 +125,50 @@ pub async fn update_appearance(
     Ok(Redirect::to(format!("/projects/{}", project.id)))
 }
 
-pub async fn show(Params(project_id): Params<u64>) -> laravel::Result<Page> {
+pub async fn show(
+    Params(project_id): Params<u64>,
+    Query(filter): Query<ProjectFeedbackFilter>,
+) -> laravel::Result<Page> {
     let project = Project::find_or_fail(project_id).await?;
     let origins = ProjectOrigin::query()
         .filter(ProjectOrigin::project_id.eq(project.id))
         .order_by(ProjectOrigin::origin.asc())
         .get()
         .await?;
-    let messages = Feedback::query()
+    let selected_status = filter
+        .status
+        .filter(|status| is_feedback_filter_status(status))
+        .unwrap_or_else(|| "all".to_owned());
+    let selected_category = filter
+        .category
+        .filter(|category| is_feedback_filter_category(category))
+        .unwrap_or_else(|| "all".to_owned());
+    let mut feedback_query = Feedback::query()
         .filter(Feedback::project_id.eq(project.id))
-        .order_by(Feedback::created_at.desc())
-        .get()
-        .await?;
+        .order_by(Feedback::created_at.desc());
 
-    Ok(inertia::render("Projects/Show", props! { project, origins, messages }))
+    if selected_status != "all" {
+        feedback_query = feedback_query.filter(Feedback::status.eq(selected_status.as_str()));
+    }
+
+    match selected_category.as_str() {
+        "all" => {}
+        "uncategorized" => feedback_query = feedback_query.filter(Feedback::category.is_null()),
+        category => feedback_query = feedback_query.filter(Feedback::category.eq(Some(category.to_owned()))),
+    }
+
+    let messages = feedback_query.get().await?;
+
+    Ok(inertia::render(
+        "Projects/Show",
+        props! {
+            project,
+            origins,
+            messages,
+            selectedStatus => selected_status,
+            selectedCategory => selected_category,
+        },
+    ))
 }
 
 pub async fn store_origin(
@@ -195,4 +231,15 @@ fn exact_http_origin(value: &str) -> Option<String> {
 fn is_hex_color(value: &str) -> bool {
     let bytes = value.as_bytes();
     bytes.len() == 7 && bytes[0] == b'#' && bytes[1..].iter().all(u8::is_ascii_hexdigit)
+}
+
+fn is_feedback_filter_status(status: &str) -> bool {
+    matches!(status, "all" | "new" | "in progress" | "resolved")
+}
+
+fn is_feedback_filter_category(category: &str) -> bool {
+    matches!(
+        category,
+        "all" | "bug" | "feature" | "question" | "praise" | "uncategorized"
+    )
 }

@@ -32,10 +32,80 @@ async fn allowed_anonymous_submission_is_saved_for_its_project(app: Application)
             "project_id": project.id,
             "message": "Please add dark mode.",
             "email": null,
+            "category": null,
             "status": "new",
         }),
     )
     .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn supported_feedback_categories_are_saved(app: Application) -> laravel::Result<()> {
+    let project = project_with_allowed_origin().await?;
+
+    for category in ["bug", "feature", "question", "praise"] {
+        let message = format!("Feedback category: {category}");
+        app.post(format!("/api/feedback/{}", project.id))
+            .header("origin", ALLOWED_ORIGIN)
+            .json(json!({ "message": message, "category": category }))
+            .await
+            .assert_created();
+
+        app.assert_database_has(
+            "feedbacks",
+            json!({
+                "project_id": project.id,
+                "message": message,
+                "category": category,
+            }),
+        )
+        .await;
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn explicit_null_feedback_category_is_accepted_as_uncategorized(app: Application) -> laravel::Result<()> {
+    let project = project_with_allowed_origin().await?;
+
+    app.post(format!("/api/feedback/{}", project.id))
+        .header("origin", ALLOWED_ORIGIN)
+        .json(json!({ "message": "Legacy null category", "category": null }))
+        .await
+        .assert_created();
+
+    app.assert_database_has(
+        "feedbacks",
+        json!({
+            "project_id": project.id,
+            "message": "Legacy null category",
+            "category": null,
+        }),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn unsupported_feedback_categories_are_rejected_without_saving(app: Application) -> laravel::Result<()> {
+    let project = project_with_allowed_origin().await?;
+    let path = format!("/api/feedback/{}", project.id);
+
+    for (index, category) in ["", "other"].into_iter().enumerate() {
+        let message = format!("Invalid category {index}");
+        app.post(&path)
+            .header("origin", ALLOWED_ORIGIN)
+            .json(json!({ "message": message, "category": category }))
+            .await
+            .assert_status(422);
+
+        app.assert_database_missing("feedbacks", json!({ "message": message }))
+            .await;
+    }
 
     Ok(())
 }

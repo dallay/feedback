@@ -54,6 +54,8 @@ The pre-commit hook checks Rust formatting and runs Vite Plus checks on staged f
 
 To set the widget language, add `data-locale="es"` or `data-locale="en"` to the script. Without a valid override, the loader uses the first supported English or Spanish browser language and falls back to English. The owner app starts in English and saves the EN/ES selection in browser storage.
 
+Visitors choose a feedback category (Bug, Feature request, Question, or Praise) before submitting. The owner can filter by category and status in the global inbox or within a project. Older widget submissions without a category remain visible as uncategorized.
+
 The project ID is public and is not a credential. The loader hosts the iframe on this application and sends submissions from the host page so the browser's exact `Origin` can be checked against the project allowlist. The iframe response uses the same allowlist in its `frame-ancestors` policy. Browser Origin checks do not prevent non-browser clients from forging the header; input validation and rate limits reduce abuse but do not make the identifier secret.
 
 ## Personalizar la apariencia del widget

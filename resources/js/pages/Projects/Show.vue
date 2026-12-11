@@ -9,13 +9,26 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import type { FeedbackMessage, Project, ProjectOrigin } from '@/types/feedback';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import {
+    FEEDBACK_CATEGORY_VALUES,
+    FEEDBACK_STATUS,
+    type FeedbackCategoryFilter,
+    type FeedbackFilter,
+    type FeedbackMessage,
+    type Project,
+    type ProjectOrigin,
+} from '@/types/feedback';
 import { t, translateFieldError, type TranslationKey } from '@/i18n';
+import { isFeedbackCategoryFilter } from '@/widget/category';
 
 const props = defineProps<{
     project: Project;
     origins: ProjectOrigin[];
     messages: FeedbackMessage[];
+    selectedStatus: FeedbackFilter;
+    selectedCategory: FeedbackCategoryFilter;
 }>();
 
 const originForm = useForm({ origin: '' });
@@ -28,6 +41,8 @@ const originValue = computed({
 const originError = computed(() => originForm.errors.origin);
 const originProcessing = computed(() => originForm.processing);
 const copyMessageKey = ref<TranslationKey | null>(null);
+const selectedStatus = ref<FeedbackFilter>(props.selectedStatus);
+const selectedCategory = ref<FeedbackCategoryFilter>(props.selectedCategory);
 const loaderSnippet = computed(() => {
     const applicationOrigin = typeof window === 'undefined' ? '' : window.location.origin;
     const closingScriptTag = '</' + 'script>';
@@ -48,6 +63,41 @@ function addOrigin(): void {
 
 function removeOrigin(originId: number): void {
     router.delete(`/projects/${props.project.id}/origins/${originId}`, { preserveScroll: true });
+}
+
+function filterStatus(value: unknown): void {
+    if (!isFeedbackFilter(value) || value === selectedStatus.value) {
+        return;
+    }
+
+    selectedStatus.value = value;
+    router.get(
+        `/projects/${props.project.id}`,
+        { status: value, category: selectedCategory.value },
+        { preserveState: true, preserveScroll: true, replace: true },
+    );
+}
+
+function filterCategory(value: unknown): void {
+    if (!isFeedbackCategoryFilter(value) || value === selectedCategory.value) {
+        return;
+    }
+
+    selectedCategory.value = value;
+    router.get(
+        `/projects/${props.project.id}`,
+        { status: selectedStatus.value, category: value },
+        { preserveState: true, preserveScroll: true, replace: true },
+    );
+}
+
+function isFeedbackFilter(value: unknown): value is FeedbackFilter {
+    return (
+        value === 'all' ||
+        value === FEEDBACK_STATUS.New ||
+        value === FEEDBACK_STATUS.InProgress ||
+        value === FEEDBACK_STATUS.Resolved
+    );
 }
 
 async function copySnippet(): Promise<void> {
@@ -135,7 +185,46 @@ async function copySnippet(): Promise<void> {
                 </Card>
 
                 <section class="flex flex-col gap-4">
-                    <h2 class="text-lg font-medium">{{ t('projectShow.feedback') }}</h2>
+                    <div class="flex flex-col gap-3">
+                        <h2 class="text-lg font-medium">{{ t('projectShow.feedback') }}</h2>
+                        <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+                            <ToggleGroup
+                                type="single"
+                                variant="outline"
+                                size="sm"
+                                :model-value="selectedStatus"
+                                :aria-label="t('dashboard.filterStatus')"
+                                @update:model-value="filterStatus"
+                            >
+                                <ToggleGroupItem value="all">{{ t('status.all') }}</ToggleGroupItem>
+                                <ToggleGroupItem :value="FEEDBACK_STATUS.New">{{ t('status.new') }}</ToggleGroupItem>
+                                <ToggleGroupItem :value="FEEDBACK_STATUS.InProgress">{{
+                                    t('status.inProgress')
+                                }}</ToggleGroupItem>
+                                <ToggleGroupItem :value="FEEDBACK_STATUS.Resolved">{{
+                                    t('status.resolved')
+                                }}</ToggleGroupItem>
+                            </ToggleGroup>
+                            <Select :model-value="selectedCategory" @update:model-value="filterCategory">
+                                <SelectTrigger class="w-full sm:w-48" :aria-label="t('dashboard.filterCategory')">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectGroup>
+                                        <SelectItem value="all">{{ t('category.all') }}</SelectItem>
+                                        <SelectItem
+                                            v-for="category in FEEDBACK_CATEGORY_VALUES"
+                                            :key="category"
+                                            :value="category"
+                                        >
+                                            {{ t(`category.${category}`) }}
+                                        </SelectItem>
+                                        <SelectItem value="uncategorized">{{ t('category.uncategorized') }}</SelectItem>
+                                    </SelectGroup>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                    </div>
                     <FeedbackList :messages="props.messages" />
                 </section>
             </section>

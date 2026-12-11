@@ -12,6 +12,7 @@ use crate::models::{Feedback, Project, ProjectOrigin};
 pub struct SubmitFeedback {
     #[validate(required, max_length(2000))]
     pub message: String,
+    pub category: Option<String>,
     #[validate(email, max_length(254))]
     pub email: Option<String>,
 }
@@ -63,16 +64,29 @@ pub async fn loader() -> Response {
 }
 
 pub async fn submit(Params(project_id): Params<u64>, Valid(form): Valid<SubmitFeedback>) -> laravel::Result<Response> {
+    if form
+        .category
+        .as_deref()
+        .is_some_and(|category| !is_feedback_category(category))
+    {
+        laravel::validation::invalid!(category => "Choose a supported feedback category.");
+    }
+
     Project::find_or_fail(project_id).await?;
     create!(Feedback {
         project_id,
         message: &form.message,
-        email: form.email,
+        category: form.category,
+        email: form.email.filter(|email| !email.is_empty()),
         status: "new",
     })
     .await?;
 
     Ok(Json(json!({ "message": "Feedback received." })).with_status(StatusCode::CREATED))
+}
+
+fn is_feedback_category(category: &str) -> bool {
+    matches!(category, "bug" | "feature" | "question" | "praise")
 }
 
 pub async fn preflight() -> NoContent {

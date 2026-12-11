@@ -6,6 +6,7 @@ pub struct Feedback {
     pub id: u64,
     pub project_id: u64,
     pub message: String,
+    pub category: Option<String>,
     pub email: Option<String>,
     pub status: String,
     pub created_at: Timestamp,

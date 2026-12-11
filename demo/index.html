@@ -610,12 +610,12 @@
                 <div class="setup-content">
                     <p>Para que el widget cargue y pueda enviar comentarios, sirve esta carpeta desde un origen HTTP y autorízalo en los ajustes del proyecto.</p>
                     <ol>
-                        <li>Desde la raíz del proyecto, ejecuta <code>python3 -m http.server 4174</code> y abre <code>http://127.0.0.1:4174/demo/</code>.</li>
-                        <li>En los orígenes permitidos de tu proyecto, agrega exactamente <code>http://127.0.0.1:4174</code>.</li>
+                        <li>Desde la raíz del proyecto, ejecuta <code>npm run demo</code> y abre la URL que aparece en la terminal.</li>
+                        <li>En los orígenes permitidos de tu proyecto, agrega exactamente el origen de esa URL, por ejemplo <code>http://127.0.0.1:8081</code>.</li>
                         <li>El ID <code>1</code> de este ejemplo es solo una muestra. Cámbialo por el ID numérico del proyecto que quieres probar.</li>
                     </ol>
                     <p>Este es el snippet que carga el widget:</p>
-                    <code class="snippet">&lt;script src="http://127.0.0.1:8000/feedback-loader.js" data-project-id="1" async&gt;&lt;/script&gt;</code>
+                    <code class="snippet">&lt;script src="http://127.0.0.1:9305/feedback-loader.js" data-project-id="1" async&gt;&lt;/script&gt;</code>
                 </div>
             </details>
         </main>
@@ -624,6 +624,6 @@
             Una página de muestra para probar el widget de feedback.
         </footer>
 
-        <script src="http://127.0.0.1:8000/feedback-loader.js" data-project-id="1" async></script>
+        <script src="http://127.0.0.1:9305/feedback-loader.js" data-project-id="1" async></script>
     </body>
 </html>

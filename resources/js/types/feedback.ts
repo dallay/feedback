@@ -7,6 +7,10 @@ export const FEEDBACK_STATUS = {
 export type FeedbackStatus = (typeof FEEDBACK_STATUS)[keyof typeof FEEDBACK_STATUS];
 export type FeedbackFilter = FeedbackStatus | 'all';
 
+export const FEEDBACK_CATEGORY_VALUES = ['bug', 'feature', 'question', 'praise'] as const;
+export type FeedbackCategory = (typeof FEEDBACK_CATEGORY_VALUES)[number];
+export type FeedbackCategoryFilter = FeedbackCategory | 'all' | 'uncategorized';
+
 export const BUTTON_RADIUS_VALUES = ['0', '8', '16', '24', 'pill'] as const;
 export type ButtonRadius = (typeof BUTTON_RADIUS_VALUES)[number];
 
@@ -30,6 +34,7 @@ export interface FeedbackMessage {
     id: number;
     project_id: number;
     message: string;
+    category: FeedbackCategory | null;
     email: string | null;
     status: FeedbackStatus;
     created_at: string;

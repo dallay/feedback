@@ -6,10 +6,12 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import type { WidgetAppearance } from '@/types/feedback';
+import type { FeedbackCategory, WidgetAppearance } from '@/types/feedback';
 import { normalizeLocale, setLocale, t, translateFieldError } from '@/i18n';
 import { panelThemeStyles, resolveWidgetAppearance } from '@/widget/appearance';
+import { isFeedbackCategory } from '@/widget/category';
 
 const props = defineProps<{
     projectId: number;
@@ -39,8 +41,10 @@ const accentStyle: CSSProperties = {
 const parentOrigin = ref<string | null>(null);
 const message = ref('');
 const email = ref('');
+const selectedCategory = ref<FeedbackCategory | ''>('');
 const messageError = ref('');
 const emailError = ref('');
+const categoryError = ref('');
 const requestError = ref('');
 const successMessage = ref('');
 const isSubmitting = ref(false);
@@ -50,13 +54,22 @@ function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null;
 }
 
-function hasFieldError(payload: Record<string, unknown>, field: 'message' | 'email'): boolean {
+function hasFieldError(payload: Record<string, unknown>, field: 'message' | 'email' | 'category'): boolean {
     if (!isRecord(payload.errors) || !Array.isArray(payload.errors[field])) {
         return false;
     }
 
     const [error] = payload.errors[field];
     return typeof error === 'string';
+}
+
+function updateCategory(value: unknown): void {
+    if (!isFeedbackCategory(value)) {
+        return;
+    }
+
+    selectedCategory.value = value;
+    categoryError.value = '';
 }
 
 function handleParentMessage(event: MessageEvent<unknown>): void {
@@ -88,15 +101,18 @@ function handleParentMessage(event: MessageEvent<unknown>): void {
         successMessage.value = t('widget.success');
         messageError.value = '';
         emailError.value = '';
+        categoryError.value = '';
         requestError.value = '';
         message.value = '';
         email.value = '';
+        selectedCategory.value = '';
         return;
     }
 
     messageError.value = hasFieldError(event.data, 'message') ? translateFieldError('feedbackMessage') : '';
     emailError.value = hasFieldError(event.data, 'email') ? translateFieldError('feedbackEmail') : '';
-    requestError.value = messageError.value || emailError.value ? '' : t('widget.requestFailed');
+    categoryError.value = hasFieldError(event.data, 'category') ? translateFieldError('feedbackCategory') : '';
+    requestError.value = messageError.value || emailError.value || categoryError.value ? '' : t('widget.requestFailed');
 }
 
 function submit(): void {
@@ -104,6 +120,11 @@ function submit(): void {
 
     if (!targetOrigin || !props.allowedOrigins.includes(targetOrigin)) {
         requestError.value = t('widget.openAllowed');
+        return;
+    }
+
+    if (!isFeedbackCategory(selectedCategory.value)) {
+        categoryError.value = t('error.feedbackCategory');
         return;
     }
 
@@ -125,6 +146,7 @@ function submit(): void {
     isSubmitting.value = true;
     messageError.value = '';
     emailError.value = '';
+    categoryError.value = '';
     requestError.value = '';
     successMessage.value = '';
 
@@ -133,6 +155,7 @@ function submit(): void {
             type: 'feedback:submit',
             message: message.value,
             email: email.value.trim() || undefined,
+            category: selectedCategory.value,
         },
         targetOrigin,
     );
@@ -166,6 +189,27 @@ onUnmounted(() => {
                 </p>
                 <form v-else class="flex flex-col gap-5" @submit.prevent="submit">
                     <FieldGroup>
+                        <Field :data-invalid="categoryError ? 'true' : undefined">
+                            <FieldLabel for="feedback-category">{{ t('widget.categoryLabel') }}</FieldLabel>
+                            <Select :model-value="selectedCategory" @update:model-value="updateCategory">
+                                <SelectTrigger
+                                    id="feedback-category"
+                                    :aria-invalid="Boolean(categoryError)"
+                                    class="w-full"
+                                >
+                                    <SelectValue :placeholder="t('widget.categoryPlaceholder')" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectGroup>
+                                        <SelectItem value="bug">{{ t('category.bug') }}</SelectItem>
+                                        <SelectItem value="feature">{{ t('category.feature') }}</SelectItem>
+                                        <SelectItem value="question">{{ t('category.question') }}</SelectItem>
+                                        <SelectItem value="praise">{{ t('category.praise') }}</SelectItem>
+                                    </SelectGroup>
+                                </SelectContent>
+                            </Select>
+                            <FieldError v-if="categoryError">{{ categoryError }}</FieldError>
+                        </Field>
                         <Field :data-invalid="messageError ? 'true' : undefined">
                             <FieldLabel for="feedback-message">{{ t('widget.messageLabel') }}</FieldLabel>
                             <Textarea

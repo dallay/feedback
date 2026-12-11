@@ -1,5 +1,5 @@
 use laravel::foundation::ApplicationBuilder;
-use laravel::http::middleware::SecurityHeaders;
+use laravel::http::middleware::{ConvertEmptyStringsToNull, SecurityHeaders};
 use laravel::{Application, inertia, model};
 
 use crate::http::middleware::{FeedbackSecurityHeaders, HandleInertiaRequests, example_middleware};
@@ -25,9 +25,11 @@ pub fn configure() -> ApplicationBuilder {
         .with_middleware(|middleware, _| {
             middleware
                 .remove::<SecurityHeaders>()
+                .remove::<ConvertEmptyStringsToNull>()
                 .append(FeedbackSecurityHeaders)
                 .web(|web| {
-                    web.append(inertia::middleware(HandleInertiaRequests))
+                    web.append(ConvertEmptyStringsToNull::default())
+                        .append(inertia::middleware(HandleInertiaRequests))
                         .append(example_middleware);
                 });
         })

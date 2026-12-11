@@ -111,6 +111,12 @@
                 },
                 applicationOrigin,
             );
+
+            if (response.ok) {
+                iframe.hidden = true;
+                button.textContent = openLabel;
+                button.setAttribute('aria-expanded', 'false');
+            }
         } catch {
             iframe.contentWindow.postMessage(
                 { type: 'feedback:response', ok: false, errors: null, message: 'Unable to submit. Please try again.' },
@@ -150,13 +156,15 @@
 
         const data = event.data;
         const email = data.email;
+        const category = data.category;
 
         if (
             data.type !== 'feedback:submit' ||
             typeof data.message !== 'string' ||
             data.message.trim() === '' ||
             data.message.length > 2000 ||
-            (email !== undefined && email !== null && (typeof email !== 'string' || email.length > 254))
+            (email !== undefined && email !== null && (typeof email !== 'string' || email.length > 254)) ||
+            (category !== undefined && category !== null && !isFeedbackCategory(category))
         ) {
             return null;
         }
@@ -167,7 +175,15 @@
             submission.email = email;
         }
 
+        if (isFeedbackCategory(category)) {
+            submission.category = category;
+        }
+
         return submission;
+    }
+
+    function isFeedbackCategory(category) {
+        return ['bug', 'feature', 'question', 'praise'].includes(category);
     }
 
     function readWidgetAppearance(event, iframeWindow, origin) {

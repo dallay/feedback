@@ -1,15 +1,49 @@
-use app::models::{Feedback, Project, User};
+use app::models::{Feedback, Project, ProjectOrigin, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
+
+const ALLOWED_ORIGIN: &str = "https://customer.example";
 
 async fn create_feedback(project_id: u64, message: &'static str, status: &'static str) -> laravel::Result<Feedback> {
     create!(Feedback {
         project_id,
         message,
+        category: None,
         email: None,
         status,
     })
     .await
+}
+
+async fn create_project_with_allowed_origin() -> laravel::Result<Project> {
+    let project = Project::factory().create().await?;
+    create!(ProjectOrigin {
+        project_id: project.id,
+        origin: ALLOWED_ORIGIN,
+    })
+    .await?;
+
+    Ok(project)
+}
+
+async fn submit_feedback(
+    app: &Application,
+    project_id: u64,
+    message: &str,
+    category: Option<&str>,
+) -> laravel::Result<()> {
+    let mut payload = json!({ "message": message });
+    if let Some(category) = category {
+        payload["category"] = json!(category);
+    }
+
+    app.post(format!("/api/feedback/{project_id}"))
+        .header("origin", ALLOWED_ORIGIN)
+        .json(payload)
+        .await
+        .assert_created();
+
+    Ok(())
 }
 
 #[laravel::test]
@@ -104,6 +138,63 @@ async fn dashboard_filters_feedback_by_status(app: Application) -> laravel::Resu
         .component("Dashboard")
         .equals("messages.0.id", resolved.id)
         .missing("messages.1");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn dashboard_combines_category_and_status_filters_and_supports_uncategorized(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let project = create_project_with_allowed_origin().await?;
+    submit_feedback(&app, project.id, "Bug resolved", Some("bug")).await?;
+    submit_feedback(&app, project.id, "Feature resolved", Some("feature")).await?;
+    submit_feedback(&app, project.id, "Bug new", Some("bug")).await?;
+    submit_feedback(&app, project.id, "Legacy uncategorized", None).await?;
+
+    let feedback = Feedback::query().get().await?;
+    for message in ["Bug resolved", "Feature resolved"] {
+        let item = feedback
+            .iter()
+            .find(|item| item.message == message)
+            .expect("feedback should exist");
+        app.patch(format!("/projects/{}/feedback/{}/status", project.id, item.id))
+            .acting_as(&owner)
+            .from("/dashboard")
+            .form([("status", "resolved")])
+            .await
+            .assert_redirect();
+    }
+
+    app.get("/dashboard?status=resolved&category=bug")
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .component("Dashboard")
+        .equals("messages.0.message", "Bug resolved")
+        .missing("messages.1")
+        .equals("selectedStatus", "resolved")
+        .equals("selectedCategory", "bug");
+
+    app.get("/dashboard?status=new&category=uncategorized")
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .component("Dashboard")
+        .equals("messages.0.message", "Legacy uncategorized")
+        .missing("messages.1")
+        .equals("selectedStatus", "new")
+        .equals("selectedCategory", "uncategorized");
+
+    app.get("/dashboard?status=resolved&category=invalid")
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .component("Dashboard")
+        .equals("selectedStatus", "resolved")
+        .equals("selectedCategory", "all")
+        .missing("messages.2");
 
     Ok(())
 }
