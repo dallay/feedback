@@ -152,6 +152,7 @@ function categoryLabel(category: FeedbackCategory | null): string {
                                     <FieldLabel for="private-note">{{ t('feedback.noteLabel') }}</FieldLabel>
                                     <Textarea
                                         id="private-note"
+                                        :aria-label="t('feedback.noteLabel')"
                                         v-model="noteForm.body"
                                         required
                                         maxlength="2000"
@@ -178,6 +179,7 @@ function categoryLabel(category: FeedbackCategory | null): string {
                                     <FieldLabel for="issue-link">{{ t('feedback.issueUrlLabel') }}</FieldLabel>
                                     <Input
                                         id="issue-link"
+                                        :aria-label="t('feedback.issueUrlLabel')"
                                         v-model="issueLinkForm.external_issue_url"
                                         type="url"
                                         maxlength="512"
