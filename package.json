@@ -11,7 +11,9 @@
         "build": "vp build",
         "build:ssr": "vp build && vp build --ssr",
         "ssr": "node bootstrap/ssr/app.js",
+        "test:e2e": "playwright test",
         "test": "node --test resources/js/theme.test.ts resources/js/widget/*.test.ts",
+        "test:coverage": "node -e \"require('node:fs').mkdirSync('coverage', { recursive: true })\" && node --test --experimental-test-coverage --test-reporter=spec --test-reporter=lcov --test-reporter-destination=stdout --test-reporter-destination=coverage/frontend.lcov resources/js/theme.test.ts resources/js/widget/*.test.ts",
         "types:check": "vue-tsc --noEmit",
         "check": "vp check",
         "check:fix": "vp check --fix"
@@ -28,6 +30,7 @@
     },
     "devDependencies": {
         "@inertiajs/vite": "^3.8.0",
+        "@playwright/test": "^1.66.0",
         "@tailwindcss/vite": "^4.3.3",
         "@types/node": "^22.13.5",
         "@vitejs/plugin-vue": "^6.0.1",

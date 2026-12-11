@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Widget E2E host</title>
+    </head>
+    <body>
+        <main>
+            <h1>Widget E2E host</h1>
+            <p>This synthetic page hosts the cross-origin feedback widget.</p>
+        </main>
+        <script>
+            const params = new URLSearchParams(window.location.search);
+            const appUrl = params.get('appUrl');
+            const projectId = params.get('projectId');
+
+            if (!appUrl || !/^\d+$/.test(projectId ?? '')) {
+                throw new Error('The app URL and project ID are required.');
+            }
+
+            const loader = document.createElement('script');
+            loader.src = new URL('/feedback-loader.js', appUrl).href;
+            loader.dataset.projectId = projectId;
+            loader.dataset.locale = 'en';
+            loader.async = true;
+            document.body.append(loader);
+        </script>
+    </body>
+</html>

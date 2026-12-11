@@ -1,0 +1,45 @@
+codecov:
+  require_ci_to_pass: true
+  notify:
+    wait_for_ci: true
+
+coverage:
+  status:
+    project:
+      default:
+        target: auto
+        informational: true
+      backend:
+        target: auto
+        flags:
+          - backend
+        informational: true
+      frontend:
+        target: auto
+        flags:
+          - frontend
+        informational: true
+    patch:
+      default:
+        target: auto
+        informational: true
+
+flag_management:
+  default_rules:
+    carryforward: true
+  individual_flags:
+    - name: backend
+      paths:
+        - "src/**"
+      carryforward: true
+    - name: frontend
+      paths:
+        - "resources/js/**"
+      carryforward: true
+
+comment:
+  layout: "header, diff, flags, files, footer"
+  behavior: default
+  require_changes: false
+  require_base: yes
+  require_head: yes
