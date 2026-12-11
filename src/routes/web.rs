@@ -19,6 +19,11 @@ pub fn routes(route: &mut Router) {
         route.post("/projects/{project_id}/origins", projects::store_origin);
         route.patch("/projects/{project_id}/appearance", projects::update_appearance);
         route.delete("/projects/{project_id}/origins/{origin_id}", projects::destroy_origin);
+        route.get("/projects/{project_id}/feedback/{feedback_id}", feedback::show);
+        route.post(
+            "/projects/{project_id}/feedback/{feedback_id}/notes",
+            feedback::store_note,
+        );
         route.patch(
             "/projects/{project_id}/feedback/{feedback_id}/status",
             feedback::update_status,

@@ -50,6 +50,23 @@ export interface FeedbackPagination {
     nextUrl: string | null;
 }
 
+export interface FeedbackNote {
+    id: number;
+    feedback_id: number;
+    body: string;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface FeedbackStatusEvent {
+    id: number;
+    feedback_id: number;
+    previous_status: FeedbackStatus;
+    new_status: FeedbackStatus;
+    created_at: string;
+    updated_at: string;
+}
+
 export interface Project extends WidgetAppearance {
     id: number;
     name: string;
