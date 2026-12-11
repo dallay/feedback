@@ -297,3 +297,60 @@ async fn dashboard_search_returns_an_empty_page_when_nothing_matches(app: Applic
 
     Ok(())
 }
+
+#[laravel::test]
+async fn guest_cannot_open_feedback_triage_details(app: Application) -> laravel::Result<()> {
+    let project = Project::factory().create().await?;
+    let feedback = create_feedback(project.id, "Private report", "new").await?;
+
+    app.get(format!("/projects/{}/feedback/{}", project.id, feedback.id))
+        .await
+        .assert_redirect_to("/login");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn owner_can_add_a_private_note_to_feedback(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let project = Project::factory().create().await?;
+    let feedback = create_feedback(project.id, "Private report", "new").await?;
+    let detail_path = format!("/projects/{}/feedback/{}", project.id, feedback.id);
+
+    app.post(format!("{detail_path}/notes"))
+        .acting_as(&owner)
+        .from(&detail_path)
+        .form([("body", "Confirmed with the reporter.")])
+        .await
+        .assert_redirect();
+
+    app.assert_database_has(
+        "feedback_notes",
+        json!({ "feedback_id": feedback.id, "body": "Confirmed with the reporter." }),
+    )
+    .await;
+
+    app.get(&detail_path)
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .component("Feedback/Show")
+        .equals("notes.0.body", "Confirmed with the reporter.");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn feedback_triage_requires_the_matching_project_context(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let project = Project::factory().create().await?;
+    let other_project = Project::factory().create().await?;
+    let feedback = create_feedback(project.id, "Project report", "new").await?;
+
+    app.get(format!("/projects/{}/feedback/{}", other_project.id, feedback.id))
+        .acting_as(&owner)
+        .await
+        .assert_not_found();
+
+    Ok(())
+}
