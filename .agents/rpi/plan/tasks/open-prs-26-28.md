@@ -1,15 +1,15 @@
-# Alistamiento de las PRs abiertas #26–#28
+# Alistamiento de las PRs abiertas #27–#29
 
 ## Ruta
 
 - **Delegated direct**: corregir bloqueos de calidad en tres heads acumulativos y comprobar su estado en GitHub.
-- Trabajar de forma aislada en las ramas de las PRs #27, #28 y #26, en ese orden. Añadir commits normales a las ramas existentes; no reescribir historia, hacer force-push ni eludir las protecciones de `main`.
+- Trabajar de forma aislada en las ramas de las PRs #27, #29 y #28, en ese orden. Añadir commits normales a las ramas existentes; no reescribir historia, hacer force-push ni eludir las protecciones de `main`.
 
 ## Alcance
 
 - PR #27 (`feat/inbox-search-pagination`): eliminar el import `ref` si no tiene uso en ese head y dar un nombre accesible explícito al campo de nota privada.
-- PR #28 (`feat/feedback-status-history`): dar nombres accesibles explícitos al campo de nota privada, al campo de URL de issue y al consentimiento de respuesta.
-- PR #26 (`feat/feedback-reply-api`): aplicar los mismos nombres accesibles explícitos a los controles de su head final, preservando la etiqueta del cuerpo de respuesta ya existente.
+- PR #29 (`yacosta738-patch-1`): conservar la eliminación aprobada de `skills-lock.json` y sincronizar la rama con `main`.
+- PR #28 (`feat/feedback-status-history`): verificar los fixes publicados para transiciones atómicas, despacho idempotente y recuperación de entrega; añadir una regresión para solicitudes concurrentes con la misma clave.
 - Consultar y registrar checks, cobertura, revisiones y el estado de merge de las tres PRs. No fusionar sin la aprobación humana requerida por el ruleset de `main`.
 
 ## Criterios de aceptación
@@ -17,7 +17,9 @@
 - SonarCloud pasa en cada PR sin debilitar ni omitir reglas.
 - `verify` y CodeQL completan con éxito en los heads actualizados; los checks requeridos quedan verdes.
 - No se introduce regresión en las etiquetas visibles ni en sus nombres accesibles.
-- Las PRs quedan listas para revisión humana; ninguna se aprueba ni se fusiona desde esta tarea.
+- Solicitudes simultáneas con la misma clave idempotente crean un solo reply y ambas reciben una respuesta válida.
+- No se publican respuestas ni se resuelven hilos de revisión sin autorización explícita.
+- Solo se fusionan PRs con checks requeridos verdes, conversaciones resueltas y aprobación humana válida; no se elude el ruleset.
 
 ## Validación
 
@@ -27,10 +29,10 @@
 
 ### Evidencia local y estado remoto
 
-- PR #27, head `88c78c5`: se integró `origin/main` con un merge commit; los hooks de pre-push pasaron backend, 47 pruebas frontend y tipos. Los checks remotos de este nuevo head están pendientes; en el head anterior pasaron `verify`, CodeQL, SonarCloud y Codecov.
-- PR #28, head `e9d49ae`: se integró `origin/main` con un merge commit; los hooks de pre-push pasaron backend, 48 pruebas frontend y tipos. Los checks remotos de este nuevo head están pendientes; en el head anterior pasaron `verify`, CodeQL, SonarCloud y Codecov.
-- PR #26: el head remoto `ca9dbee` tenía todos sus checks aprobados. El merge local `9ab79eb` conserva esa actualización y el commit RPI local; en el estado combinado pasaron 73 pruebas backend SQLite, 51 frontend, tipos, checker focalizado, build, formato Rust y Clippy. Falta publicar la actualización local.
-- Las tres PRs siguen abiertas y requieren una aprobación humana; el ruleset también exige que la rama incluya la última `main`. #27 y #28 ya integraron esa base; #26 también la contiene.
+- PR #27: el merge local `88de093` integra `origin/main` (`7fbccf8`); aún no se publicó. El head remoto anterior tenía `verify`, CodeQL, SonarCloud y Codecov aprobados, una aprobación de `yuniel-acosta` y cero hilos sin resolver.
+- PR #28, head remoto `37dae23`: contiene las correcciones revisadas por CodeRabbit, pero conserva cinco hilos obsoletos sin resolver, un review `CHANGES_REQUESTED` de CodeRabbit y no tiene aprobación humana vigente.
+- PR #29: revisión `APPROVED` y cero hilos sin resolver; falta sincronizar la rama con la `main` actual y volver a validar los checks.
+- La PR #26 ya está integrada en `main`. El ruleset requiere una aprobación humana válida, checks requeridos y conversaciones resueltas; no se elude.
 
 ## Limitaciones
 
@@ -40,4 +42,4 @@
 
 ## Estado
 
-Working — correcciones y merges de base validados localmente; queda publicar #26, esperar checks remotos de los nuevos heads y obtener la aprobación humana requerida para cada PR.
+Working — el merge local de #27 está pendiente de publicación; #29 requiere sincronización y checks; #28 requiere prueba concurrente, checks y resolución autorizada de los hilos obsoletos y aprobación humana.
