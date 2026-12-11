@@ -162,6 +162,7 @@
         const data = event.data;
         const email = data.email;
         const category = data.category;
+        const replyConsent = data.replyConsent;
 
         if (
             data.type !== 'feedback:submit' ||
@@ -169,7 +170,8 @@
             data.message.trim() === '' ||
             data.message.length > 2000 ||
             (email !== undefined && email !== null && (typeof email !== 'string' || email.length > 254)) ||
-            (category !== undefined && category !== null && !isFeedbackCategory(category))
+            (category !== undefined && category !== null && !isFeedbackCategory(category)) ||
+            (replyConsent !== undefined && replyConsent !== null && typeof replyConsent !== 'boolean')
         ) {
             return null;
         }
@@ -182,6 +184,10 @@
 
         if (isFeedbackCategory(category)) {
             submission.category = category;
+        }
+
+        if (replyConsent === true) {
+            submission.reply_consent = true;
         }
 
         return submission;

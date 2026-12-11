@@ -41,6 +41,7 @@ const accentStyle: CSSProperties = {
 const parentOrigin = ref<string | null>(null);
 const message = ref('');
 const email = ref('');
+const replyConsent = ref(false);
 const selectedCategory = ref<FeedbackCategory | ''>('');
 const messageError = ref('');
 const emailError = ref('');
@@ -105,6 +106,7 @@ function handleParentMessage(event: MessageEvent<unknown>): void {
         requestError.value = '';
         message.value = '';
         email.value = '';
+        replyConsent.value = false;
         selectedCategory.value = '';
         return;
     }
@@ -143,6 +145,11 @@ function submit(): void {
         return;
     }
 
+    if (replyConsent.value && !email.value.trim()) {
+        emailError.value = t('widget.replyEmailRequired');
+        return;
+    }
+
     isSubmitting.value = true;
     messageError.value = '';
     emailError.value = '';
@@ -156,6 +163,7 @@ function submit(): void {
             message: message.value,
             email: email.value.trim() || undefined,
             category: selectedCategory.value,
+            replyConsent: replyConsent.value,
         },
         targetOrigin,
     );
@@ -243,6 +251,25 @@ onUnmounted(() => {
                                 @update:model-value="email = String($event)"
                             />
                             <FieldError v-if="emailError">{{ emailError }}</FieldError>
+                        </Field>
+                        <Field>
+                            <div class="flex items-start gap-3">
+                                <input
+                                    id="feedback-reply-consent"
+                                    v-model="replyConsent"
+                                    type="checkbox"
+                                    class="mt-1 size-4 shrink-0 accent-primary"
+                                    aria-describedby="feedback-reply-consent-description"
+                                />
+                                <div class="flex flex-col gap-1">
+                                    <label for="feedback-reply-consent" class="w-fit text-sm font-normal leading-snug">
+                                        {{ t('widget.replyConsent') }}
+                                    </label>
+                                    <p id="feedback-reply-consent-description" class="text-sm text-muted-foreground">
+                                        {{ t('widget.replyConsentDescription') }}
+                                    </p>
+                                </div>
+                            </div>
                         </Field>
                     </FieldGroup>
                     <Alert v-if="requestError" variant="destructive">
