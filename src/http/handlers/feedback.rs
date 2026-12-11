@@ -1,15 +1,184 @@
+use laravel::db;
 use laravel::http::Redirect;
-use laravel::model::update;
+use laravel::inertia::{self, Page, props};
+use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::routing::Params;
+use url::Url;
 
-use crate::models::{Feedback, Project};
+use crate::jobs::SendFeedbackReply;
+use crate::models::{Feedback, FeedbackNote, FeedbackReply, FeedbackStatusEvent, Project};
 
 #[laravel::input]
 #[validate(authenticated)]
 pub struct UpdateFeedbackStatus {
     #[validate(required)]
     pub status: String,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct StoreFeedbackNote {
+    #[validate(required, max_length(2000))]
+    pub body: String,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct UpdateFeedbackIssueLink {
+    #[validate(max_length(512))]
+    pub external_issue_url: Option<String>,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct StoreFeedbackReply {
+    #[validate(required, max_length(2000))]
+    pub body: String,
+    #[validate(required, max_length(128))]
+    pub idempotency_key: String,
+}
+
+pub async fn show(Params((project_id, feedback_id)): Params<(u64, u64)>) -> laravel::Result<Page> {
+    let project = Project::find_or_fail(project_id).await?;
+    let feedback = feedback_in_project(project_id, feedback_id).await?;
+    let notes = FeedbackNote::query()
+        .filter(FeedbackNote::feedback_id.eq(feedback.id))
+        .order_by(FeedbackNote::created_at.asc())
+        .order_by(FeedbackNote::id.asc())
+        .get()
+        .await?;
+    let status_events = FeedbackStatusEvent::query()
+        .filter(FeedbackStatusEvent::feedback_id.eq(feedback.id))
+        .order_by(FeedbackStatusEvent::created_at.asc())
+        .order_by(FeedbackStatusEvent::id.asc())
+        .get()
+        .await?;
+    let replies = FeedbackReply::query()
+        .filter(FeedbackReply::feedback_id.eq(feedback.id))
+        .order_by(FeedbackReply::created_at.desc())
+        .order_by(FeedbackReply::id.desc())
+        .get()
+        .await?;
+    let can_reply =
+        feedback.reply_consent_at.is_some() && feedback.email.as_deref().is_some_and(|email| !email.trim().is_empty());
+    let reply_subject = can_reply.then(|| feedback_reply_subject(&feedback.message));
+
+    Ok(inertia::render(
+        "Feedback/Show",
+        props! {
+            projectName => project.name,
+            feedback,
+            notes,
+            statusEvents => status_events,
+            canReply => can_reply,
+            replySubject => reply_subject,
+            replies,
+        },
+    ))
+}
+
+pub async fn store_note(
+    Params((project_id, feedback_id)): Params<(u64, u64)>,
+    Valid(form): Valid<StoreFeedbackNote>,
+) -> laravel::Result<Redirect> {
+    let feedback = feedback_in_project(project_id, feedback_id).await?;
+    let body = form.body.trim();
+    if body.is_empty() {
+        laravel::validation::invalid!(body => "Enter a private note.");
+    }
+
+    create!(FeedbackNote {
+        feedback_id: feedback.id,
+        body,
+    })
+    .await?;
+
+    Ok(Redirect::back())
+}
+
+pub async fn store_reply(
+    Params((project_id, feedback_id)): Params<(u64, u64)>,
+    Valid(form): Valid<StoreFeedbackReply>,
+) -> laravel::Result<Redirect> {
+    let feedback = feedback_in_project(project_id, feedback_id).await?;
+    if feedback.reply_consent_at.is_none() {
+        laravel::validation::invalid!(email => "This visitor did not opt in to an email reply.");
+    }
+    let Some(recipient) = feedback
+        .email
+        .as_deref()
+        .map(str::trim)
+        .filter(|email| !email.is_empty())
+    else {
+        laravel::validation::invalid!(email => "This visitor did not provide an email address.");
+    };
+
+    let body = form.body.trim();
+    if body.is_empty() {
+        laravel::validation::invalid!(body => "Enter a reply.");
+    }
+
+    let idempotency_key = form.idempotency_key.trim();
+    if idempotency_key.is_empty() {
+        laravel::validation::invalid!(idempotency_key => "Enter a valid request key.");
+    }
+
+    if let Some(reply) = FeedbackReply::query()
+        .filter(FeedbackReply::feedback_id.eq(feedback.id))
+        .filter(FeedbackReply::idempotency_key.eq(idempotency_key))
+        .first()
+        .await?
+    {
+        if reply.status == "queued" {
+            SendFeedbackReply {
+                feedback_reply_id: reply.id,
+            }
+            .dispatch()
+            .await?;
+        }
+
+        return Ok(Redirect::back());
+    }
+
+    let reply = create!(FeedbackReply {
+        feedback_id: feedback.id,
+        idempotency_key,
+        to_email: recipient,
+        subject: feedback_reply_subject(&feedback.message),
+        body,
+        status: "queued",
+        delivery_attempts: 0,
+    })
+    .await?;
+
+    SendFeedbackReply {
+        feedback_reply_id: reply.id,
+    }
+    .dispatch()
+    .await?;
+
+    Ok(Redirect::back())
+}
+
+pub async fn update_issue_link(
+    Params((project_id, feedback_id)): Params<(u64, u64)>,
+    Valid(form): Valid<UpdateFeedbackIssueLink>,
+) -> laravel::Result<Redirect> {
+    let mut feedback = feedback_in_project(project_id, feedback_id).await?;
+
+    if let Some(issue_url) = form.external_issue_url.as_deref()
+        && !is_supported_issue_url(issue_url)
+    {
+        laravel::validation::invalid!(external_issue_url => "Enter a valid HTTPS GitHub or Linear issue URL.");
+    }
+
+    update!(feedback {
+        external_issue_url: &form.external_issue_url
+    })
+    .await?;
+
+    Ok(Redirect::back())
 }
 
 pub async fn update_status(
@@ -20,12 +189,102 @@ pub async fn update_status(
         laravel::validation::invalid!(status => "Choose new, in progress, or resolved.");
     }
 
+    let feedback = feedback_in_project(project_id, feedback_id).await?;
+    db::transaction_with_attempts(3, async |_| {
+        let mut feedback = Feedback::query()
+            .filter(Feedback::id.eq(feedback.id))
+            .lock_for_update()
+            .first()
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+        if feedback.project_id != project_id {
+            return Err(laravel::abort(404));
+        }
+
+        if feedback.status != form.status {
+            let previous_status = feedback.status.clone();
+            update!(feedback { status: &form.status }).await?;
+            create!(FeedbackStatusEvent {
+                feedback_id: feedback.id,
+                previous_status: &previous_status,
+                new_status: &form.status,
+            })
+            .await?;
+        }
+
+        Ok(())
+    })
+    .await?;
+
+    Ok(Redirect::back())
+}
+
+async fn feedback_in_project(project_id: u64, feedback_id: u64) -> laravel::Result<Feedback> {
     Project::find_or_fail(project_id).await?;
-    let mut feedback = Feedback::find_or_fail(feedback_id).await?;
+    let feedback = Feedback::find_or_fail(feedback_id).await?;
     if feedback.project_id != project_id {
         return Err(laravel::abort(404));
     }
-    update!(feedback { status: &form.status }).await?;
 
-    Ok(Redirect::back())
+    Ok(feedback)
+}
+
+fn is_supported_issue_url(value: &str) -> bool {
+    let Ok(url) = Url::parse(value) else {
+        return false;
+    };
+
+    if url.scheme() != "https"
+        || url.username() != ""
+        || url.password().is_some()
+        || url.port().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return false;
+    }
+
+    let Some(segments) = url.path_segments() else {
+        return false;
+    };
+    let segments = segments.collect::<Vec<_>>();
+
+    match (url.host_str(), segments.as_slice()) {
+        (Some("github.com"), [owner, repository, "issues", number]) => {
+            is_url_segment(owner) && is_url_segment(repository) && number.parse::<u64>().is_ok_and(|number| number > 0)
+        }
+        (Some("linear.app"), [workspace, "issue", identifier])
+        | (Some("linear.app"), [workspace, "issue", identifier, _]) => {
+            is_url_segment(workspace) && is_linear_issue_identifier(identifier)
+        }
+        _ => false,
+    }
+}
+
+fn feedback_reply_subject(message: &str) -> String {
+    let excerpt = message
+        .lines()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or("Feedback")
+        .trim()
+        .chars()
+        .take(80)
+        .collect::<String>();
+
+    format!("Re: {excerpt}")
+}
+
+fn is_url_segment(value: &str) -> bool {
+    !value.is_empty()
+        && value
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.'))
+}
+
+fn is_linear_issue_identifier(value: &str) -> bool {
+    let Some((team, number)) = value.split_once('-') else {
+        return false;
+    };
+
+    is_url_segment(team) && !number.is_empty() && number.parse::<u64>().is_ok_and(|number| number > 0)
 }
