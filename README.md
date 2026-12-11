@@ -111,6 +111,8 @@ The Rust suite covers owner access, project and origin management, CORS and fram
 
 GitHub Actions runs on pull requests and pushes to `main`. The workflow runs Rust formatting and lint checks, lint and formatting for the Playwright test/configuration, the project-wide Vue type check, frontend tests and build, the Rust suite against a temporary PostgreSQL service, and a Playwright smoke test. Playwright submits feedback from an allowed website origin, verifies the entry in the signed-in owner inbox, and confirms that a different origin cannot submit. The test account and messages are synthetic; Playwright traces are uploaded only when the workflow fails.
 
+CI installs npm dependencies with lifecycle scripts disabled and runs local binaries from `node_modules/.bin`. It generates LCOV reports for Rust and frontend tests and uploads them to Codecov with separate `backend` and `frontend` flags. A separate upload job uses GitHub Actions OIDC only for pushes and pull requests from this repository; fork pull requests do not receive OIDC permissions. Codecov coverage statuses are informational until the project has an established baseline. SonarCloud continues to use the repository's existing automatic analysis; a CI scanner is not added because SonarCloud does not support running both analysis modes at once, and automatic analysis does not import coverage reports.
+
 To run the browser smoke test locally, use a disposable PostgreSQL database. The example creates a synthetic owner, project, and allowed origin in the selected database:
 
 ```sh
@@ -127,7 +129,7 @@ export QUEUE_CONNECTION=sync
 cargo run -- migrate
 export E2E_PROJECT_ID="$(cargo run --quiet -- ci:seed-widget)"
 npm run build
-npm exec -- playwright install chromium
+./node_modules/.bin/playwright install chromium
 npm run test:e2e
 ```
 

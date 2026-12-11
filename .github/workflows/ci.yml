@@ -64,22 +64,22 @@ jobs:
           toolchain: stable
 
       - name: Install Rust check components
-        run: rustup component add rustfmt clippy
+        run: rustup component add rustfmt clippy llvm-tools-preview
 
       - name: Check Rust formatting
         run: cargo fmt --all -- --check
 
       - name: Install frontend dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Lint Playwright test
-        run: npm exec -- vp lint e2e/widget-smoke.spec.js playwright.config.js --type-aware --deny-warnings
+        run: ./node_modules/.bin/vp lint e2e/widget-smoke.spec.js playwright.config.js --type-aware --deny-warnings
 
       - name: Check E2E and package formatting
-        run: npm exec -- vp fmt --check e2e playwright.config.js package.json
+        run: ./node_modules/.bin/vp fmt --check e2e playwright.config.js package.json
 
-      - name: Run frontend tests
-        run: npm test
+      - name: Run frontend tests and collect coverage
+        run: npm run test:coverage
 
       - name: Check frontend types
         run: npm run types:check
@@ -90,8 +90,13 @@ jobs:
       - name: Run Rust lint checks
         run: cargo clippy --all-targets -- -D warnings
 
-      - name: Run Rust tests on PostgreSQL
-        run: cargo test
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2
+        with:
+          tool: cargo-llvm-cov@0.9.4
+
+      - name: Run Rust tests and collect coverage on PostgreSQL
+        run: cargo llvm-cov --all-targets --lcov --output-path coverage/rust.lcov
 
       - name: Apply migrations for browser smoke test
         run: cargo run -- migrate
@@ -102,10 +107,18 @@ jobs:
           printf 'E2E_PROJECT_ID=%s\n' "$project_id" >> "$GITHUB_ENV"
 
       - name: Install Playwright Chromium
-        run: npm exec -- playwright install --with-deps chromium
+        run: ./node_modules/.bin/playwright install --with-deps chromium
 
       - name: Run cross-origin widget smoke test
         run: npm run test:e2e
+
+      - name: Save coverage reports
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-reports-${{ github.run_id }}
+          path: coverage/*.lcov
+          if-no-files-found: error
+          retention-days: 1
 
       - name: Upload Playwright traces on failure
         if: failure()
@@ -115,3 +128,42 @@ jobs:
           path: test-results/**/trace.zip
           if-no-files-found: ignore
           retention-days: 7
+
+  upload-coverage:
+    name: Upload coverage to Codecov
+    needs: verify
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out source metadata
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download coverage reports
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: coverage-reports-${{ github.run_id }}
+          path: coverage
+
+      - name: Upload Rust coverage
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+        with:
+          slug: dallay/feedback
+          files: coverage/rust.lcov
+          flags: backend
+          use_oidc: true
+          fail_ci_if_error: false
+
+      - name: Upload frontend coverage
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+        with:
+          slug: dallay/feedback
+          files: coverage/frontend.lcov
+          flags: frontend
+          use_oidc: true
+          fail_ci_if_error: false
