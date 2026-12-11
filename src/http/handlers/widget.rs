@@ -15,6 +15,7 @@ pub struct SubmitFeedback {
     pub category: Option<String>,
     #[validate(email, max_length(254))]
     pub email: Option<String>,
+    pub reply_consent: Option<bool>,
 }
 
 pub async fn embed(Params(project_id): Params<u64>) -> laravel::Result<Response> {
@@ -72,12 +73,22 @@ pub async fn submit(Params(project_id): Params<u64>, Valid(form): Valid<SubmitFe
         laravel::validation::invalid!(category => "Choose a supported feedback category.");
     }
 
+    if form.reply_consent == Some(true) && form.email.as_deref().is_none_or(str::is_empty) {
+        laravel::validation::invalid!(email => "Provide a valid email address to request a reply.");
+    }
+
     Project::find_or_fail(project_id).await?;
+    let reply_consent_at = if form.reply_consent == Some(true) {
+        Some(laravel::now())
+    } else {
+        None
+    };
     create!(Feedback {
         project_id,
         message: &form.message,
         category: form.category,
         email: form.email.filter(|email| !email.is_empty()),
+        reply_consent_at,
         status: "new",
     })
     .await?;

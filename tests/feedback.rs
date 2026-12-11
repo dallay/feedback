@@ -33,10 +33,89 @@ async fn allowed_anonymous_submission_is_saved_for_its_project(app: Application)
             "message": "Please add dark mode.",
             "email": null,
             "category": null,
+            "reply_consent_at": null,
             "status": "new",
         }),
     )
     .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn reply_opt_in_is_recorded_separately_from_an_email_address(app: Application) -> laravel::Result<()> {
+    let project = project_with_allowed_origin().await?;
+    let path = format!("/api/feedback/{}", project.id);
+
+    app.post(&path)
+        .header("origin", ALLOWED_ORIGIN)
+        .json(json!({ "message": "No reply requested", "email": "visitor@example.com" }))
+        .await
+        .assert_created();
+
+    app.assert_database_has(
+        "feedbacks",
+        json!({
+            "project_id": project.id,
+            "message": "No reply requested",
+            "email": "visitor@example.com",
+            "reply_consent_at": null,
+        }),
+    )
+    .await;
+
+    app.post(&path)
+        .header("origin", ALLOWED_ORIGIN)
+        .json(json!({
+            "message": "Reply requested",
+            "email": "opted-in@example.com",
+            "reply_consent": true,
+        }))
+        .await
+        .assert_created();
+
+    app.assert_database_missing(
+        "feedbacks",
+        json!({
+            "project_id": project.id,
+            "message": "Reply requested",
+            "email": "opted-in@example.com",
+            "reply_consent_at": null,
+        }),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn reply_opt_in_requires_a_valid_email_address(app: Application) -> laravel::Result<()> {
+    let project = project_with_allowed_origin().await?;
+    let path = format!("/api/feedback/{}", project.id);
+
+    for (message, submission) in [
+        (
+            "Missing email",
+            json!({ "message": "Missing email", "reply_consent": true }),
+        ),
+        (
+            "Invalid email",
+            json!({
+                "message": "Invalid email",
+                "email": "not-an-email",
+                "reply_consent": true,
+            }),
+        ),
+    ] {
+        app.post(&path)
+            .header("origin", ALLOWED_ORIGIN)
+            .json(submission)
+            .await
+            .assert_status(422);
+
+        app.assert_database_missing("feedbacks", json!({ "project_id": project.id, "message": message }))
+            .await;
+    }
 
     Ok(())
 }

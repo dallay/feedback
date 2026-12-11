@@ -36,6 +36,8 @@ export interface FeedbackMessage {
     message: string;
     category: FeedbackCategory | null;
     email: string | null;
+    reply_consent_at: string | null;
+    external_issue_url: string | null;
     status: FeedbackStatus;
     created_at: string;
     updated_at: string;

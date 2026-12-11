@@ -51,6 +51,8 @@ async fn owner_can_set_each_supported_feedback_status(app: Application) -> larav
     let owner = User::factory().create().await?;
     let project = Project::factory().create().await?;
     let feedback = create_feedback(project.id, "Please add dark mode.", "new").await?;
+    let mail = laravel::mail::fake();
+    let queue = laravel::queue::fake();
 
     for status in ["in progress", "resolved", "new"] {
         app.patch(format!("/projects/{}/feedback/{}/status", project.id, feedback.id))
@@ -63,6 +65,9 @@ async fn owner_can_set_each_supported_feedback_status(app: Application) -> larav
         app.assert_database_has("feedbacks", json!({ "id": feedback.id, "status": status }))
             .await;
     }
+
+    queue.assert_not_pushed::<app::jobs::SendFeedbackReply>();
+    mail.assert_not_sent::<laravel::mail::Message>();
 
     Ok(())
 }
@@ -391,6 +396,251 @@ async fn owner_can_track_feedback_status_changes_in_the_private_timeline(app: Ap
         .equals("statusEvents.0.previous_status", "new")
         .equals("statusEvents.1.new_status", "resolved")
         .missing("statusEvents.2");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn owner_can_link_existing_github_and_linear_issues(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let project = Project::factory().create().await?;
+    let feedback = create_feedback(project.id, "A report", "new").await?;
+    let detail_path = format!("/projects/{}/feedback/{}", project.id, feedback.id);
+
+    for issue_url in [
+        "https://github.com/acme/product/issues/12",
+        "https://linear.app/acme/issue/APP-34/add-keyboard-shortcut",
+    ] {
+        app.patch(format!("{detail_path}/issue-link"))
+            .acting_as(&owner)
+            .from(&detail_path)
+            .form([("external_issue_url", issue_url)])
+            .await
+            .assert_redirect();
+    }
+
+    app.assert_database_has(
+        "feedbacks",
+        json!({
+            "id": feedback.id,
+            "external_issue_url": "https://linear.app/acme/issue/APP-34/add-keyboard-shortcut",
+        }),
+    )
+    .await;
+
+    app.get(detail_path)
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .component("Feedback/Show")
+        .equals(
+            "feedback.external_issue_url",
+            "https://linear.app/acme/issue/APP-34/add-keyboard-shortcut",
+        );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn owner_cannot_link_a_non_issue_url(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let project = Project::factory().create().await?;
+    let feedback = create_feedback(project.id, "A report", "new").await?;
+    let detail_path = format!("/projects/{}/feedback/{}", project.id, feedback.id);
+
+    for issue_url in [
+        "https://example.com/acme/product/issues/12",
+        "http://github.com/acme/product/issues/12",
+        "https://github.com/acme/product/pull/12",
+        "https://linear.app/acme/issue/invalid",
+    ] {
+        app.patch(format!("{detail_path}/issue-link"))
+            .acting_as(&owner)
+            .from(&detail_path)
+            .form([("external_issue_url", issue_url)])
+            .await
+            .assert_redirect_back_with_errors(&["external_issue_url"]);
+    }
+
+    app.assert_database_missing(
+        "feedbacks",
+        json!({ "id": feedback.id, "external_issue_url": "https://example.com/acme/product/issues/12" }),
+    )
+    .await;
+
+    Ok(())
+}
+
+async fn create_feedback_with_email_and_consent(
+    project_id: u64,
+    email: Option<&'static str>,
+    consent: bool,
+) -> laravel::Result<Feedback> {
+    let reply_consent_at = if consent { Some(laravel::now()) } else { None };
+
+    create!(Feedback {
+        project_id,
+        message: "Please improve this workflow.",
+        email,
+        reply_consent_at,
+        status: "new",
+    })
+    .await
+}
+
+#[laravel::test]
+async fn guest_cannot_send_feedback_replies(app: Application) -> laravel::Result<()> {
+    let project = Project::factory().create().await?;
+    let feedback = create_feedback_with_email_and_consent(project.id, Some("visitor@example.com"), true).await?;
+
+    app.post(format!("/projects/{}/feedback/{}/replies", project.id, feedback.id))
+        .form([
+            ("body", "Thanks for sharing this."),
+            ("idempotency_key", "reply-request-guest"),
+        ])
+        .await
+        .assert_redirect_to("/login");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn owner_cannot_reply_when_the_visitor_did_not_opt_in(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let project = Project::factory().create().await?;
+    let feedback = create_feedback_with_email_and_consent(project.id, Some("visitor@example.com"), false).await?;
+    let detail_path = format!("/projects/{}/feedback/{}", project.id, feedback.id);
+
+    app.post(format!("{detail_path}/replies"))
+        .acting_as(&owner)
+        .from(&detail_path)
+        .form([
+            ("body", "Thanks for sharing this."),
+            ("idempotency_key", "reply-request-no-consent"),
+        ])
+        .await
+        .assert_redirect_back_with_errors(&["email"]);
+    app.assert_database_empty("feedback_replies").await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn owner_cannot_reply_without_an_email_even_if_consent_is_recorded(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let project = Project::factory().create().await?;
+    let feedback = create_feedback_with_email_and_consent(project.id, None, true).await?;
+    let detail_path = format!("/projects/{}/feedback/{}", project.id, feedback.id);
+
+    app.post(format!("{detail_path}/replies"))
+        .acting_as(&owner)
+        .from(&detail_path)
+        .form([
+            ("body", "Thanks for sharing this."),
+            ("idempotency_key", "reply-request-no-email"),
+        ])
+        .await
+        .assert_redirect_back_with_errors(&["email"]);
+    app.assert_database_empty("feedback_replies").await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn owner_can_open_a_reply_preview_without_sending_email(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let project = Project::factory().create().await?;
+    let feedback = create_feedback_with_email_and_consent(project.id, Some("visitor@example.com"), true).await?;
+    let mail = laravel::mail::fake();
+    let _queue = laravel::queue::fake();
+
+    app.get(format!("/projects/{}/feedback/{}", project.id, feedback.id))
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .component("Feedback/Show")
+        .equals("canReply", true)
+        .equals("feedback.email", "visitor@example.com");
+
+    mail.assert_not_sent::<laravel::mail::Message>();
+    app.assert_database_empty("feedback_replies").await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn owner_cannot_preview_a_reply_without_visitor_consent(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let project = Project::factory().create().await?;
+    let feedback = create_feedback_with_email_and_consent(project.id, Some("visitor@example.com"), false).await?;
+
+    app.get(format!("/projects/{}/feedback/{}", project.id, feedback.id))
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .component("Feedback/Show")
+        .equals("canReply", false);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn repeated_reply_requests_with_the_same_key_create_one_reply(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let project = Project::factory().create().await?;
+    let feedback = create_feedback_with_email_and_consent(project.id, Some("visitor@example.com"), true).await?;
+    let detail_path = format!("/projects/{}/feedback/{}", project.id, feedback.id);
+    let mail = laravel::mail::fake();
+    let queue = laravel::queue::fake();
+
+    for _ in 0..2 {
+        app.post(format!("{detail_path}/replies"))
+            .acting_as(&owner)
+            .from(&detail_path)
+            .form([
+                ("body", "Thanks for sharing this."),
+                ("idempotency_key", "reply-request-idempotent"),
+            ])
+            .await
+            .assert_redirect();
+    }
+
+    app.assert_database_count("feedback_replies", 1).await;
+    app.assert_database_has(
+        "feedback_replies",
+        json!({
+            "feedback_id": feedback.id,
+            "idempotency_key": "reply-request-idempotent",
+            "body": "Thanks for sharing this.",
+            "status": "queued",
+        }),
+    )
+    .await;
+    queue.assert_pushed_times::<app::jobs::SendFeedbackReply>(1);
+    mail.assert_not_sent::<laravel::mail::Message>();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn owner_cannot_reply_to_feedback_from_another_project(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let project = Project::factory().create().await?;
+    let other_project = Project::factory().create().await?;
+    let feedback = create_feedback_with_email_and_consent(project.id, Some("visitor@example.com"), true).await?;
+
+    app.post(format!(
+        "/projects/{}/feedback/{}/replies",
+        other_project.id, feedback.id
+    ))
+    .acting_as(&owner)
+    .form([
+        ("body", "This must not be sent."),
+        ("idempotency_key", "cross-project-reply"),
+    ])
+    .await
+    .assert_not_found();
+    app.assert_database_empty("feedback_replies").await;
 
     Ok(())
 }
