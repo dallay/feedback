@@ -1,6 +1,6 @@
 use app::models::{Project, ProjectOrigin};
 use laravel::http::Method;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
 #[laravel::test]
@@ -31,6 +31,75 @@ async fn widget_with_no_allowed_origins_cannot_be_framed(app: Application) -> la
         .assert_ok()
         .assert_header_contains("content-security-policy", "frame-ancestors 'none'")
         .assert_header_missing("x-frame-options");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn widget_exposes_saved_appearance_without_changing_csp(app: Application) -> laravel::Result<()> {
+    let mut project = Project::factory().create().await?;
+    let button_label_en = Some("Send feedback".to_owned());
+    let button_label_es = Some("Enviar comentarios".to_owned());
+    let button_background_color = Some("#112233".to_owned());
+    let button_text_color = Some("#ffffff".to_owned());
+    let button_radius = Some("8".to_owned());
+    let button_position = Some("top-left".to_owned());
+    let panel_background_color = Some("#eeeeee".to_owned());
+    let panel_text_color = Some("#101010".to_owned());
+    let panel_accent_color = Some("#ff5500".to_owned());
+    let panel_width = Some(420);
+
+    update!(project {
+        button_label_en: &button_label_en,
+        button_label_es: &button_label_es,
+        button_background_color: &button_background_color,
+        button_text_color: &button_text_color,
+        button_radius: &button_radius,
+        button_position: &button_position,
+        panel_background_color: &panel_background_color,
+        panel_text_color: &panel_text_color,
+        panel_accent_color: &panel_accent_color,
+        panel_width: &panel_width,
+    })
+    .await?;
+    create!(ProjectOrigin {
+        project_id: project.id,
+        origin: "https://customer.example",
+    })
+    .await?;
+
+    app.get(format!("/embed/{}", project.id))
+        .await
+        .assert_ok()
+        .assert_header_contains("content-security-policy", "frame-ancestors https://customer.example")
+        .assert_header_missing("x-frame-options")
+        .assert_inertia()
+        .component("Widget")
+        .equals("appearance.button_label_en", "Send feedback")
+        .equals("appearance.button_label_es", "Enviar comentarios")
+        .equals("appearance.button_background_color", "#112233")
+        .equals("appearance.button_text_color", "#ffffff")
+        .equals("appearance.button_radius", "8")
+        .equals("appearance.button_position", "top-left")
+        .equals("appearance.panel_background_color", "#eeeeee")
+        .equals("appearance.panel_text_color", "#101010")
+        .equals("appearance.panel_accent_color", "#ff5500")
+        .equals("appearance.panel_width", 420);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn widget_exposes_null_appearance_for_existing_projects(app: Application) -> laravel::Result<()> {
+    let project = Project::factory().create().await?;
+
+    app.get(format!("/embed/{}", project.id))
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Widget")
+        .equals("appearance.button_label_en", serde_json::Value::Null)
+        .equals("appearance.panel_width", serde_json::Value::Null);
 
     Ok(())
 }

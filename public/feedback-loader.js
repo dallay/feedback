@@ -14,6 +14,20 @@
         en: { open: 'Share feedback', close: 'Close feedback' },
         es: { open: 'Compartir comentarios', close: 'Cerrar comentarios' },
     };
+    const radiusStyles = new Map([
+        ['0', '0px'],
+        ['8', '8px'],
+        ['16', '16px'],
+        ['24', '24px'],
+        ['pill', '9999px'],
+    ]);
+    const positionStyles = new Map([
+        ['bottom-right', { top: 'auto', right: '24px', bottom: '24px', left: 'auto' }],
+        ['bottom-left', { top: 'auto', right: 'auto', bottom: '24px', left: '24px' }],
+        ['top-right', { top: '24px', right: '24px', bottom: 'auto', left: 'auto' }],
+        ['top-left', { top: '24px', right: 'auto', bottom: 'auto', left: '24px' }],
+    ]);
+    let openLabel = copy[locale].open;
     const container = document.createElement('div');
     const button = document.createElement('button');
     const iframe = document.createElement('iframe');
@@ -22,6 +36,10 @@
     container.style.right = '24px';
     container.style.bottom = '24px';
     container.style.zIndex = '2147483000';
+    container.style.display = 'flex';
+    container.style.flexDirection = 'column';
+    container.style.alignItems = 'flex-end';
+    container.style.gap = '8px';
 
     button.type = 'button';
     button.textContent = copy[locale].open;
@@ -52,7 +70,7 @@
 
     button.addEventListener('click', () => {
         iframe.hidden = !iframe.hidden;
-        button.textContent = iframe.hidden ? copy[locale].open : copy[locale].close;
+        button.textContent = iframe.hidden ? openLabel : copy[locale].close;
         button.setAttribute('aria-expanded', String(!iframe.hidden));
     });
 
@@ -61,6 +79,13 @@
     document.body.appendChild(container);
 
     window.addEventListener('message', async (event) => {
+        const appearance = readWidgetAppearance(event, iframe.contentWindow, applicationOrigin);
+
+        if (appearance) {
+            applyWidgetAppearance(appearance);
+            return;
+        }
+
         const submission = readWidgetSubmission(event, iframe.contentWindow, applicationOrigin);
 
         if (!submission || !iframe.contentWindow) {
@@ -78,7 +103,12 @@
             const body = await response.json().catch(() => ({}));
 
             iframe.contentWindow.postMessage(
-                { type: 'feedback:response', ok: response.ok, errors: body.errors ?? null, message: body.message ?? null },
+                {
+                    type: 'feedback:response',
+                    ok: response.ok,
+                    errors: body.errors ?? null,
+                    message: body.message ?? null,
+                },
                 applicationOrigin,
             );
         } catch {
@@ -109,7 +139,12 @@
     }
 
     function readWidgetSubmission(event, iframeWindow, origin) {
-        if (event.source !== iframeWindow || event.origin !== origin || typeof event.data !== 'object' || event.data === null) {
+        if (
+            event.source !== iframeWindow ||
+            event.origin !== origin ||
+            typeof event.data !== 'object' ||
+            event.data === null
+        ) {
             return null;
         }
 
@@ -133,5 +168,88 @@
         }
 
         return submission;
+    }
+
+    function readWidgetAppearance(event, iframeWindow, origin) {
+        if (
+            event.source !== iframeWindow ||
+            event.origin !== origin ||
+            typeof event.data !== 'object' ||
+            event.data === null
+        ) {
+            return null;
+        }
+
+        const data = event.data;
+        const appearanceFields = [
+            'button_label_en',
+            'button_label_es',
+            'button_background_color',
+            'button_text_color',
+            'button_radius',
+            'button_position',
+            'panel_background_color',
+            'panel_text_color',
+            'panel_accent_color',
+            'panel_width',
+        ];
+
+        if (
+            data.type !== 'feedback:appearance' ||
+            typeof data.appearance !== 'object' ||
+            data.appearance === null ||
+            Array.isArray(data.appearance) ||
+            Object.keys(data.appearance).length !== appearanceFields.length ||
+            !appearanceFields.every((field) => Object.hasOwn(data.appearance, field))
+        ) {
+            return null;
+        }
+
+        return data.appearance;
+    }
+
+    function applyWidgetAppearance(appearance) {
+        const buttonLabel = locale === 'es' ? appearance.button_label_es : appearance.button_label_en;
+        openLabel = isButtonLabel(buttonLabel) ? buttonLabel : copy[locale].open;
+        button.textContent = iframe.hidden ? openLabel : copy[locale].close;
+        iframe.title = openLabel;
+
+        if (isColor(appearance.button_background_color)) {
+            button.style.background = appearance.button_background_color;
+        }
+        if (isColor(appearance.button_text_color)) {
+            button.style.color = appearance.button_text_color;
+        }
+
+        const radius = radiusStyles.get(appearance.button_radius);
+        if (radius) {
+            button.style.borderRadius = radius;
+        }
+
+        const position = positionStyles.get(appearance.button_position);
+        if (position) {
+            container.style.top = position.top;
+            container.style.right = position.right;
+            container.style.bottom = position.bottom;
+            container.style.left = position.left;
+            container.style.flexDirection = appearance.button_position.startsWith('top-') ? 'column-reverse' : 'column';
+            container.style.alignItems = appearance.button_position.endsWith('-left') ? 'flex-start' : 'flex-end';
+        }
+
+        const panelWidth = appearance.panel_width;
+        if (Number.isInteger(panelWidth) && panelWidth >= 320 && panelWidth <= 520) {
+            iframe.style.width = `min(${panelWidth}px, calc(100vw - 32px))`;
+        }
+        if (isColor(appearance.panel_background_color)) {
+            iframe.style.background = appearance.panel_background_color;
+        }
+    }
+
+    function isButtonLabel(value) {
+        return typeof value === 'string' && value.trim() !== '' && Array.from(value).length <= 40;
+    }
+
+    function isColor(value) {
+        return typeof value === 'string' && /^#[\da-f]{6}$/i.test(value);
     }
 })();

@@ -5,6 +5,16 @@ use laravel::time::Timestamp;
 pub struct Project {
     pub id: u64,
     pub name: String,
+    pub button_label_en: Option<String>,
+    pub button_label_es: Option<String>,
+    pub button_background_color: Option<String>,
+    pub button_text_color: Option<String>,
+    pub button_radius: Option<String>,
+    pub button_position: Option<String>,
+    pub panel_background_color: Option<String>,
+    pub panel_text_color: Option<String>,
+    pub panel_accent_color: Option<String>,
+    pub panel_width: Option<i64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

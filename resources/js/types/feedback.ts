@@ -7,6 +7,25 @@ export const FEEDBACK_STATUS = {
 export type FeedbackStatus = (typeof FEEDBACK_STATUS)[keyof typeof FEEDBACK_STATUS];
 export type FeedbackFilter = FeedbackStatus | 'all';
 
+export const BUTTON_RADIUS_VALUES = ['0', '8', '16', '24', 'pill'] as const;
+export type ButtonRadius = (typeof BUTTON_RADIUS_VALUES)[number];
+
+export const BUTTON_POSITION_VALUES = ['bottom-right', 'bottom-left', 'top-right', 'top-left'] as const;
+export type ButtonPosition = (typeof BUTTON_POSITION_VALUES)[number];
+
+export interface WidgetAppearance {
+    button_label_en: string | null;
+    button_label_es: string | null;
+    button_background_color: string | null;
+    button_text_color: string | null;
+    button_radius: string | null;
+    button_position: string | null;
+    panel_background_color: string | null;
+    panel_text_color: string | null;
+    panel_accent_color: string | null;
+    panel_width: number | null;
+}
+
 export interface FeedbackMessage {
     id: number;
     project_id: number;
@@ -17,7 +36,7 @@ export interface FeedbackMessage {
     updated_at: string;
 }
 
-export interface Project {
+export interface Project extends WidgetAppearance {
     id: number;
     name: string;
     created_at: string;

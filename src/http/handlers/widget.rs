@@ -33,7 +33,22 @@ pub async fn embed(Params(project_id): Params<u64>) -> laravel::Result<Response>
 
     Ok(inertia::render(
         "Widget",
-        props! { projectId => project.id, allowedOrigins => allowed_origins },
+        props! {
+            projectId => project.id,
+            allowedOrigins => allowed_origins,
+            appearance => json!({
+                "button_label_en": project.button_label_en,
+                "button_label_es": project.button_label_es,
+                "button_background_color": project.button_background_color,
+                "button_text_color": project.button_text_color,
+                "button_radius": project.button_radius,
+                "button_position": project.button_position,
+                "panel_background_color": project.panel_background_color,
+                "panel_text_color": project.panel_text_color,
+                "panel_accent_color": project.panel_accent_color,
+                "panel_width": project.panel_width,
+            }),
+        },
     )
     .with_header("content-security-policy", frame_ancestors)
     .with_header("x-content-type-options", "nosniff")

@@ -69,7 +69,7 @@ interface LoaderOptions {
 
 function startLoader(fetcher: (...args: unknown[]) => Promise<unknown>, options: LoaderOptions = {}) {
     const elements: FakeElement[] = [];
-    const windowListeners = new Map<string, (event: unknown) => void>();
+    const windowListeners = new Map<string, (event: unknown) => Promise<void>>();
     const document = {
         currentScript: {
             src: `${applicationOrigin}/feedback-loader.js`,
@@ -83,7 +83,7 @@ function startLoader(fetcher: (...args: unknown[]) => Promise<unknown>, options:
         },
     };
     const window = {
-        addEventListener(type: string, listener: (event: unknown) => void) {
+        addEventListener(type: string, listener: (event: unknown) => Promise<void>) {
             windowListeners.set(type, listener);
         },
     };
@@ -100,13 +100,14 @@ function startLoader(fetcher: (...args: unknown[]) => Promise<unknown>, options:
     const button = container?.children[1];
 
     return {
+        container,
         button,
         iframe,
         onMessage: windowListeners.get('message'),
     };
 }
 
-test('initializes the iframe only at the application origin', () => {
+void test('initializes the iframe only at the application origin', () => {
     const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
     const iframe = loader.iframe;
     assert.ok(iframe);
@@ -119,7 +120,7 @@ test('initializes the iframe only at the application origin', () => {
     assert.equal(iframe.contentWindow.messages[0]?.targetOrigin, applicationOrigin);
 });
 
-test('uses the first supported browser language for loader labels and iframe URL', () => {
+void test('uses the first supported browser language for loader labels and iframe URL', () => {
     const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }), {
         languages: ['fr-FR', 'es-MX', 'en-US'],
     });
@@ -136,7 +137,7 @@ test('uses the first supported browser language for loader labels and iframe URL
     assert.equal(button.textContent, 'Cerrar comentarios');
 });
 
-test('uses exact locale overrides and falls back to browser preferences for invalid overrides', () => {
+void test('uses exact locale overrides and falls back to browser preferences for invalid overrides', () => {
     const spanishPreference = ['es-ES'];
     const forcedEnglish = startLoader(async () => ({ ok: true, json: async () => ({}) }), {
         locale: 'en',
@@ -159,7 +160,7 @@ test('uses exact locale overrides and falls back to browser preferences for inva
     assert.equal(invalidOverride.button?.textContent, 'Compartir comentarios');
 });
 
-test('selects English when it is the first supported browser preference', () => {
+void test('selects English when it is the first supported browser preference', () => {
     const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }), {
         languages: ['fr-FR', 'en-GB', 'es-MX'],
     });
@@ -168,7 +169,7 @@ test('selects English when it is the first supported browser preference', () => 
     assert.equal(loader.button?.textContent, 'Share feedback');
 });
 
-test('falls back to English when browser preferences do not support English or Spanish', () => {
+void test('falls back to English when browser preferences do not support English or Spanish', () => {
     const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }), {
         languages: ['fr-FR', 'de-DE'],
         language: 'ja-JP',
@@ -178,7 +179,7 @@ test('falls back to English when browser preferences do not support English or S
     assert.equal(loader.button?.textContent, 'Share feedback');
 });
 
-test('keeps the feedback panel hidden until opened and hides it again when closed', () => {
+void test('keeps the feedback panel hidden until opened and hides it again when closed', () => {
     const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
     const iframe = loader.iframe;
     const button = loader.button;
@@ -199,7 +200,182 @@ test('keeps the feedback panel hidden until opened and hides it again when close
     assert.equal(button.textContent, 'Share feedback');
 });
 
-test('submits only a message from the app iframe through the host page', async () => {
+void test('applies saved appearance from the expected iframe and application origin', async () => {
+    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
+    const container = loader.container;
+    const iframe = loader.iframe;
+    const button = loader.button;
+    assert.ok(container);
+    assert.ok(iframe);
+    assert.ok(button);
+
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: {
+            type: 'feedback:appearance',
+            appearance: {
+                button_label_en: 'Tell us',
+                button_label_es: 'Cuéntanos',
+                button_background_color: '#112233',
+                button_text_color: '#ffffff',
+                button_radius: '8',
+                button_position: 'top-left',
+                panel_background_color: '#eeeeee',
+                panel_text_color: '#101010',
+                panel_accent_color: '#ff5500',
+                panel_width: 420,
+            },
+        },
+    });
+
+    assert.equal(button.textContent, 'Tell us');
+    assert.equal(button.style.background, '#112233');
+    assert.equal(button.style.color, '#ffffff');
+    assert.equal(button.style.borderRadius, '8px');
+    assert.equal(container.style.top, '24px');
+    assert.equal(container.style.left, '24px');
+    assert.equal(container.style.right, 'auto');
+    assert.equal(container.style.bottom, 'auto');
+    assert.equal(container.style.display, 'flex');
+    assert.equal(container.style.flexDirection, 'column-reverse');
+    assert.equal(container.style.alignItems, 'flex-start');
+    assert.equal(iframe.title, 'Tell us');
+    assert.equal(iframe.style.background, '#eeeeee');
+    assert.equal(iframe.style.width, 'min(420px, calc(100vw - 32px))');
+});
+
+void test('uses the localized loader label when the active appearance label is null', async () => {
+    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }), { locale: 'es' });
+    const iframe = loader.iframe;
+    const button = loader.button;
+    assert.ok(iframe);
+    assert.ok(button);
+
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: {
+            type: 'feedback:appearance',
+            appearance: { button_label_en: 'Tell us', button_label_es: null },
+        },
+    });
+
+    assert.equal(button.textContent, 'Compartir comentarios');
+});
+
+void test('ignores appearance messages from a different source or origin', async () => {
+    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
+    const iframe = loader.iframe;
+    const button = loader.button;
+    assert.ok(iframe);
+    assert.ok(button);
+    const data = {
+        type: 'feedback:appearance',
+        appearance: { button_label_en: 'Changed', button_background_color: '#112233' },
+    };
+
+    await loader.onMessage?.({ source: createElement('iframe').contentWindow, origin: applicationOrigin, data });
+    await loader.onMessage?.({ source: iframe.contentWindow, origin: 'https://other.example', data });
+
+    assert.equal(button.textContent, 'Share feedback');
+    assert.equal(button.style.background, '#18181b');
+});
+
+void test('rejects unsafe values and renders appearance labels as plain text', async () => {
+    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
+    const iframe = loader.iframe;
+    const button = loader.button;
+    assert.ok(iframe);
+    assert.ok(button);
+
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: {
+            type: 'feedback:appearance',
+            appearance: {
+                button_label_en: '<b>literal</b>',
+                button_label_es: null,
+                button_background_color: 'url(https://attacker.example/a)',
+                button_text_color: 'red',
+                button_radius: 'calc(10px)',
+                button_position: 'top;left:0',
+                panel_background_color: 'url(https://attacker.example/b)',
+                panel_text_color: null,
+                panel_accent_color: null,
+                panel_width: 999,
+            },
+        },
+    });
+
+    assert.equal(button.textContent, '<b>literal</b>');
+    assert.equal(button.style.background, '#18181b');
+    assert.equal(button.style.color, '#ffffff');
+    assert.equal(button.style.borderRadius, '9999px');
+    assert.equal(iframe.style.background, '#ffffff');
+    assert.equal(iframe.style.width, 'min(380px, calc(100vw - 32px))');
+});
+
+void test('ignores each invalid style while applying the other valid appearance fields', async () => {
+    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
+    const container = loader.container;
+    const iframe = loader.iframe;
+    const button = loader.button;
+    assert.ok(container);
+    assert.ok(iframe);
+    assert.ok(button);
+
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: {
+            type: 'feedback:appearance',
+            appearance: {
+                button_label_en: 'Original label',
+                button_label_es: null,
+                button_background_color: '#112233',
+                button_text_color: '#ffffff',
+                button_radius: '8',
+                button_position: 'top-left',
+                panel_background_color: '#eeeeee',
+                panel_text_color: null,
+                panel_accent_color: null,
+                panel_width: 420,
+            },
+        },
+    });
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: {
+            type: 'feedback:appearance',
+            appearance: {
+                button_label_en: 'Updated label',
+                button_label_es: null,
+                button_background_color: 'url(https://attacker.example/a)',
+                button_text_color: '#010203',
+                button_radius: '30',
+                button_position: 'center',
+                panel_background_color: 'red',
+                panel_text_color: null,
+                panel_accent_color: null,
+                panel_width: 999,
+            },
+        },
+    });
+
+    assert.equal(button.textContent, 'Updated label');
+    assert.equal(button.style.background, '#112233');
+    assert.equal(button.style.color, '#010203');
+    assert.equal(button.style.borderRadius, '8px');
+    assert.equal(container.style.top, '24px');
+    assert.equal(container.style.left, '24px');
+    assert.equal(iframe.style.background, '#eeeeee');
+    assert.equal(iframe.style.width, 'min(420px, calc(100vw - 32px))');
+});
+
+void test('submits only a message from the app iframe through the host page', async () => {
     const requests: { input: unknown; init: unknown }[] = [];
     const loader = startLoader(async (input, init) => {
         requests.push({ input, init });
@@ -230,7 +406,7 @@ test('submits only a message from the app iframe through the host page', async (
     });
 });
 
-test('ignores messages from a different source or origin', async () => {
+void test('ignores messages from a different source or origin', async () => {
     let requestCount = 0;
     const loader = startLoader(async () => {
         requestCount += 1;
@@ -251,7 +427,7 @@ test('ignores messages from a different source or origin', async () => {
     assert.equal(requestCount, 0);
 });
 
-test('ignores malformed and oversized messages', async () => {
+void test('ignores malformed and oversized messages', async () => {
     let requestCount = 0;
     const loader = startLoader(async () => {
         requestCount += 1;

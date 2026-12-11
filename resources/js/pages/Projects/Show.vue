@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
 import FeedbackList from '@/components/FeedbackList.vue';
+import WidgetAppearanceEditor from '@/components/WidgetAppearanceEditor.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -29,8 +30,9 @@ const originProcessing = computed(() => originForm.processing);
 const copyMessageKey = ref<TranslationKey | null>(null);
 const loaderSnippet = computed(() => {
     const applicationOrigin = typeof window === 'undefined' ? '' : window.location.origin;
+    const closingScriptTag = '</' + 'script>';
 
-    return `<script src="${applicationOrigin}/feedback-loader.js" data-project-id="${props.project.id}" async><\/script>`;
+    return `<script src="${applicationOrigin}/feedback-loader.js" data-project-id="${props.project.id}" async>${closingScriptTag}`;
 });
 
 function updateOrigin(value: string | number): void {
@@ -77,9 +79,13 @@ async function copySnippet(): Promise<void> {
                 </CardContent>
                 <CardFooter class="flex flex-wrap items-center gap-3">
                     <Button variant="outline" @click="copySnippet">{{ t('projectShow.copySnippet') }}</Button>
-                    <span role="status" class="text-sm text-muted-foreground">{{ copyMessageKey ? t(copyMessageKey) : '' }}</span>
+                    <span role="status" class="text-sm text-muted-foreground">{{
+                        copyMessageKey ? t(copyMessageKey) : ''
+                    }}</span>
                 </CardFooter>
             </Card>
+
+            <WidgetAppearanceEditor :project="props.project" />
 
             <section class="grid gap-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
                 <Card>
@@ -118,7 +124,9 @@ async function copySnippet(): Promise<void> {
                                     <Badge variant="outline" class="break-all">{{ origin.origin }}</Badge>
                                 </CardContent>
                                 <CardFooter>
-                                    <Button variant="destructive" size="sm" @click="removeOrigin(origin.id)">{{ t('projectShow.removeOrigin') }}</Button>
+                                    <Button variant="destructive" size="sm" @click="removeOrigin(origin.id)">{{
+                                        t('projectShow.removeOrigin')
+                                    }}</Button>
                                 </CardFooter>
                             </Card>
                         </div>

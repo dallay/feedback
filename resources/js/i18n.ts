@@ -12,7 +12,8 @@ const en = {
     'theme.system': 'System',
     'welcome.title': 'Feedback, made useful.',
     'welcome.description': 'Collect clear website feedback and keep every project organized.',
-    'welcome.instructions': 'Create a project, allow the website origins you trust, and add the feedback loader to your site.',
+    'welcome.instructions':
+        'Create a project, allow the website origins you trust, and add the feedback loader to your site.',
     'welcome.signIn': 'Owner sign in',
     'auth.ownerSignIn': 'Owner sign in',
     'auth.welcome': 'Welcome back',
@@ -55,7 +56,8 @@ const en = {
     'projectShow.description': 'Configure origins, install the widget, and review this project’s feedback.',
     'projectShow.back': 'Back to projects',
     'projectShow.embedTitle': 'Embed the feedback widget',
-    'projectShow.embedDescription': 'This snippet includes the public project identifier only. It is not a secret or an origin credential.',
+    'projectShow.embedDescription':
+        'This snippet includes the public project identifier only. It is not a secret or an origin credential.',
     'projectShow.copySnippet': 'Copy snippet',
     'projectShow.snippetCopied': 'Snippet copied.',
     'projectShow.clipboardUnavailable': 'Clipboard access is unavailable in this browser.',
@@ -70,10 +72,45 @@ const en = {
     'projectShow.removeOrigin': 'Remove origin',
     'projectShow.noOrigins': 'No origins are allowed yet. The widget cannot be framed until one is added.',
     'projectShow.feedback': 'Project feedback',
+    'appearance.title': 'Widget appearance',
+    'appearance.description':
+        'Customize the button and feedback panel. Existing snippets use saved settings automatically.',
+    'appearance.buttonSection': 'Floating button',
+    'appearance.panelSection': 'Feedback panel',
+    'appearance.labelEnglish': 'Button label (English)',
+    'appearance.labelSpanish': 'Button label (Spanish)',
+    'appearance.buttonBackground': 'Button background color',
+    'appearance.buttonText': 'Button text color',
+    'appearance.buttonRadius': 'Button corner radius',
+    'appearance.radiusSquare': 'Square (0 px)',
+    'appearance.radius8': 'Rounded (8 px)',
+    'appearance.radius16': 'Rounded (16 px)',
+    'appearance.radius24': 'Rounded (24 px)',
+    'appearance.radiusPill': 'Pill',
+    'appearance.buttonPosition': 'Button position',
+    'appearance.positionBottomRight': 'Bottom right',
+    'appearance.positionBottomLeft': 'Bottom left',
+    'appearance.positionTopRight': 'Top right',
+    'appearance.positionTopLeft': 'Top left',
+    'appearance.panelBackground': 'Panel background color',
+    'appearance.panelText': 'Panel text color',
+    'appearance.panelAccent': 'Panel accent color',
+    'appearance.panelWidth': 'Panel width (px)',
+    'appearance.panelWidthDescription': 'Choose a width from 320 to 520 px. The default is 380 px.',
+    'appearance.preview': 'Live preview',
+    'appearance.previewDescription': 'The preview updates as you change the settings.',
+    'appearance.save': 'Save appearance',
+    'appearance.saving': 'Saving…',
+    'appearance.saved': 'Appearance saved.',
     'error.email': 'Check the email address and try again.',
     'error.password': 'Check the password and try again.',
     'error.projectName': 'Enter a project name with no more than 120 characters.',
     'error.origin': 'Enter an exact HTTP or HTTPS origin without a path.',
+    'error.appearanceLabel': 'Use a button label of no more than 40 characters.',
+    'error.appearanceColor': 'Choose a six-digit hexadecimal color (#RRGGBB).',
+    'error.appearanceRadius': 'Choose one of the supported corner radii.',
+    'error.appearancePosition': 'Choose one of the four supported button positions.',
+    'error.appearanceWidth': 'Choose a panel width between 320 and 520 pixels.',
     'error.feedbackMessage': 'Enter a message with no more than 2,000 characters.',
     'error.feedbackEmail': 'Check the email address and try again.',
     'widget.title': 'Share feedback',
@@ -106,7 +143,8 @@ const es: Record<TranslationKey, string> = {
     'theme.system': 'Sistema',
     'welcome.title': 'Comentarios útiles, sin complicaciones.',
     'welcome.description': 'Recopila comentarios claros sobre tu sitio y mantén cada proyecto organizado.',
-    'welcome.instructions': 'Crea un proyecto, autoriza los orígenes web que consideres confiables y agrega el cargador de comentarios a tu sitio.',
+    'welcome.instructions':
+        'Crea un proyecto, autoriza los orígenes web que consideres confiables y agrega el cargador de comentarios a tu sitio.',
     'welcome.signIn': 'Acceso del propietario',
     'auth.ownerSignIn': 'Acceso del propietario',
     'auth.welcome': 'Te damos la bienvenida',
@@ -142,14 +180,17 @@ const es: Record<TranslationKey, string> = {
     'projects.creating': 'Creando…',
     'projects.createAction': 'Crear proyecto',
     'projects.emptyTitle': 'Todavía no hay proyectos',
-    'projects.emptyDescription': 'Crea un proyecto para configurar sus orígenes web e instalar el widget de comentarios.',
+    'projects.emptyDescription':
+        'Crea un proyecto para configurar sus orígenes web e instalar el widget de comentarios.',
     'projects.createFirst': 'Crea tu primer proyecto',
-    'projects.manageDescription': 'Administra los orígenes web, el fragmento de inserción y los comentarios del proyecto.',
+    'projects.manageDescription':
+        'Administra los orígenes web, el fragmento de inserción y los comentarios del proyecto.',
     'projects.open': 'Abrir proyecto',
     'projectShow.description': 'Configura los orígenes, instala el widget y revisa los comentarios de este proyecto.',
     'projectShow.back': 'Volver a los proyectos',
     'projectShow.embedTitle': 'Insertar el widget de comentarios',
-    'projectShow.embedDescription': 'Este fragmento solo incluye el identificador público del proyecto. No es un secreto ni una credencial de origen.',
+    'projectShow.embedDescription':
+        'Este fragmento solo incluye el identificador público del proyecto. No es un secreto ni una credencial de origen.',
     'projectShow.copySnippet': 'Copiar fragmento',
     'projectShow.snippetCopied': 'Fragmento copiado.',
     'projectShow.clipboardUnavailable': 'El navegador no permite acceder al portapapeles.',
@@ -164,10 +205,45 @@ const es: Record<TranslationKey, string> = {
     'projectShow.removeOrigin': 'Quitar origen',
     'projectShow.noOrigins': 'Todavía no hay orígenes autorizados. No se puede insertar el widget hasta agregar uno.',
     'projectShow.feedback': 'Comentarios del proyecto',
+    'appearance.title': 'Apariencia del widget',
+    'appearance.description':
+        'Personaliza el botón y el panel de comentarios. Los fragmentos instalados aplicarán los ajustes guardados automáticamente.',
+    'appearance.buttonSection': 'Botón flotante',
+    'appearance.panelSection': 'Panel de comentarios',
+    'appearance.labelEnglish': 'Texto del botón (inglés)',
+    'appearance.labelSpanish': 'Texto del botón (español)',
+    'appearance.buttonBackground': 'Color de fondo del botón',
+    'appearance.buttonText': 'Color del texto del botón',
+    'appearance.buttonRadius': 'Radio de las esquinas del botón',
+    'appearance.radiusSquare': 'Cuadrado (0 px)',
+    'appearance.radius8': 'Redondeado (8 px)',
+    'appearance.radius16': 'Redondeado (16 px)',
+    'appearance.radius24': 'Redondeado (24 px)',
+    'appearance.radiusPill': 'Píldora',
+    'appearance.buttonPosition': 'Posición del botón',
+    'appearance.positionBottomRight': 'Abajo a la derecha',
+    'appearance.positionBottomLeft': 'Abajo a la izquierda',
+    'appearance.positionTopRight': 'Arriba a la derecha',
+    'appearance.positionTopLeft': 'Arriba a la izquierda',
+    'appearance.panelBackground': 'Color de fondo del panel',
+    'appearance.panelText': 'Color del texto del panel',
+    'appearance.panelAccent': 'Color de acento del panel',
+    'appearance.panelWidth': 'Ancho del panel (px)',
+    'appearance.panelWidthDescription': 'Elige un ancho entre 320 y 520 px. El valor inicial es 380 px.',
+    'appearance.preview': 'Vista previa en vivo',
+    'appearance.previewDescription': 'La vista previa se actualiza al cambiar los ajustes.',
+    'appearance.save': 'Guardar apariencia',
+    'appearance.saving': 'Guardando…',
+    'appearance.saved': 'Se guardó la apariencia.',
     'error.email': 'Revisa la dirección de correo electrónico e inténtalo de nuevo.',
     'error.password': 'Revisa la contraseña e inténtalo de nuevo.',
     'error.projectName': 'Escribe un nombre de proyecto de 120 caracteres o menos.',
     'error.origin': 'Escribe un origen HTTP o HTTPS exacto, sin una ruta.',
+    'error.appearanceLabel': 'Usa un texto de botón de 40 caracteres o menos.',
+    'error.appearanceColor': 'Elige un color hexadecimal de seis dígitos (#RRGGBB).',
+    'error.appearanceRadius': 'Elige uno de los radios de esquina disponibles.',
+    'error.appearancePosition': 'Elige una de las cuatro posiciones disponibles para el botón.',
+    'error.appearanceWidth': 'Elige un ancho de panel entre 320 y 520 píxeles.',
     'error.feedbackMessage': 'Escribe un mensaje de 2.000 caracteres o menos.',
     'error.feedbackEmail': 'Revisa la dirección de correo electrónico e inténtalo de nuevo.',
     'widget.title': 'Compartir comentarios',
@@ -191,13 +267,29 @@ const es: Record<TranslationKey, string> = {
 
 const catalogs: Record<Locale, Record<TranslationKey, string>> = { en, es };
 
-type FieldError = 'email' | 'password' | 'projectName' | 'origin' | 'feedbackMessage' | 'feedbackEmail';
+export type FieldError =
+    | 'email'
+    | 'password'
+    | 'projectName'
+    | 'origin'
+    | 'appearanceLabel'
+    | 'appearanceColor'
+    | 'appearanceRadius'
+    | 'appearancePosition'
+    | 'appearanceWidth'
+    | 'feedbackMessage'
+    | 'feedbackEmail';
 
 const fieldErrorKeys: Record<FieldError, TranslationKey> = {
     email: 'error.email',
     password: 'error.password',
     projectName: 'error.projectName',
     origin: 'error.origin',
+    appearanceLabel: 'error.appearanceLabel',
+    appearanceColor: 'error.appearanceColor',
+    appearanceRadius: 'error.appearanceRadius',
+    appearancePosition: 'error.appearancePosition',
+    appearanceWidth: 'error.appearanceWidth',
     feedbackMessage: 'error.feedbackMessage',
     feedbackEmail: 'error.feedbackEmail',
 };

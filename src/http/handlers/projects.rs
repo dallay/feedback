@@ -1,5 +1,5 @@
 use laravel::inertia::{self, Page, props};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::prelude::*;
 use url::Url;
 
@@ -19,6 +19,21 @@ pub struct StoreOrigin {
     pub origin: String,
 }
 
+#[laravel::input]
+#[validate(authenticated)]
+pub struct UpdateWidgetAppearance {
+    pub button_label_en: Option<String>,
+    pub button_label_es: Option<String>,
+    pub button_background_color: String,
+    pub button_text_color: String,
+    pub button_radius: String,
+    pub button_position: String,
+    pub panel_background_color: Option<String>,
+    pub panel_text_color: Option<String>,
+    pub panel_accent_color: Option<String>,
+    pub panel_width: i64,
+}
+
 pub async fn index() -> laravel::Result<Page> {
     let projects = Project::query().order_by(Project::created_at.desc()).get().await?;
 
@@ -29,6 +44,79 @@ pub async fn store(Valid(form): Valid<StoreProject>) -> laravel::Result<Redirect
     create!(Project { ..form }).await?;
 
     Ok(Redirect::to("/projects"))
+}
+
+pub async fn update_appearance(
+    Params(project_id): Params<u64>,
+    Valid(form): Valid<UpdateWidgetAppearance>,
+) -> laravel::Result<Redirect> {
+    let mut errors = laravel::validation::InvalidInput::new();
+
+    for (field, label) in [
+        ("button_label_en", form.button_label_en.as_deref()),
+        ("button_label_es", form.button_label_es.as_deref()),
+    ] {
+        if label.is_some_and(|label| label.chars().count() > 40) {
+            errors.add(field, "The button label must not exceed 40 characters.");
+        }
+    }
+
+    for (field, color) in [
+        ("button_background_color", form.button_background_color.as_str()),
+        ("button_text_color", form.button_text_color.as_str()),
+    ] {
+        if !is_hex_color(color) {
+            errors.add(field, "Choose a six-digit hexadecimal color.");
+        }
+    }
+
+    for (field, color) in [
+        ("panel_background_color", form.panel_background_color.as_deref()),
+        ("panel_text_color", form.panel_text_color.as_deref()),
+        ("panel_accent_color", form.panel_accent_color.as_deref()),
+    ] {
+        if color.is_some_and(|color| !is_hex_color(color)) {
+            errors.add(field, "Choose a six-digit hexadecimal color.");
+        }
+    }
+
+    if !matches!(form.button_radius.as_str(), "0" | "8" | "16" | "24" | "pill") {
+        errors.add("button_radius", "Choose a supported button corner radius.");
+    }
+    if !matches!(
+        form.button_position.as_str(),
+        "bottom-right" | "bottom-left" | "top-right" | "top-left"
+    ) {
+        errors.add("button_position", "Choose a supported button position.");
+    }
+    if !(320..=520).contains(&form.panel_width) {
+        errors.add("panel_width", "Choose a panel width between 320 and 520 pixels.");
+    }
+
+    if !errors.is_empty() {
+        return Err(errors.into());
+    }
+
+    let mut project = Project::find_or_fail(project_id).await?;
+    let button_label_en = form.button_label_en.filter(|label| !label.is_empty());
+    let button_label_es = form.button_label_es.filter(|label| !label.is_empty());
+    let panel_width = Some(form.panel_width);
+
+    update!(project {
+        button_label_en: &button_label_en,
+        button_label_es: &button_label_es,
+        button_background_color: &form.button_background_color,
+        button_text_color: &form.button_text_color,
+        button_radius: &form.button_radius,
+        button_position: &form.button_position,
+        panel_background_color: &form.panel_background_color,
+        panel_text_color: &form.panel_text_color,
+        panel_accent_color: &form.panel_accent_color,
+        panel_width: &panel_width,
+    })
+    .await?;
+
+    Ok(Redirect::to(format!("/projects/{}", project.id)))
 }
 
 pub async fn show(Params(project_id): Params<u64>) -> laravel::Result<Page> {
@@ -102,4 +190,9 @@ fn exact_http_origin(value: &str) -> Option<String> {
 
     let origin = url.origin().ascii_serialization();
     (origin == value).then_some(origin)
+}
+
+fn is_hex_color(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    bytes.len() == 7 && bytes[0] == b'#' && bytes[1..].iter().all(u8::is_ascii_hexdigit)
 }

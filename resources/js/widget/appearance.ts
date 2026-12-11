@@ -1,0 +1,194 @@
+import type { Locale } from '../i18n.ts';
+import {
+    BUTTON_POSITION_VALUES,
+    BUTTON_RADIUS_VALUES,
+    type ButtonPosition,
+    type ButtonRadius,
+    type WidgetAppearance,
+} from '../types/feedback.ts';
+
+export interface ResolvedWidgetAppearance {
+    button_label_en: string | null;
+    button_label_es: string | null;
+    button_background_color: string;
+    button_text_color: string;
+    button_radius: ButtonRadius;
+    button_position: ButtonPosition;
+    panel_background_color: string;
+    panel_text_color: string;
+    panel_accent_color: string;
+    panel_width: number;
+}
+
+interface PositionStyles {
+    top?: string;
+    right?: string;
+    bottom?: string;
+    left?: string;
+}
+
+type PanelThemeStyles = Partial<
+    Record<
+        | '--background'
+        | '--card'
+        | '--foreground'
+        | '--card-foreground'
+        | '--muted-foreground'
+        | '--primary'
+        | '--primary-foreground'
+        | '--ring',
+        string
+    >
+>;
+
+const DEFAULT_APPEARANCE: ResolvedWidgetAppearance = {
+    button_label_en: null,
+    button_label_es: null,
+    button_background_color: '#18181b',
+    button_text_color: '#ffffff',
+    button_radius: 'pill',
+    button_position: 'bottom-right',
+    panel_background_color: 'var(--background)',
+    panel_text_color: 'var(--foreground)',
+    panel_accent_color: 'var(--primary)',
+    panel_width: 380,
+};
+
+const radiusStyles: Record<ButtonRadius, string> = {
+    '0': '0px',
+    '8': '8px',
+    '16': '16px',
+    '24': '24px',
+    pill: '9999px',
+};
+
+const positionStyles: Record<ButtonPosition, PositionStyles> = {
+    'bottom-right': { bottom: '24px', right: '24px' },
+    'bottom-left': { bottom: '24px', left: '24px' },
+    'top-right': { top: '24px', right: '24px' },
+    'top-left': { top: '24px', left: '24px' },
+};
+
+const panelOffsets: Record<ButtonPosition, PositionStyles> = {
+    'bottom-right': { bottom: '76px', right: '24px' },
+    'bottom-left': { bottom: '76px', left: '24px' },
+    'top-right': { top: '76px', right: '24px' },
+    'top-left': { top: '76px', left: '24px' },
+};
+
+const buttonLabels: Record<Locale, string> = {
+    en: 'Share feedback',
+    es: 'Compartir comentarios',
+};
+
+function isColor(value: string | null | undefined): value is string {
+    return typeof value === 'string' && /^#[\da-f]{6}$/i.test(value);
+}
+
+export function contrastingTextColor(backgroundColor: string): string {
+    if (!isColor(backgroundColor)) {
+        return 'var(--primary-foreground)';
+    }
+
+    const channelLuminance = (channel: number): number => {
+        const normalized = channel / 255;
+        return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+    };
+    const red = channelLuminance(Number.parseInt(backgroundColor.slice(1, 3), 16));
+    const green = channelLuminance(Number.parseInt(backgroundColor.slice(3, 5), 16));
+    const blue = channelLuminance(Number.parseInt(backgroundColor.slice(5, 7), 16));
+    const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+
+    return luminance > 0.179 ? '#000000' : '#ffffff';
+}
+
+function isButtonRadius(value: string | null | undefined): value is ButtonRadius {
+    return typeof value === 'string' && BUTTON_RADIUS_VALUES.some((radius) => radius === value);
+}
+
+function isButtonPosition(value: string | null | undefined): value is ButtonPosition {
+    return typeof value === 'string' && BUTTON_POSITION_VALUES.some((position) => position === value);
+}
+
+export function panelThemeStyles(appearance: ResolvedWidgetAppearance): PanelThemeStyles {
+    const styles: PanelThemeStyles = {};
+
+    if (isColor(appearance.panel_background_color)) {
+        styles['--background'] = appearance.panel_background_color;
+        styles['--card'] = appearance.panel_background_color;
+    }
+
+    if (isColor(appearance.panel_text_color)) {
+        styles['--foreground'] = appearance.panel_text_color;
+        styles['--card-foreground'] = appearance.panel_text_color;
+        styles['--muted-foreground'] = appearance.panel_text_color;
+    }
+
+    if (isColor(appearance.panel_accent_color)) {
+        styles['--primary'] = appearance.panel_accent_color;
+        styles['--primary-foreground'] = contrastingTextColor(appearance.panel_accent_color);
+        styles['--ring'] = appearance.panel_accent_color;
+    }
+
+    return styles;
+}
+
+function buttonLabel(value: string | null): string | null {
+    if (value === null || value.trim() === '' || Array.from(value).length > 40) {
+        return null;
+    }
+
+    return value;
+}
+
+export function resolveWidgetAppearance(appearance: WidgetAppearance | null): ResolvedWidgetAppearance {
+    const values: Partial<WidgetAppearance> = appearance ?? {};
+    const buttonBackgroundColor = values.button_background_color;
+    const buttonTextColor = values.button_text_color;
+    const buttonRadius = values.button_radius;
+    const buttonPosition = values.button_position;
+    const panelBackgroundColor = values.panel_background_color;
+    const panelTextColor = values.panel_text_color;
+    const panelAccentColor = values.panel_accent_color;
+
+    return {
+        button_label_en: buttonLabel(values.button_label_en ?? null),
+        button_label_es: buttonLabel(values.button_label_es ?? null),
+        button_background_color: isColor(buttonBackgroundColor)
+            ? buttonBackgroundColor
+            : DEFAULT_APPEARANCE.button_background_color,
+        button_text_color: isColor(buttonTextColor) ? buttonTextColor : DEFAULT_APPEARANCE.button_text_color,
+        button_radius: isButtonRadius(buttonRadius) ? buttonRadius : DEFAULT_APPEARANCE.button_radius,
+        button_position: isButtonPosition(buttonPosition) ? buttonPosition : DEFAULT_APPEARANCE.button_position,
+        panel_background_color: isColor(panelBackgroundColor)
+            ? panelBackgroundColor
+            : DEFAULT_APPEARANCE.panel_background_color,
+        panel_text_color: isColor(panelTextColor) ? panelTextColor : DEFAULT_APPEARANCE.panel_text_color,
+        panel_accent_color: isColor(panelAccentColor) ? panelAccentColor : DEFAULT_APPEARANCE.panel_accent_color,
+        panel_width:
+            typeof values.panel_width === 'number' &&
+            Number.isInteger(values.panel_width) &&
+            values.panel_width >= 320 &&
+            values.panel_width <= 520
+                ? values.panel_width
+                : DEFAULT_APPEARANCE.panel_width,
+    };
+}
+
+export function buttonLabelForLocale(appearance: ResolvedWidgetAppearance, locale: Locale): string {
+    const customLabel = locale === 'es' ? appearance.button_label_es : appearance.button_label_en;
+
+    return customLabel?.trim() || buttonLabels[locale];
+}
+
+export function buttonRadiusStyle(radius: ButtonRadius): string {
+    return radiusStyles[radius];
+}
+
+export function buttonPositionStyles(position: ButtonPosition): PositionStyles {
+    return { ...positionStyles[position] };
+}
+
+export function panelPositionStyles(position: ButtonPosition): PositionStyles {
+    return { ...panelOffsets[position] };
+}

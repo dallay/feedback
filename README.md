@@ -48,6 +48,15 @@ To set the widget language, add `data-locale="es"` or `data-locale="en"` to the 
 
 The project ID is public and is not a credential. The loader hosts the iframe on this application and sends submissions from the host page so the browser's exact `Origin` can be checked against the project allowlist. The iframe response uses the same allowlist in its `frame-ancestors` policy. Browser Origin checks do not prevent non-browser clients from forging the header; input validation and rate limits reduce abuse but do not make the identifier secret.
 
+## Personalizar la apariencia del widget
+
+1. Inicia sesión, abre el proyecto y usa la sección **Apariencia del widget**.
+2. Configura las etiquetas del botón en inglés y español, sus colores, el radio de las esquinas y una de las cuatro posiciones disponibles.
+3. Configura los colores del panel y un ancho entre 320 y 520 píxeles. En pantallas pequeñas, el ancho se limita al espacio disponible.
+4. Revisa la vista previa y selecciona **Guardar apariencia**.
+
+Las etiquetas vacías conservan el texto traducido del botón. Si no seleccionas colores para el panel, el widget mantiene sus colores del tema actual. Los fragmentos instalados recogen los ajustes guardados cuando vuelven a cargar el widget; no es necesario modificarlos.
+
 ## Try the local demo
 
 Use the sample page in `demo/index.html` to see the widget on a separate website origin. Complete [Local setup](#local-setup) first and keep the application running.

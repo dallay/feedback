@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, type CSSProperties } from 'vue';
 import { Head } from '@inertiajs/vue3';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -7,17 +7,34 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import type { WidgetAppearance } from '@/types/feedback';
 import { normalizeLocale, setLocale, t, translateFieldError } from '@/i18n';
+import { panelThemeStyles, resolveWidgetAppearance } from '@/widget/appearance';
 
 const props = defineProps<{
     projectId: number;
     allowedOrigins: string[];
+    appearance: WidgetAppearance;
 }>();
 
 const widgetLocale = normalizeLocale(
     typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('locale'),
 );
 setLocale(widgetLocale, false);
+
+const resolvedAppearance = computed(() => resolveWidgetAppearance(props.appearance));
+const panelStyle = computed<CSSProperties>(() => ({
+    ...panelThemeStyles(resolvedAppearance.value),
+    '--feedback-panel-background': resolvedAppearance.value.panel_background_color,
+    '--feedback-panel-text': resolvedAppearance.value.panel_text_color,
+    '--feedback-panel-accent': resolvedAppearance.value.panel_accent_color,
+    backgroundColor: 'var(--feedback-panel-background)',
+    color: 'var(--feedback-panel-text)',
+}));
+const accentStyle: CSSProperties = {
+    backgroundColor: 'var(--feedback-panel-accent)',
+    borderColor: 'var(--feedback-panel-accent)',
+};
 
 const parentOrigin = ref<string | null>(null);
 const message = ref('');
@@ -49,10 +66,15 @@ function handleParentMessage(event: MessageEvent<unknown>): void {
 
     if (event.data.type === 'feedback:init') {
         parentOrigin.value = event.origin;
+        window.parent.postMessage({ type: 'feedback:appearance', appearance: props.appearance }, event.origin);
         return;
     }
 
-    if (event.origin !== parentOrigin.value || event.data.type !== 'feedback:response' || typeof event.data.ok !== 'boolean') {
+    if (
+        event.origin !== parentOrigin.value ||
+        event.data.type !== 'feedback:response' ||
+        typeof event.data.ok !== 'boolean'
+    ) {
         return;
     }
 
@@ -132,8 +154,8 @@ onUnmounted(() => {
 
 <template>
     <Head :title="t('widget.title')" />
-    <main class="min-h-screen bg-background p-4 text-foreground">
-        <Card class="mx-auto w-full max-w-lg">
+    <main class="min-h-screen bg-background p-4 text-foreground" :style="panelStyle">
+        <Card class="mx-auto w-full max-w-lg" :style="panelStyle">
             <CardHeader>
                 <CardTitle>{{ t('widget.title') }}</CardTitle>
                 <CardDescription>{{ t('widget.description') }}</CardDescription>
@@ -177,8 +199,10 @@ onUnmounted(() => {
                         <AlertTitle>{{ t('widget.submitFailed') }}</AlertTitle>
                         <AlertDescription>{{ requestError }}</AlertDescription>
                     </Alert>
-                    <p v-if="successMessage" role="status" class="text-sm text-muted-foreground">{{ successMessage }}</p>
-                    <Button type="submit" :disabled="isSubmitting">
+                    <p v-if="successMessage" role="status" class="text-sm text-muted-foreground">
+                        {{ successMessage }}
+                    </p>
+                    <Button type="submit" :disabled="isSubmitting" :style="accentStyle">
                         {{ isSubmitting ? t('widget.sending') : t('widget.send') }}
                     </Button>
                 </form>
