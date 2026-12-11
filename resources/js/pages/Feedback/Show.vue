@@ -230,6 +230,7 @@ function categoryLabel(category: FeedbackCategory | null): string {
                                 <FieldLabel for="feedback-reply-body">{{ t('feedback.replyBody') }}</FieldLabel>
                                 <Textarea
                                     id="feedback-reply-body"
+                                    :aria-label="t('feedback.replyBody')"
                                     v-model="replyForm.body"
                                     name="body"
                                     required
@@ -250,17 +251,18 @@ function categoryLabel(category: FeedbackCategory | null): string {
                         </Button>
                     </form>
 
-                    <p v-if="replyStatusMessage" role="status" aria-live="polite" class="text-sm">
+                    <output v-if="replyStatusMessage" aria-live="polite" class="text-sm">
                         {{ replyStatusMessage }}
-                    </p>
+                    </output>
 
-                    <div
+                    <section
                         v-if="replyPreview !== null && props.replySubject"
-                        role="status"
-                        aria-live="polite"
+                        aria-labelledby="feedback-reply-preview-title"
                         class="flex flex-col gap-4 rounded-lg border p-4"
                     >
-                        <h3 class="font-medium">{{ t('feedback.replyPreviewTitle') }}</h3>
+                        <h3 id="feedback-reply-preview-title" class="font-medium">
+                            {{ t('feedback.replyPreviewTitle') }}
+                        </h3>
                         <dl class="flex flex-col gap-2 text-sm">
                             <div class="flex flex-col gap-1 sm:flex-row sm:gap-2">
                                 <dt class="font-medium">{{ t('feedback.replyTo') }}</dt>
@@ -275,7 +277,7 @@ function categoryLabel(category: FeedbackCategory | null): string {
                         <Button type="button" :disabled="replyForm.processing" @click="sendReply">
                             {{ replyForm.processing ? t('feedback.replySending') : t('feedback.replySend') }}
                         </Button>
-                    </div>
+                    </section>
 
                     <section v-if="props.replies.length > 0" aria-labelledby="feedback-reply-history-title">
                         <h3 id="feedback-reply-history-title" class="mb-3 font-medium">
@@ -298,7 +300,7 @@ function categoryLabel(category: FeedbackCategory | null): string {
                                 <p class="break-all text-sm">{{ t('feedback.replyTo') }}: {{ reply.to_email }}</p>
                                 <p class="text-sm font-medium">{{ reply.subject }}</p>
                                 <p class="whitespace-pre-wrap break-words leading-6">{{ reply.body }}</p>
-                                <p v-if="reply.failure_detail" class="text-sm text-destructive" role="status">
+                                <p v-if="reply.failure_detail" class="text-sm text-destructive">
                                     {{ reply.failure_detail }}
                                 </p>
                             </li>
