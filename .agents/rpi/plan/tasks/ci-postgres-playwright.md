@@ -4,7 +4,7 @@ Ruta: **Delegated direct**
 
 Issue: [#2 — Add PostgreSQL CI and a cross-origin widget smoke test](https://github.com/dallay/feedback/issues/2)
 
-Estado: **Checking**
+Estado: **Ready**
 
 ## Tareas
 
@@ -40,13 +40,16 @@ Estado: **Checking**
 - `cargo llvm-cov --features laravel-rust/database-sqlite --all-targets --lcov`: 43 tests aprobados y LCOV Rust generado.
 - `npm run types:check`, `npm run build`, `actionlint`, Vite Plus lint/formato y validación del esquema `codecov.yml`: aprobados.
 - `git diff --check`: aprobado. `verify` conserva `contents: read`; Codecov tiene un job OIDC separado y Playwright traces se cargan solo al fallar.
+- Commit `1fd2116` publicado en `chore/postgres-playwright-ci`; GitHub Actions `48817467717` pasó `verify` y `Upload coverage to Codecov`.
+- SonarCloud pasó en la PR #10; la API reporta 0 issues abiertos y las cuatro alertas `githubactions:S6505` originales en estado `CLOSED`.
+- El job Codecov encontró ambos LCOV y completó ambos pasos de carga; el análisis automático SonarCloud no requiere un scanner CI adicional.
 
 ## Limitaciones
 
 - `npm run check -- --no-fmt` falla en el chequeo interno de Vite Plus al resolver imports `.vue` en componentes existentes (`TS2307`); `vue-tsc --noEmit` sí pasa. Por eso CI usa lint dirigido a los archivos E2E nuevos y ejecuta el verificador Vue del proyecto para tipos.
-- El workflow remoto aún no se ejecutó con esta actualización; quedan por confirmar los checks SonarCloud y la aceptación del OIDC de Codecov.
+- `taiki-e/install-action` no tiene `cargo-llvm-cov@0.9.4` precompilado para `x86_64_linux`; recurrió a `cargo-binstall` y el job terminó correctamente.
 - No se espejó este registro a Engram porque la sesión no expone una interfaz de memoria.
 
 ## Siguiente paso
 
-- Publicar la actualización de `chore/postgres-playwright-ci` y revisar los checks de la PR #10, incluidos SonarCloud y la carga Codecov.
+- La PR #10 permanece en borrador y no se fusionó; revisar el cambio y decidir cuándo marcarla lista para revisión.
