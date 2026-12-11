@@ -7,7 +7,8 @@ import { defineConfig, lazyPlugins } from 'vite-plus';
 export default defineConfig({
     lint: {
         ignorePatterns: ['public/**', 'bootstrap/ssr/**', 'storage/**', 'target/**'],
-        options: { denyWarnings: true, typeAware: true, typeCheck: true },
+        // Vue-aware type checking runs separately via vue-tsc.
+        options: { denyWarnings: true },
     },
     fmt: {
         printWidth: 120,

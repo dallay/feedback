@@ -72,11 +72,14 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci --ignore-scripts
 
+      - name: Lint frontend and widget loader
+        run: npm run lint:frontend
+
       - name: Lint Playwright test
         run: ./node_modules/.bin/vp lint e2e/widget-smoke.spec.js playwright.config.js --type-aware --deny-warnings
 
-      - name: Check E2E and package formatting
-        run: ./node_modules/.bin/vp fmt --check e2e playwright.config.js package.json
+      - name: Check frontend and E2E formatting
+        run: npm run format:frontend
 
       - name: Run frontend tests and collect coverage
         run: npm run test:coverage

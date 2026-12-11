@@ -15,6 +15,8 @@
         "test": "node --test resources/js/theme.test.ts resources/js/widget/*.test.ts",
         "test:coverage": "node -e \"require('node:fs').mkdirSync('coverage', { recursive: true })\" && node --test --experimental-test-coverage --test-reporter=spec --test-reporter=lcov --test-reporter-destination=stdout --test-reporter-destination=coverage/frontend.lcov resources/js/theme.test.ts resources/js/widget/*.test.ts",
         "types:check": "vue-tsc --noEmit",
+        "lint:frontend": "vp lint resources/js public/feedback-loader.js --vue-plugin --deny-warnings",
+        "format:frontend": "vp fmt --check resources/js public/feedback-loader.js e2e playwright.config.js package.json",
         "check": "vp check",
         "check:fix": "vp check --fix"
     },
@@ -39,7 +41,6 @@
         "laravel-vite-plugin": "^3.2.0",
         "lefthook": "^2.3.2",
         "nodemon": "3.1.11",
-        "shadcn-vue": "^2.9.0",
         "tailwindcss": "^4.3.3",
         "typescript": "^5.9.3",
         "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",

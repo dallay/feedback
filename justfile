@@ -48,6 +48,7 @@ types:
 test: test-backend test-frontend
 
 test-backend:
+    mkdir -p storage/app
     DB_CONNECTION=sqlite DATABASE_URL='sqlite://storage/app/test.sqlite?mode=rwc' cargo test --features laravel-rust/database-sqlite
 
 test-frontend:

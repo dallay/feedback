@@ -42,6 +42,8 @@ Run `just --list` to see the available recipes. Common commands include `just de
 
 The pre-commit hook checks Rust formatting and runs Vite Plus checks on staged frontend files only. The pre-push hook runs the SQLite backend tests, frontend tests, and type check. Run either hook manually with `npx lefthook run pre-commit` or `npx lefthook run pre-push`.
 
+The generated shadcn-vue components are checked in. To generate or add a component, run the CLI on demand (for example, `npx --yes shadcn-vue@2.9.0 add <component>`); it is not installed for normal builds or CI.
+
 ## Embed a project
 
 1. Sign in and create a project.
