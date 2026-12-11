@@ -1,3 +1,4 @@
+use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
@@ -123,31 +124,37 @@ pub async fn store_reply(
         laravel::validation::invalid!(idempotency_key => "Enter a valid request key.");
     }
 
-    if FeedbackReply::query()
-        .filter(FeedbackReply::feedback_id.eq(feedback.id))
-        .filter(FeedbackReply::idempotency_key.eq(idempotency_key))
-        .first()
-        .await?
-        .is_some()
-    {
-        return Ok(Redirect::back());
-    }
+    let find_reply = || {
+        FeedbackReply::query()
+            .filter(FeedbackReply::feedback_id.eq(feedback.id))
+            .filter(FeedbackReply::idempotency_key.eq(idempotency_key))
+            .first()
+    };
+    let reply = if let Some(reply) = find_reply().await? {
+        reply
+    } else {
+        let feedback_id = feedback.id;
+        let subject = feedback_reply_subject(&feedback.message);
+        let now = laravel::now();
+        db::query!(
+            "INSERT INTO feedback_replies
+                (feedback_id, idempotency_key, to_email, subject, body, status, created_at, updated_at)
+             VALUES ({feedback_id}, {idempotency_key}, {recipient}, {subject}, {body}, 'queued', {now}, {now})
+             ON CONFLICT (feedback_id, idempotency_key) DO NOTHING"
+        )
+        .insert()
+        .await?;
+        find_reply().await?.ok_or_else(|| laravel::abort(404))?
+    };
 
-    let reply = create!(FeedbackReply {
-        feedback_id: feedback.id,
-        idempotency_key,
-        to_email: recipient,
-        subject: feedback_reply_subject(&feedback.message),
-        body,
-        status: "queued",
-    })
-    .await?;
-
-    SendFeedbackReply {
-        feedback_reply_id: reply.id,
+    // An earlier dispatch may have failed. Duplicate jobs are safe because delivery claims the row.
+    if reply.status == "queued" && reply.delivery_started_at.is_none() {
+        SendFeedbackReply {
+            feedback_reply_id: reply.id,
+        }
+        .dispatch()
+        .await?;
     }
-    .dispatch()
-    .await?;
 
     Ok(Redirect::back())
 }
@@ -180,16 +187,38 @@ pub async fn update_status(
         laravel::validation::invalid!(status => "Choose new, in progress, or resolved.");
     }
 
-    let mut feedback = feedback_in_project(project_id, feedback_id).await?;
-    if feedback.status != form.status {
-        let previous_status = feedback.status.clone();
-        update!(feedback { status: &form.status }).await?;
-        create!(FeedbackStatusEvent {
-            feedback_id: feedback.id,
-            previous_status: &previous_status,
-            new_status: &form.status,
+    loop {
+        let feedback = feedback_in_project(project_id, feedback_id).await?;
+        if feedback.status == form.status {
+            break;
+        }
+
+        let changed = db::transaction(async |_| {
+            // Write first so SQLite does not need to upgrade a read transaction to a writer.
+            let updated = Feedback::query()
+                .filter(Feedback::id.eq(feedback.id))
+                .filter(Feedback::project_id.eq(project_id))
+                .filter(Feedback::status.eq(&feedback.status))
+                .update()
+                .status(&form.status)
+                .await?;
+            if updated == 0 {
+                return Ok(false);
+            }
+
+            create!(FeedbackStatusEvent {
+                feedback_id: feedback.id,
+                previous_status: &feedback.status,
+                new_status: &form.status,
+            })
+            .await?;
+            Ok(true)
         })
         .await?;
+
+        if changed {
+            break;
+        }
     }
 
     Ok(Redirect::back())

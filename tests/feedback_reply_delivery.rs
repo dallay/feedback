@@ -1,7 +1,9 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use app::models::{Feedback, FeedbackReply};
 use app::services::{FeedbackReplyMailer, ReplyTransport, ReplyTransportError, ReplyTransportFuture};
+use laravel::db;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -107,6 +109,42 @@ async fn concurrent_reply_delivery_jobs_send_only_once(app: Application) -> lara
     second?;
 
     assert_eq!(transport.sent.lock().unwrap().len(), 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn reply_delivery_can_recover_from_either_pre_send_read_failure(app: Application) -> laravel::Result<()> {
+    let project = app::models::Project::factory().create().await?;
+    let transport = Arc::new(StubReplyTransport::new(false));
+    let mailer = app.swap(FeedbackReplyMailer::new(transport.clone()));
+
+    for (index, table) in ["feedback_replies", "feedbacks"].into_iter().enumerate() {
+        let reply = create_feedback_reply(project.id, true, Some("visitor@example.com")).await?;
+        let fail_read = AtomicBool::new(true);
+        db::default_connection()?.before_executing(move |query| {
+            if query.read
+                && query
+                    .sql
+                    .split_whitespace()
+                    .any(|token| token.trim_matches(['"', '`']) == table)
+                && fail_read.swap(false, Ordering::Relaxed)
+            {
+                return Err(laravel::abort(500));
+            }
+            Ok(())
+        });
+
+        assert!(mailer.deliver_reply(reply.id).await.is_err());
+        assert_eq!(transport.sent.lock().unwrap().len(), index);
+        let pending = FeedbackReply::find_or_fail(reply.id).await?;
+        assert_eq!(pending.status, "queued");
+        assert!(pending.delivery_started_at.is_none());
+
+        mailer.deliver_reply(reply.id).await?;
+        assert_eq!(transport.sent.lock().unwrap().len(), index + 1);
+        assert_eq!(FeedbackReply::find_or_fail(reply.id).await?.status, "sent");
+    }
 
     Ok(())
 }

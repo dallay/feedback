@@ -1,5 +1,6 @@
-use app::models::{Feedback, Project, ProjectOrigin, User};
-use laravel::model::create;
+use app::models::{Feedback, FeedbackReply, FeedbackStatusEvent, Project, ProjectOrigin, User};
+use laravel::db;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
 const ALLOWED_ORIGIN: &str = "https://customer.example";
@@ -401,6 +402,55 @@ async fn owner_can_track_feedback_status_changes_in_the_private_timeline(app: Ap
 }
 
 #[laravel::test]
+async fn concurrent_status_changes_record_the_transition_chain(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let project = Project::factory().create().await?;
+    let feedback = create_feedback(project.id, "A report", "new").await?;
+    let path = format!("/projects/{}/feedback/{}/status", project.id, feedback.id);
+    let change = |status| app.patch(&path).acting_as(&owner).form([("status", status)]);
+
+    let (first, second) = tokio::join!(async { change("in progress").await }, async {
+        change("resolved").await
+    });
+    first.assert_redirect();
+    second.assert_redirect();
+
+    let events = FeedbackStatusEvent::query()
+        .filter(FeedbackStatusEvent::feedback_id.eq(feedback.id))
+        .order_by(FeedbackStatusEvent::id.asc())
+        .get()
+        .await?;
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0].previous_status, "new");
+    assert_eq!(events[1].previous_status, events[0].new_status);
+    assert_eq!(Feedback::find_or_fail(feedback.id).await?.status, events[1].new_status);
+    Ok(())
+}
+
+#[laravel::test]
+async fn feedback_status_is_unchanged_when_history_insert_fails(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let project = Project::factory().create().await?;
+    let feedback = create_feedback(project.id, "A report", "new").await?;
+    db::default_connection()?.before_executing(|query| {
+        if query.sql.starts_with("insert into ") && query.sql.contains("feedback_status_events") {
+            return Err(laravel::abort(500));
+        }
+        Ok(())
+    });
+
+    app.patch(format!("/projects/{}/feedback/{}/status", project.id, feedback.id))
+        .acting_as(&owner)
+        .form([("status", "resolved")])
+        .await
+        .assert_status(500);
+
+    assert_eq!(Feedback::find_or_fail(feedback.id).await?.status, "new");
+    app.assert_database_empty("feedback_status_events").await;
+    Ok(())
+}
+
+#[laravel::test]
 async fn owner_can_link_existing_github_and_linear_issues(app: Application) -> laravel::Result<()> {
     let owner = User::factory().create().await?;
     let project = Project::factory().create().await?;
@@ -585,40 +635,75 @@ async fn owner_cannot_preview_a_reply_without_visitor_consent(app: Application) 
 }
 
 #[laravel::test]
-async fn repeated_reply_requests_with_the_same_key_create_one_reply(app: Application) -> laravel::Result<()> {
+async fn same_key_retry_recovers_an_unclaimed_reply_only(app: Application) -> laravel::Result<()> {
     let owner = User::factory().create().await?;
     let project = Project::factory().create().await?;
     let feedback = create_feedback_with_email_and_consent(project.id, Some("visitor@example.com"), true).await?;
     let detail_path = format!("/projects/{}/feedback/{}", project.id, feedback.id);
-    let mail = laravel::mail::fake();
     let queue = laravel::queue::fake();
+    let key = "reply-request-idempotent";
+    let mut reply = create!(FeedbackReply {
+        feedback_id: feedback.id,
+        idempotency_key: key,
+        to_email: "visitor@example.com",
+        subject: "Existing reply",
+        body: "Thanks for sharing this.",
+        status: "queued",
+    })
+    .await?;
+    let retry = || {
+        app.post(format!("{detail_path}/replies"))
+            .acting_as(&owner)
+            .from(&detail_path)
+            .form([
+                ("body", "This should not replace the original."),
+                ("idempotency_key", key),
+            ])
+    };
 
-    for _ in 0..2 {
+    retry().await.assert_redirect_to(&detail_path);
+    queue.assert_pushed_times::<app::jobs::SendFeedbackReply>(1);
+
+    update!(reply {
+        delivery_started_at: Some(laravel::now())
+    })
+    .await?;
+    retry().await.assert_redirect_to(&detail_path);
+
+    update!(reply { status: "sent" }).await?;
+    retry().await.assert_redirect_to(&detail_path);
+
+    queue.assert_pushed_times::<app::jobs::SendFeedbackReply>(1);
+    app.assert_database_count("feedback_replies", 1).await;
+    assert_eq!(
+        FeedbackReply::find_or_fail(reply.id).await?.body,
+        "Thanks for sharing this."
+    );
+    Ok(())
+}
+
+#[laravel::test]
+async fn concurrent_reply_requests_with_the_same_key_create_one_reply(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let project = Project::factory().create().await?;
+    let feedback = create_feedback_with_email_and_consent(project.id, Some("visitor@example.com"), true).await?;
+    let detail_path = format!("/projects/{}/feedback/{}", project.id, feedback.id);
+    let queue = laravel::queue::fake();
+    let submit = || {
         app.post(format!("{detail_path}/replies"))
             .acting_as(&owner)
             .from(&detail_path)
             .form([
                 ("body", "Thanks for sharing this."),
-                ("idempotency_key", "reply-request-idempotent"),
+                ("idempotency_key", "concurrent-request"),
             ])
-            .await
-            .assert_redirect();
-    }
+    };
 
+    let (first, second) = tokio::join!(async { submit().await }, async { submit().await });
+    first.assert_redirect_to(&detail_path);
+    second.assert_redirect_to(&detail_path);
     app.assert_database_count("feedback_replies", 1).await;
-    app.assert_database_has(
-        "feedback_replies",
-        json!({
-            "feedback_id": feedback.id,
-            "idempotency_key": "reply-request-idempotent",
-            "body": "Thanks for sharing this.",
-            "status": "queued",
-        }),
-    )
-    .await;
-    queue.assert_pushed_times::<app::jobs::SendFeedbackReply>(1);
-    mail.assert_not_sent::<laravel::mail::Message>();
-
+    queue.assert_pushed_times::<app::jobs::SendFeedbackReply>(2);
     Ok(())
 }
 
