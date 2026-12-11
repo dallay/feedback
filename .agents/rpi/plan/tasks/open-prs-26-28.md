@@ -9,7 +9,7 @@
 
 - PR #27 (`feat/inbox-search-pagination`): conservar el import `ref` requerido tras integrar `main` y dar un nombre accesible explícito al campo de nota privada.
 - PR #29 (`yacosta738-patch-1`): confirmar la eliminación aprobada de `skills-lock.json` y su integración segura en `main`.
-- PR #28 (`feat/feedback-status-history`): verificar los fixes para transiciones atómicas, despacho idempotente, recuperación de entrega y la prueba de solicitudes concurrentes con la misma clave que ya existe en la rama.
+- PR #28 (`feat/feedback-status-history`): confirmar que su funcionalidad ya está en `main` y cerrar la rama obsoleta sin fusionarla.
 - Consultar y registrar checks, cobertura, revisiones y el estado de merge de las tres PRs. No fusionar sin la aprobación humana requerida por el ruleset de `main`.
 
 ## Criterios de aceptación
@@ -30,7 +30,7 @@
 ### Evidencia local y estado remoto
 
 - PR #27, head `9e33eae`, base `aabadbd`: todos los checks requeridos pasan (`verify`, CodeQL, SonarCloud y Codecov incluidos); GitHub reporta `REVIEW_REQUIRED`.
-- PR #28, head `37dae23`, base `b0240bf`: la prueba concurrente focalizada pasa en SQLite. El merge simulado encontró 11 conflictos y el diff contra `main` eliminaría el panel de respuestas y la migración de intentos; GitHub reporta cinco hilos sin resolver y `CHANGES_REQUESTED`. No fusionar esta rama tal cual.
+- PR #28: cerrada sin merge por autorización del usuario. La migración, el modelo, la actualización transaccional, el timeline y las pruebas de historial ya existen en `main`; la rama antigua tenía 11 conflictos, cinco hilos sin resolver y un diff que eliminaba el flujo de respuestas.
 - PR #29, head `6c5ba58`: fusionada en `main` (`aabadbd`) tras aprobación humana y todos los checks requeridos aprobados; GitHub marcó `mergeStateStatus=CLEAN` antes del merge.
 - La PR #26 ya está integrada en `main`. El ruleset requiere una aprobación humana válida, checks requeridos y conversaciones resueltas; no se elude.
 
@@ -42,4 +42,4 @@
 
 ## Estado
 
-Working — #29 está integrada; #27 tiene checks verdes y requiere aprobación humana; #28 requiere una decisión de alcance antes de resolver conflictos o cerrar la PR.
+Checking — #29 está integrada y #28 quedó cerrada como obsoleta; #27 tiene checks verdes y espera la aprobación humana requerida antes del merge.
