@@ -23,7 +23,7 @@
             .wrap { width: min(1120px, calc(100% - 3rem)); margin-inline: auto; }
             .announcement { padding: 0.55rem 1rem; background: var(--ink); color: white; text-align: center; font-size: 0.8rem; }
             header { display: flex; align-items: center; justify-content: space-between; gap: 2rem; min-height: 76px; border-bottom: 1px solid var(--line); }
-            .brand { display: inline-flex; min-block-size: 44px; align-items: center; font-size: 1.05rem; font-weight: 800; letter-spacing: 0.09em; text-decoration: none; text-transform: uppercase; }
+            .brand { display: inline-flex; min-block-size: 44px; align-items: center; font-size: 1.05rem; font-weight: 700; letter-spacing: 0.09em; text-decoration: none; text-transform: uppercase; }
             .brand[aria-current="page"] { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 0.35em; }
             nav { display: flex; flex-wrap: wrap; align-items: center; gap: clamp(0.8rem, 2.5vw, 2rem); font-size: 0.88rem; }
             nav a { display: inline-flex; min-block-size: 44px; align-items: center; text-decoration-thickness: 1px; text-underline-offset: 0.25em; }
@@ -75,7 +75,7 @@
         </header>
         <main class="wrap" id="main" tabindex="-1">
             <section class="hero" aria-labelledby="shop-title">
-                <div><h1 id="shop-title">Website templates for teams.</h1><p class="lede">Browse digital layouts and leave feedback in four categories.</p><a class="text-link" href="#feedback">See feedback topics</a><section class="feedback-topics" id="feedback" aria-labelledby="feedback-title"><h2 id="feedback-title">Feedback topics</h2><ul><li>Template details</li><li>Download issues</li><li>Layout requests</li></ul></section></div>
+                <div><h1 id="shop-title">Website templates for teams.</h1><p class="lede">Browse digital layouts and leave feedback in 4 categories.</p><a class="text-link" href="#feedback">See feedback topics</a><section class="feedback-topics" id="feedback" aria-labelledby="feedback-title"><h2 id="feedback-title">Feedback topics</h2><ul><li>Template details</li><li>Download issues</li><li>Layout requests</li></ul></section></div>
                 <div class="product-stage" role="img" aria-label="Preview of a website template"><div class="template-page" aria-hidden="true"><div class="template-head"><span class="template-logo"></span><span class="template-menu"><span></span><span></span><span></span></span></div><div class="template-content"><div class="template-copy"><span></span><span></span><span></span></div><div class="template-visual"></div></div><div class="template-footer"></div></div></div>
             </section>
             <details class="setup" id="setup"><summary>Set up the widget on this page</summary><div class="setup-content"><p>Serve the demos over HTTP, allow the exact demo origin in your project, then replace the project ID and loader URL.</p><p>The local app is available at <code>http://127.0.0.1:9305</code>; the sample uses project ID <code>1</code>.</p><code class="snippet">&lt;script src="http://127.0.0.1:9305/feedback-loader.js" data-project-id="1" data-locale="en" async&gt;&lt;/script&gt;</code></div></details>
