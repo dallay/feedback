@@ -27,10 +27,10 @@
 
 ### Evidencia local y estado remoto
 
-- PR #27, head `897d725`: 47 pruebas frontend, tipos, checker focalizado y build aprobados. GitHub informa `verify`, SonarCloud y Codecov aprobados; CodeQL Rust sigue en curso.
-- PR #28, head `a824640`: 48 pruebas frontend, tipos, checker focalizado y build aprobados; los hooks de pre-push también pasaron. GitHub informa SonarCloud aprobado; `verify` y CodeQL Rust siguen en curso.
-- PR #26: 73 pruebas backend SQLite, 51 pruebas frontend, tipos, checker focalizado y build aprobados localmente.
-- Las tres PRs siguen abiertas y requieren aprobación humana. GitHub informa que #27 y #28 están detrás de `main`; #26 está bloqueada por falta de aprobación.
+- PR #27, head `88c78c5`: se integró `origin/main` con un merge commit; los hooks de pre-push pasaron backend, 47 pruebas frontend y tipos. Los checks remotos de este nuevo head están pendientes; en el head anterior pasaron `verify`, CodeQL, SonarCloud y Codecov.
+- PR #28, head `e9d49ae`: se integró `origin/main` con un merge commit; los hooks de pre-push pasaron backend, 48 pruebas frontend y tipos. Los checks remotos de este nuevo head están pendientes; en el head anterior pasaron `verify`, CodeQL, SonarCloud y Codecov.
+- PR #26: el head remoto `ca9dbee` tenía todos sus checks aprobados. El merge local `9ab79eb` conserva esa actualización y el commit RPI local; en el estado combinado pasaron 73 pruebas backend SQLite, 51 frontend, tipos, checker focalizado, build, formato Rust y Clippy. Falta publicar la actualización local.
+- Las tres PRs siguen abiertas y requieren una aprobación humana; el ruleset también exige que la rama incluya la última `main`. #27 y #28 ya integraron esa base; #26 también la contiene.
 
 ## Limitaciones
 
@@ -40,4 +40,4 @@
 
 ## Estado
 
-Working — correcciones aplicadas y validaciones locales aprobadas; quedan pendientes los checks remotos de #26, los checks aún en curso de #27/#28 y la aprobación humana de las tres PRs.
+Working — correcciones y merges de base validados localmente; queda publicar #26, esperar checks remotos de los nuevos heads y obtener la aprobación humana requerida para cada PR.

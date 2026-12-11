@@ -258,7 +258,6 @@ onUnmounted(() => {
                                     id="feedback-reply-consent"
                                     v-model="replyConsent"
                                     type="checkbox"
-                                    :aria-label="t('widget.replyConsent')"
                                     class="mt-1 size-4 shrink-0 accent-primary"
                                     aria-describedby="feedback-reply-consent-description"
                                 />
