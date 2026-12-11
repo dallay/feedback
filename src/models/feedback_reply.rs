@@ -12,6 +12,7 @@ pub struct FeedbackReply {
     pub status: String,
     pub provider_message_id: Option<String>,
     pub failure_detail: Option<String>,
+    pub delivery_attempts: i32,
     pub delivery_started_at: Option<Timestamp>,
     pub sent_at: Option<Timestamp>,
     pub created_at: Timestamp,

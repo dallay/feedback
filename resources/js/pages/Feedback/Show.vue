@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { Badge, type BadgeVariants } from '@/components/ui/badge';
@@ -9,11 +9,15 @@ import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { replyFailureCallbacks } from './reply-submission';
 import {
     FEEDBACK_STATUS,
+    FEEDBACK_REPLY_STATUS,
     type FeedbackCategory,
     type FeedbackMessage,
     type FeedbackNote,
+    type FeedbackReply,
+    type FeedbackReplyStatus,
     type FeedbackStatus,
     type FeedbackStatusEvent,
 } from '@/types/feedback';
@@ -24,14 +28,26 @@ const props = defineProps<{
     feedback: FeedbackMessage;
     notes: FeedbackNote[];
     statusEvents: FeedbackStatusEvent[];
+    canReply: boolean;
+    replySubject: string | null;
+    replies: FeedbackReply[];
 }>();
 
 const noteForm = useForm({ body: '' });
 const issueLinkForm = useForm({ external_issue_url: props.feedback.external_issue_url ?? '' });
+const replyForm = useForm({ body: '', idempotency_key: '' });
+const replyPreview = ref<string | null>(null);
+const replyFormError = ref('');
+const replyStatusMessage = ref('');
 const statusKeys: Record<FeedbackStatus, TranslationKey> = {
     [FEEDBACK_STATUS.New]: 'status.new',
     [FEEDBACK_STATUS.InProgress]: 'status.inProgress',
     [FEEDBACK_STATUS.Resolved]: 'status.resolved',
+};
+const replyStatusKeys: Record<FeedbackReplyStatus, TranslationKey> = {
+    [FEEDBACK_REPLY_STATUS.Queued]: 'feedback.replyStatusQueued',
+    [FEEDBACK_REPLY_STATUS.Sent]: 'feedback.replyStatusSent',
+    [FEEDBACK_REPLY_STATUS.Failed]: 'feedback.replyStatusFailed',
 };
 const categoryKeys: Record<FeedbackCategory, TranslationKey> = {
     bug: 'category.bug',
@@ -46,6 +62,11 @@ const timeline = computed(() =>
         ...props.statusEvents.map((event) => ({ ...event, kind: 'status' as const })),
     ].sort((left, right) => left.created_at.localeCompare(right.created_at) || left.id - right.id),
 );
+const replyBodyError = computed(
+    () => replyFormError.value || (replyForm.errors.body ? t('feedback.replyBodyInvalid') : ''),
+);
+const replyUrl = `/projects/${props.feedback.project_id}/feedback/${props.feedback.id}/replies`;
+
 function addNote(): void {
     noteForm.post(`/projects/${props.feedback.project_id}/feedback/${props.feedback.id}/notes`, {
         preserveScroll: true,
@@ -71,6 +92,47 @@ function saveIssueLink(): void {
     });
 }
 
+function clearReplyPreview(): void {
+    replyPreview.value = null;
+    replyForm.idempotency_key = '';
+    replyFormError.value = '';
+    replyStatusMessage.value = '';
+    replyForm.clearErrors();
+}
+
+function previewReply(): void {
+    const body = replyForm.body.trim();
+    if (!body) {
+        replyFormError.value = t('feedback.replyBodyInvalid');
+        document.getElementById('feedback-reply-body')?.focus();
+        return;
+    }
+
+    replyForm.clearErrors();
+    replyFormError.value = '';
+    replyStatusMessage.value = '';
+    replyForm.idempotency_key = window.crypto.randomUUID();
+    replyPreview.value = body;
+}
+
+function sendReply(): void {
+    if (!props.canReply || !replyPreview.value || !replyForm.idempotency_key || replyForm.processing) {
+        return;
+    }
+
+    replyForm.post(replyUrl, {
+        preserveScroll: true,
+        onSuccess: () => {
+            replyStatusMessage.value = t('feedback.replyQueued');
+            replyForm.reset();
+            replyPreview.value = null;
+        },
+        ...replyFailureCallbacks(() => {
+            replyStatusMessage.value = t('feedback.replySendFailed');
+        }),
+    });
+}
+
 function isFeedbackStatus(status: unknown): status is FeedbackStatus {
     return (
         status === FEEDBACK_STATUS.New || status === FEEDBACK_STATUS.InProgress || status === FEEDBACK_STATUS.Resolved
@@ -87,6 +149,14 @@ function statusVariant(status: FeedbackStatus): BadgeVariants['variant'] {
     }
 
     return status === FEEDBACK_STATUS.InProgress ? 'outline' : 'default';
+}
+
+function replyStatusVariant(status: FeedbackReplyStatus): BadgeVariants['variant'] {
+    if (status === FEEDBACK_REPLY_STATUS.Failed) {
+        return 'destructive';
+    }
+
+    return status === FEEDBACK_REPLY_STATUS.Sent ? 'secondary' : 'outline';
 }
 
 function categoryLabel(category: FeedbackCategory | null): string {
@@ -138,6 +208,105 @@ function categoryLabel(category: FeedbackCategory | null): string {
                         <ToggleGroupItem :value="FEEDBACK_STATUS.Resolved">{{ t('status.resolved') }}</ToggleGroupItem>
                     </ToggleGroup>
                 </CardFooter>
+            </Card>
+
+            <Card v-if="props.canReply || props.replies.length > 0">
+                <CardHeader>
+                    <CardTitle id="feedback-reply-title">{{ t('feedback.replyTitle') }}</CardTitle>
+                    <CardDescription v-if="props.canReply">{{ t('feedback.replyDescription') }}</CardDescription>
+                    <CardDescription v-else>{{ t('feedback.replyUnavailable') }}</CardDescription>
+                </CardHeader>
+                <CardContent class="flex flex-col gap-5">
+                    <form
+                        v-if="props.canReply"
+                        :action="replyUrl"
+                        method="post"
+                        aria-labelledby="feedback-reply-title"
+                        class="flex flex-col gap-4"
+                        @submit.prevent="previewReply"
+                    >
+                        <FieldGroup>
+                            <Field :data-invalid="replyBodyError ? 'true' : undefined">
+                                <FieldLabel for="feedback-reply-body">{{ t('feedback.replyBody') }}</FieldLabel>
+                                <Textarea
+                                    id="feedback-reply-body"
+                                    :aria-label="t('feedback.replyBody')"
+                                    v-model="replyForm.body"
+                                    name="body"
+                                    required
+                                    maxlength="2000"
+                                    :placeholder="t('feedback.replyBodyPlaceholder')"
+                                    :aria-invalid="Boolean(replyBodyError)"
+                                    :aria-describedby="replyBodyError ? 'feedback-reply-body-error' : undefined"
+                                    @update:model-value="clearReplyPreview"
+                                />
+                                <FieldError v-if="replyBodyError" id="feedback-reply-body-error" role="alert">
+                                    {{ replyBodyError }}
+                                </FieldError>
+                            </Field>
+                        </FieldGroup>
+                        <input type="hidden" name="idempotency_key" :value="replyForm.idempotency_key" />
+                        <Button type="submit" variant="outline" :disabled="replyForm.processing">
+                            {{ t('feedback.replyPreviewAction') }}
+                        </Button>
+                    </form>
+
+                    <output v-if="replyStatusMessage" aria-live="polite" class="text-sm">
+                        {{ replyStatusMessage }}
+                    </output>
+
+                    <section
+                        v-if="replyPreview !== null && props.replySubject"
+                        aria-labelledby="feedback-reply-preview-title"
+                        class="flex flex-col gap-4 rounded-lg border p-4"
+                    >
+                        <h3 id="feedback-reply-preview-title" class="font-medium">
+                            {{ t('feedback.replyPreviewTitle') }}
+                        </h3>
+                        <dl class="flex flex-col gap-2 text-sm">
+                            <div class="flex flex-col gap-1 sm:flex-row sm:gap-2">
+                                <dt class="font-medium">{{ t('feedback.replyTo') }}</dt>
+                                <dd class="break-all">{{ props.feedback.email }}</dd>
+                            </div>
+                            <div class="flex flex-col gap-1 sm:flex-row sm:gap-2">
+                                <dt class="font-medium">{{ t('feedback.replySubject') }}</dt>
+                                <dd>{{ props.replySubject }}</dd>
+                            </div>
+                        </dl>
+                        <p class="whitespace-pre-wrap break-words leading-6">{{ replyPreview }}</p>
+                        <Button type="button" :disabled="replyForm.processing" @click="sendReply">
+                            {{ replyForm.processing ? t('feedback.replySending') : t('feedback.replySend') }}
+                        </Button>
+                    </section>
+
+                    <section v-if="props.replies.length > 0" aria-labelledby="feedback-reply-history-title">
+                        <h3 id="feedback-reply-history-title" class="mb-3 font-medium">
+                            {{ t('feedback.replyHistory') }}
+                        </h3>
+                        <ol class="flex flex-col gap-4">
+                            <li
+                                v-for="reply in props.replies"
+                                :key="reply.id"
+                                class="flex flex-col gap-2 rounded-lg border p-4"
+                            >
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <Badge :variant="replyStatusVariant(reply.status)">
+                                        {{ t(replyStatusKeys[reply.status]) }}
+                                    </Badge>
+                                    <time :datetime="reply.created_at" class="text-sm text-muted-foreground">
+                                        {{ formatDate(reply.created_at) }}
+                                    </time>
+                                </div>
+                                <p class="break-all text-sm">{{ t('feedback.replyTo') }}: {{ reply.to_email }}</p>
+                                <p class="text-sm font-medium">{{ reply.subject }}</p>
+                                <p class="whitespace-pre-wrap break-words leading-6">{{ reply.body }}</p>
+                                <p v-if="reply.failure_detail" class="text-sm text-destructive">
+                                    {{ reply.failure_detail }}
+                                </p>
+                            </li>
+                        </ol>
+                    </section>
+                </CardContent>
             </Card>
 
             <section class="grid gap-6 lg:grid-cols-2">

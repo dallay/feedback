@@ -12,8 +12,8 @@
         "build:ssr": "vp build && vp build --ssr",
         "ssr": "node bootstrap/ssr/app.js",
         "test:e2e": "playwright test",
-        "test": "node --test resources/js/theme.test.ts resources/js/widget/*.test.ts",
-        "test:coverage": "node -e \"require('node:fs').mkdirSync('coverage', { recursive: true })\" && node --test --experimental-test-coverage --test-reporter=spec --test-reporter=lcov --test-reporter-destination=stdout --test-reporter-destination=coverage/frontend.lcov resources/js/theme.test.ts resources/js/widget/*.test.ts",
+        "test": "node --test resources/js/theme.test.ts resources/js/widget/*.test.ts resources/js/pages/Feedback/reply-submission.test.ts",
+        "test:coverage": "node -e \"require('node:fs').mkdirSync('coverage', { recursive: true })\" && node --test --experimental-test-coverage --test-reporter=spec --test-reporter=lcov --test-reporter-destination=stdout --test-reporter-destination=coverage/frontend.lcov resources/js/theme.test.ts resources/js/widget/*.test.ts resources/js/pages/Feedback/reply-submission.test.ts",
         "types:check": "vue-tsc --noEmit",
         "check": "vp check",
         "check:fix": "vp check --fix"
