@@ -2,8 +2,8 @@
 import "../styles/landing.css";
 
 const repo = "https://github.com/dallay/feedback";
-const docs = repo + "#embed-a-project";
-const mark = import.meta.env.BASE_URL.replace(/\/?$/, "/") + "mark.svg";
+const docs = `${repo}#embed-a-project`;
+const mark = `${import.meta.env.BASE_URL.replace(/\/?$/, "/")}mark.svg`;
 const title = "Margindrop — A private inbox for website feedback";
 const description = "Give visitors a place to report bugs or suggest changes without signing in. Read and sort the feedback in one private inbox.";
 const categories = ["Bug", "Feature request", "Question", "Praise"];
@@ -31,9 +31,9 @@ const rows = [
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
-    <header class="masthead">
+    <header id="top" class="masthead">
       <div class="wrap mast-inner">
-        <a class="wordmark" href="#" aria-label="Margindrop home"><img src={mark} width="34" height="34" alt="" /> Margindrop<span>.</span></a>
+        <a class="wordmark" href="#top" aria-label="Margindrop home"><img src={mark} width="34" height="34" alt="" /> Margindrop<span>.</span></a>
         <nav aria-label="Main"><a href="#how">How it works</a><a href={repo}>GitHub <span aria-hidden="true">↗</span></a></nav>
       </div>
     </header>
@@ -46,7 +46,7 @@ const rows = [
             <p class="lede">Let visitors report a bug, ask a question or suggest a change without making an account. Their notes land in your private inbox.</p>
             <a class="button button-primary" href="#try">Try the sample <span aria-hidden="true">↓</span></a>
           </div>
-          <div class="app-frame" data-enter aria-label="Illustration of the visitor widget and owner inbox">
+          <div class="app-frame" data-enter>
             <div class="app-chrome"><span class="dots" aria-hidden="true">● ● ●</span><strong>Margindrop / Inbox</strong><span>Sample data</span></div>
             <div class="board">
               <div class="board-top"><strong>Feedback inbox</strong><span>All projects</span></div>
@@ -114,7 +114,7 @@ const rows = [
         </div>
       </section>
     </main>
-    <footer><div class="wrap footer-inner"><a class="wordmark" href="#" aria-label="Margindrop home"><img src={mark} width="30" height="30" alt="" /> Margindrop<span>.</span></a><a href={repo}>Source on GitHub <span aria-hidden="true">↗</span></a></div></footer>
+    <footer><div class="wrap footer-inner"><a class="wordmark" href="#top" aria-label="Margindrop home"><img src={mark} width="30" height="30" alt="" /> Margindrop<span>.</span></a><a href={repo}>Source on GitHub <span aria-hidden="true">↗</span></a></div></footer>
     <script>
       const form = document.querySelector<HTMLFormElement>("#sample-form");
       const button = form?.querySelector<HTMLButtonElement>("button");
@@ -136,7 +136,7 @@ const rows = [
           category.textContent = String(fields.get("category") ?? "");
           message.textContent = note;
           result.hidden = false;
-          status.textContent = "Sample note added to the inbox: " + note;
+          status.textContent = `Sample note added to the inbox: ${note}`;
         });
         input.addEventListener("input", () => input.setCustomValidity(""));
         button.disabled = false;

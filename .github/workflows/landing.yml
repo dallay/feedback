@@ -21,7 +21,9 @@ jobs:
   verify:
     name: Astro checks
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
     defaults:
       run:
         working-directory: landing
@@ -35,5 +37,28 @@ jobs:
           cache: npm
           cache-dependency-path: landing/package-lock.json
       - run: npm ci --ignore-scripts
-      - run: npm run check
-      - run: npm run build
+      - name: Biome lint and format
+        run: npm run lint
+      - name: Astro type check
+        run: npm run check
+      - name: Build static landing
+        run: npm run build
+      - name: Install Chromium for Playwright
+        run: npm exec -- playwright install --with-deps chromium
+      - name: Playwright and axe accessibility
+        run: npm run test:a11y
+      - name: Lighthouse mobile budgets
+        run: npm run test:lighthouse
+      - name: Save audit reports
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: margindrop-audits
+          include-hidden-files: true
+          path: |
+            landing/playwright-report/
+            landing/.lighthouseci/reports/
+            landing/.lighthouseci/lhr-*.json
+            landing/.lighthouseci/assertion-results.json
+          if-no-files-found: ignore
+          retention-days: 7
