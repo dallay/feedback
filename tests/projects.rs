@@ -126,3 +126,94 @@ async fn project_feedback_filters_combine_category_and_status_without_leaking_ot
 
     Ok(())
 }
+
+#[laravel::test]
+async fn project_feedback_search_combines_with_filters_and_stays_within_the_project(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let selected_project = Project::factory().create().await?;
+    let other_project = Project::factory().create().await?;
+    let selected_feedback = create!(Feedback {
+        project_id: selected_project.id,
+        message: "Old report without a category",
+        category: None,
+        email: Some("project-needle@example.com".to_owned()),
+        status: "new",
+    })
+    .await?;
+    create!(Feedback {
+        project_id: selected_project.id,
+        message: "Old report without the search term",
+        category: None,
+        email: None,
+        status: "new",
+    })
+    .await?;
+    create!(Feedback {
+        project_id: selected_project.id,
+        message: "Needle in the wrong category",
+        category: Some("bug".to_owned()),
+        email: None,
+        status: "new",
+    })
+    .await?;
+    create!(Feedback {
+        project_id: other_project.id,
+        message: "Needle in another project",
+        category: None,
+        email: None,
+        status: "new",
+    })
+    .await?;
+
+    app.get(format!(
+        "/projects/{}?search=needle&status=new&category=uncategorized",
+        selected_project.id
+    ))
+    .acting_as(&owner)
+    .await
+    .assert_inertia()
+    .component("Projects/Show")
+    .equals("messages.0.id", selected_feedback.id)
+    .missing("messages.1")
+    .equals("pagination.total", 1)
+    .equals("selectedSearch", "needle");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn project_feedback_paginates_in_stable_pages_of_twenty_five(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let project = Project::factory().create().await?;
+    let mut ids = Vec::new();
+
+    for _ in 0..27 {
+        ids.push(
+            create!(Feedback {
+                project_id: project.id,
+                message: "Repeated project feedback",
+                category: None,
+                email: None,
+                status: "new",
+            })
+            .await?
+            .id,
+        );
+    }
+
+    app.get(format!("/projects/{}?page=2", project.id))
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .component("Projects/Show")
+        .equals("messages.0.id", ids[1])
+        .equals("messages.1.id", ids[0])
+        .missing("messages.2")
+        .equals("pagination.currentPage", 2)
+        .equals("pagination.perPage", 25)
+        .equals("pagination.total", 27);
+
+    Ok(())
+}

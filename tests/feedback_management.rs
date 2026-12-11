@@ -198,3 +198,102 @@ async fn dashboard_combines_category_and_status_filters_and_supports_uncategoriz
 
     Ok(())
 }
+
+#[laravel::test]
+async fn dashboard_search_combines_with_filters_and_matches_message_or_email(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let project = Project::factory().create().await?;
+    let message_match = create!(Feedback {
+        project_id: project.id,
+        message: "Needle in this report",
+        category: Some("bug".to_owned()),
+        email: None,
+        status: "resolved",
+    })
+    .await?;
+    let email_match = create!(Feedback {
+        project_id: project.id,
+        message: "Checkout feedback",
+        category: Some("bug".to_owned()),
+        email: Some("needle@example.com".to_owned()),
+        status: "resolved",
+    })
+    .await?;
+    create!(Feedback {
+        project_id: project.id,
+        message: "Report with another search term",
+        category: Some("bug".to_owned()),
+        email: None,
+        status: "resolved",
+    })
+    .await?;
+    create!(Feedback {
+        project_id: project.id,
+        message: "Needle in another category",
+        category: Some("feature".to_owned()),
+        email: None,
+        status: "resolved",
+    })
+    .await?;
+    create!(Feedback {
+        project_id: project.id,
+        message: "Needle with another status",
+        category: Some("bug".to_owned()),
+        email: None,
+        status: "new",
+    })
+    .await?;
+
+    app.get("/dashboard?search=needle&status=resolved&category=bug")
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .component("Dashboard")
+        .equals("messages.0.id", email_match.id)
+        .equals("messages.1.id", message_match.id)
+        .missing("messages.2")
+        .equals("pagination.total", 2)
+        .equals("selectedSearch", "needle");
+
+    Ok(())
+}
+#[laravel::test]
+async fn dashboard_paginates_in_stable_pages_of_twenty_five(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let project = Project::factory().create().await?;
+    let mut ids = Vec::new();
+
+    for _ in 0..27 {
+        ids.push(create_feedback(project.id, "Repeated feedback", "new").await?.id);
+    }
+
+    app.get("/dashboard?page=2")
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .component("Dashboard")
+        .equals("messages.0.id", ids[1])
+        .equals("messages.1.id", ids[0])
+        .missing("messages.2")
+        .equals("pagination.currentPage", 2)
+        .equals("pagination.perPage", 25)
+        .equals("pagination.total", 27);
+
+    Ok(())
+}
+#[laravel::test]
+async fn dashboard_search_returns_an_empty_page_when_nothing_matches(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let project = Project::factory().create().await?;
+    create_feedback(project.id, "Existing report", "new").await?;
+
+    app.get("/dashboard?search=not-found")
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .component("Dashboard")
+        .missing("messages.0")
+        .equals("pagination.total", 0);
+
+    Ok(())
+}

@@ -41,6 +41,15 @@ export interface FeedbackMessage {
     updated_at: string;
 }
 
+export interface FeedbackPagination {
+    currentPage: number;
+    lastPage: number;
+    perPage: number;
+    total: number;
+    previousUrl: string | null;
+    nextUrl: string | null;
+}
+
 export interface Project extends WidgetAppearance {
     id: number;
     name: string;

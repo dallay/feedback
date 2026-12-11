@@ -17,6 +17,7 @@ import {
     type FeedbackCategoryFilter,
     type FeedbackFilter,
     type FeedbackMessage,
+    type FeedbackPagination,
     type Project,
     type ProjectOrigin,
 } from '@/types/feedback';
@@ -27,8 +28,10 @@ const props = defineProps<{
     project: Project;
     origins: ProjectOrigin[];
     messages: FeedbackMessage[];
+    pagination: FeedbackPagination;
     selectedStatus: FeedbackFilter;
     selectedCategory: FeedbackCategoryFilter;
+    selectedSearch: string;
 }>();
 
 const originForm = useForm({ origin: '' });
@@ -43,6 +46,7 @@ const originProcessing = computed(() => originForm.processing);
 const copyMessageKey = ref<TranslationKey | null>(null);
 const selectedStatus = ref<FeedbackFilter>(props.selectedStatus);
 const selectedCategory = ref<FeedbackCategoryFilter>(props.selectedCategory);
+const search = ref(props.selectedSearch);
 const loaderSnippet = computed(() => {
     const applicationOrigin = typeof window === 'undefined' ? '' : window.location.origin;
     const closingScriptTag = '</' + 'script>';
@@ -65,6 +69,18 @@ function removeOrigin(originId: number): void {
     router.delete(`/projects/${props.project.id}/origins/${originId}`, { preserveScroll: true });
 }
 
+function searchFeedback(): void {
+    router.get(
+        `/projects/${props.project.id}`,
+        {
+            status: selectedStatus.value,
+            category: selectedCategory.value,
+            search: search.value.trim() || undefined,
+        },
+        { preserveState: true, preserveScroll: true, replace: true },
+    );
+}
+
 function filterStatus(value: unknown): void {
     if (!isFeedbackFilter(value) || value === selectedStatus.value) {
         return;
@@ -73,7 +89,7 @@ function filterStatus(value: unknown): void {
     selectedStatus.value = value;
     router.get(
         `/projects/${props.project.id}`,
-        { status: value, category: selectedCategory.value },
+        { status: value, category: selectedCategory.value, search: search.value.trim() || undefined },
         { preserveState: true, preserveScroll: true, replace: true },
     );
 }
@@ -86,7 +102,7 @@ function filterCategory(value: unknown): void {
     selectedCategory.value = value;
     router.get(
         `/projects/${props.project.id}`,
-        { status: selectedStatus.value, category: value },
+        { status: selectedStatus.value, category: value, search: search.value.trim() || undefined },
         { preserveState: true, preserveScroll: true, replace: true },
     );
 }
@@ -224,8 +240,18 @@ async function copySnippet(): Promise<void> {
                                 </SelectContent>
                             </Select>
                         </div>
+                        <form class="flex gap-2" @submit.prevent="searchFeedback">
+                            <Input
+                                v-model="search"
+                                type="search"
+                                maxlength="200"
+                                :aria-label="t('dashboard.searchLabel')"
+                                :placeholder="t('dashboard.searchPlaceholder')"
+                            />
+                            <Button type="submit" variant="outline">{{ t('dashboard.search') }}</Button>
+                        </form>
                     </div>
-                    <FeedbackList :messages="props.messages" />
+                    <FeedbackList :messages="props.messages" :pagination="props.pagination" />
                 </section>
             </section>
         </div>

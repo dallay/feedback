@@ -1,14 +1,18 @@
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use serde_json::json;
 use url::Url;
 
 use crate::models::{Feedback, Project, ProjectOrigin};
+
+const INBOX_PAGE_SIZE: u64 = 25;
 
 #[laravel::query]
 pub struct ProjectFeedbackFilter {
     status: Option<String>,
     category: Option<String>,
+    search: Option<String>,
 }
 
 #[laravel::input(fills = Project)]
@@ -143,12 +147,21 @@ pub async fn show(
         .category
         .filter(|category| is_feedback_filter_category(category))
         .unwrap_or_else(|| "all".to_owned());
+    let selected_search = filter
+        .search
+        .map(|search| search.trim().to_owned())
+        .filter(|search| !search.is_empty());
     let mut feedback_query = Feedback::query()
         .filter(Feedback::project_id.eq(project.id))
-        .order_by(Feedback::created_at.desc());
+        .order_by(Feedback::created_at.desc())
+        .order_by(Feedback::id.desc());
 
     if selected_status != "all" {
         feedback_query = feedback_query.filter(Feedback::status.eq(selected_status.as_str()));
+    }
+
+    if let Some(search) = selected_search.as_deref() {
+        feedback_query = feedback_query.filter(Feedback::message.contains(search) | Feedback::email.contains(search));
     }
 
     match selected_category.as_str() {
@@ -157,7 +170,16 @@ pub async fn show(
         category => feedback_query = feedback_query.filter(Feedback::category.eq(Some(category.to_owned()))),
     }
 
-    let messages = feedback_query.get().await?;
+    let paginator = feedback_query.paginate(INBOX_PAGE_SIZE).await?.with_query_string();
+    let pagination = json!({
+        "currentPage": paginator.current_page(),
+        "lastPage": paginator.last_page(),
+        "perPage": paginator.per_page(),
+        "total": paginator.total(),
+        "previousUrl": paginator.previous_page_url(),
+        "nextUrl": paginator.next_page_url(),
+    });
+    let messages = paginator.into_items();
 
     Ok(inertia::render(
         "Projects/Show",
@@ -165,8 +187,10 @@ pub async fn show(
             project,
             origins,
             messages,
+            pagination,
             selectedStatus => selected_status,
             selectedCategory => selected_category,
+            selectedSearch => selected_search.as_deref().unwrap_or(""),
         },
     ))
 }

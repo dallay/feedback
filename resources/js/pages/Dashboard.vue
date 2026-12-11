@@ -3,6 +3,8 @@ import { router } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import FeedbackList from '@/components/FeedbackList.vue';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
@@ -11,6 +13,7 @@ import {
     type FeedbackCategoryFilter,
     type FeedbackFilter,
     type FeedbackMessage,
+    type FeedbackPagination,
 } from '@/types/feedback';
 import { t } from '@/i18n';
 import { isFeedbackCategoryFilter } from '@/widget/category';
@@ -18,12 +21,27 @@ import { isFeedbackCategoryFilter } from '@/widget/category';
 const props = defineProps<{
     ownerName: string;
     messages: FeedbackMessage[];
+    pagination: FeedbackPagination;
     selectedStatus: FeedbackFilter;
     selectedCategory: FeedbackCategoryFilter;
+    selectedSearch: string;
 }>();
 
 const selectedStatus = ref<FeedbackFilter>(props.selectedStatus);
 const selectedCategory = ref<FeedbackCategoryFilter>(props.selectedCategory);
+const search = ref(props.selectedSearch);
+
+function searchMessages(): void {
+    router.get(
+        '/dashboard',
+        {
+            status: selectedStatus.value,
+            category: selectedCategory.value,
+            search: search.value.trim() || undefined,
+        },
+        { preserveState: true, preserveScroll: true, replace: true },
+    );
+}
 
 function filterMessages(value: unknown): void {
     if (!isFeedbackFilter(value) || value === selectedStatus.value) {
@@ -33,7 +51,7 @@ function filterMessages(value: unknown): void {
     selectedStatus.value = value;
     router.get(
         '/dashboard',
-        { status: value, category: selectedCategory.value },
+        { status: value, category: selectedCategory.value, search: search.value.trim() || undefined },
         { preserveState: true, preserveScroll: true, replace: true },
     );
 }
@@ -46,7 +64,7 @@ function filterCategory(value: unknown): void {
     selectedCategory.value = value;
     router.get(
         '/dashboard',
-        { status: selectedStatus.value, category: value },
+        { status: selectedStatus.value, category: value, search: search.value.trim() || undefined },
         { preserveState: true, preserveScroll: true, replace: true },
     );
 }
@@ -104,8 +122,18 @@ function isFeedbackFilter(value: unknown): value is FeedbackFilter {
                         </SelectContent>
                     </Select>
                 </div>
+                <form class="flex w-full gap-2 sm:max-w-sm" @submit.prevent="searchMessages">
+                    <Input
+                        v-model="search"
+                        type="search"
+                        maxlength="200"
+                        :aria-label="t('dashboard.searchLabel')"
+                        :placeholder="t('dashboard.searchPlaceholder')"
+                    />
+                    <Button type="submit" variant="outline">{{ t('dashboard.search') }}</Button>
+                </form>
             </div>
-            <FeedbackList :messages="props.messages" show-project />
+            <FeedbackList :messages="props.messages" :pagination="props.pagination" show-project />
         </section>
     </AppLayout>
 </template>
