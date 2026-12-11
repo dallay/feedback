@@ -2,11 +2,13 @@ use std::sync::{Arc, Mutex};
 
 use app::models::{Feedback, FeedbackReply};
 use app::services::{FeedbackReplyMailer, ReplyTransport, ReplyTransportError, ReplyTransportFuture};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
+use laravel::time::{Dates, ToSpan};
 
 struct StubReplyTransport {
     should_fail: bool,
+    transient_failures_remaining: Mutex<usize>,
     sent: Mutex<Vec<(String, String, String)>>,
 }
 
@@ -14,6 +16,15 @@ impl StubReplyTransport {
     fn new(should_fail: bool) -> Self {
         Self {
             should_fail,
+            transient_failures_remaining: Mutex::new(0),
+            sent: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn with_transient_failures(failures: usize) -> Self {
+        Self {
+            should_fail: false,
+            transient_failures_remaining: Mutex::new(failures),
             sent: Mutex::new(Vec::new()),
         }
     }
@@ -27,7 +38,17 @@ impl ReplyTransport for StubReplyTransport {
                 .unwrap()
                 .push((to.to_owned(), subject.to_owned(), body.to_owned()));
 
-            if self.should_fail {
+            let transient_failure = {
+                let mut remaining = self.transient_failures_remaining.lock().unwrap();
+                if *remaining > 0 {
+                    *remaining -= 1;
+                    true
+                } else {
+                    false
+                }
+            };
+
+            if self.should_fail || transient_failure {
                 Err(ReplyTransportError)
             } else {
                 Ok(Some("provider-message-42".to_owned()))
@@ -58,6 +79,7 @@ async fn create_feedback_reply(
         subject: "Re: Please improve this workflow.",
         body: "Thanks for the suggestion.",
         status: "queued",
+        delivery_attempts: 0,
     })
     .await
 }
@@ -112,6 +134,26 @@ async fn concurrent_reply_delivery_jobs_send_only_once(app: Application) -> lara
 }
 
 #[laravel::test]
+async fn reply_delivery_recovers_an_abandoned_claim_after_lease_expiry(app: Application) -> laravel::Result<()> {
+    let project = app::models::Project::factory().create().await?;
+    let mut reply = create_feedback_reply(project.id, true, Some("visitor@example.com")).await?;
+    update!(reply {
+        delivery_started_at: Some(laravel::now().minus(10.minutes()))
+    })
+    .await?;
+    let transport = Arc::new(StubReplyTransport::new(false));
+    let mailer = app.swap(FeedbackReplyMailer::new(transport.clone()));
+
+    mailer.deliver_reply(reply.id).await?;
+
+    app.assert_database_has("feedback_replies", json!({ "id": reply.id, "status": "sent" }))
+        .await;
+    assert_eq!(transport.sent.lock().unwrap().len(), 1);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn configured_reply_mailer_uses_the_configured_sender(app: Application) -> laravel::Result<()> {
     let project = app::models::Project::factory().create().await?;
     let reply = create_feedback_reply(project.id, true, Some("visitor@example.com")).await?;
@@ -140,7 +182,7 @@ async fn configured_reply_mailer_uses_the_configured_sender(app: Application) ->
 }
 
 #[laravel::test]
-async fn reply_delivery_records_a_safe_provider_failure_without_retrying(app: Application) -> laravel::Result<()> {
+async fn provider_failure_retries_three_times_and_records_terminal_failure(app: Application) -> laravel::Result<()> {
     let project = app::models::Project::factory().create().await?;
     let reply = create_feedback_reply(project.id, true, Some("visitor@example.com")).await?;
     let transport = Arc::new(StubReplyTransport::new(true));
@@ -159,7 +201,31 @@ async fn reply_delivery_records_a_safe_provider_failure_without_retrying(app: Ap
         }),
     )
     .await;
-    assert_eq!(transport.sent.lock().unwrap().len(), 1);
+    assert_eq!(transport.sent.lock().unwrap().len(), 3);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn transient_provider_failure_retries_and_marks_reply_sent(app: Application) -> laravel::Result<()> {
+    let project = app::models::Project::factory().create().await?;
+    let reply = create_feedback_reply(project.id, true, Some("visitor@example.com")).await?;
+    let transport = Arc::new(StubReplyTransport::with_transient_failures(1));
+    let mailer = app.swap(FeedbackReplyMailer::new(transport.clone()));
+
+    mailer.deliver_reply(reply.id).await?;
+
+    app.assert_database_has(
+        "feedback_replies",
+        json!({
+            "id": reply.id,
+            "status": "sent",
+            "delivery_attempts": 2,
+            "failure_detail": null,
+        }),
+    )
+    .await;
+    assert_eq!(transport.sent.lock().unwrap().len(), 2);
 
     Ok(())
 }

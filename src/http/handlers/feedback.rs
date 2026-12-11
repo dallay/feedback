@@ -1,3 +1,4 @@
+use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
@@ -123,13 +124,20 @@ pub async fn store_reply(
         laravel::validation::invalid!(idempotency_key => "Enter a valid request key.");
     }
 
-    if FeedbackReply::query()
+    if let Some(reply) = FeedbackReply::query()
         .filter(FeedbackReply::feedback_id.eq(feedback.id))
         .filter(FeedbackReply::idempotency_key.eq(idempotency_key))
         .first()
         .await?
-        .is_some()
     {
+        if reply.status == "queued" {
+            SendFeedbackReply {
+                feedback_reply_id: reply.id,
+            }
+            .dispatch()
+            .await?;
+        }
+
         return Ok(Redirect::back());
     }
 
@@ -140,6 +148,7 @@ pub async fn store_reply(
         subject: feedback_reply_subject(&feedback.message),
         body,
         status: "queued",
+        delivery_attempts: 0,
     })
     .await?;
 
@@ -180,17 +189,32 @@ pub async fn update_status(
         laravel::validation::invalid!(status => "Choose new, in progress, or resolved.");
     }
 
-    let mut feedback = feedback_in_project(project_id, feedback_id).await?;
-    if feedback.status != form.status {
-        let previous_status = feedback.status.clone();
-        update!(feedback { status: &form.status }).await?;
-        create!(FeedbackStatusEvent {
-            feedback_id: feedback.id,
-            previous_status: &previous_status,
-            new_status: &form.status,
-        })
-        .await?;
-    }
+    let feedback = feedback_in_project(project_id, feedback_id).await?;
+    db::transaction_with_attempts(3, async |_| {
+        let mut feedback = Feedback::query()
+            .filter(Feedback::id.eq(feedback.id))
+            .lock_for_update()
+            .first()
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+        if feedback.project_id != project_id {
+            return Err(laravel::abort(404));
+        }
+
+        if feedback.status != form.status {
+            let previous_status = feedback.status.clone();
+            update!(feedback { status: &form.status }).await?;
+            create!(FeedbackStatusEvent {
+                feedback_id: feedback.id,
+                previous_status: &previous_status,
+                new_status: &form.status,
+            })
+            .await?;
+        }
+
+        Ok(())
+    })
+    .await?;
 
     Ok(Redirect::back())
 }

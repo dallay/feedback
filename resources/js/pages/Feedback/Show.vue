@@ -9,6 +9,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { replyFailureCallbacks } from './reply-submission';
 import {
     FEEDBACK_STATUS,
     FEEDBACK_REPLY_STATUS,
@@ -126,9 +127,9 @@ function sendReply(): void {
             replyForm.reset();
             replyPreview.value = null;
         },
-        onError: () => {
+        ...replyFailureCallbacks(() => {
             replyStatusMessage.value = t('feedback.replySendFailed');
-        },
+        }),
     });
 }
 
