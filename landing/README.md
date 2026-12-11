@@ -5,7 +5,8 @@ repository, backend, and runtime configuration are unchanged.
 
 Run with Node 24 (22.23.4 minimum):
 
-    npm ci --prefix landing
+    npm ci --ignore-scripts --prefix landing
+    npm run lint --prefix landing
     npm run check --prefix landing
     npm run build --prefix landing
     npm run dev --prefix landing
@@ -23,3 +24,22 @@ Existing repository font files are reused, with no external font requests.
 
 The product is self-hosted with no public signup. The installation CTA opens the repository
 guide; example configuration intentionally points to a reserved placeholder host.
+
+## Quality checks
+
+From the repository root, build the landing before running browser audits:
+
+    cd landing
+    ./node_modules/.bin/playwright install chromium
+    npm run test:a11y
+    npm run test:lighthouse
+
+Biome checks formatting, CSS, scripts and Astro markup; `astro check` remains the type checker.
+Playwright runs axe (WCAG 2.1 A/AA tags) at 390 px and 1440 px, including after a sample note is
+added. It also checks keyboard operation, narrow layout, and the no-JavaScript fallback.
+Automated checks are not a full accessibility audit.
+
+Lighthouse CI audits the local static build in Chrome using three mobile runs. The gate requires
+a median performance score of at least 95, median cumulative layout shift of at most 0.02, and
+accessibility, best practices, and SEO scores of 100 in all three runs. Reports are kept as
+GitHub Actions artifacts; nothing is deployed or uploaded to a public report host.
