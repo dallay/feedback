@@ -16,7 +16,7 @@ pre-push:
   parallel: false
   commands:
     backend-tests:
-      run: DB_CONNECTION=sqlite DATABASE_URL='sqlite://storage/app/test.sqlite?mode=rwc' cargo test --features laravel-rust/database-sqlite
+      run: mkdir -p storage/app && DB_CONNECTION=sqlite DATABASE_URL='sqlite://storage/app/test.sqlite?mode=rwc' cargo test --features laravel-rust/database-sqlite
     frontend-tests:
       run: npm test
     frontend-types:

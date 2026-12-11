@@ -9,8 +9,7 @@ use laravel::time::{Dates, ToSpan};
 
 use crate::models::{Feedback, FeedbackReply};
 
-const MAX_DELIVERY_ATTEMPTS: i32 = 3;
-const PROVIDER_FAILURE_DETAIL: &str = "The configured email provider could not deliver this reply.";
+const PROVIDER_FAILURE_DETAIL: &str = "The configured email provider could not confirm delivery.";
 
 pub type ReplyTransportFuture<'a> =
     Pin<Box<dyn Future<Output = Result<Option<String>, ReplyTransportError>> + Send + 'a>>;
@@ -34,7 +33,7 @@ pub enum ReplyDeliveryOutcome {
 }
 
 enum ClaimOutcome {
-    Claimed(i32),
+    Claimed,
     Complete,
     LeaseActive,
 }
@@ -72,7 +71,8 @@ impl FeedbackReplyMailer {
             {
                 return Ok(ClaimOutcome::LeaseActive);
             }
-            if reply.delivery_attempts >= MAX_DELIVERY_ATTEMPTS {
+            // An expired lease cannot tell us whether the provider accepted the message.
+            if reply.delivery_attempts > 0 {
                 update!(reply {
                     status: "failed",
                     failure_detail: Some(PROVIDER_FAILURE_DETAIL),
@@ -82,21 +82,20 @@ impl FeedbackReplyMailer {
                 return Ok(ClaimOutcome::Complete);
             }
 
-            let attempt = reply.delivery_attempts + 1;
             update!(reply {
-                delivery_attempts: attempt,
+                delivery_attempts: 1,
                 delivery_started_at: Some(laravel::now()),
             })
             .await?;
 
-            Ok(ClaimOutcome::Claimed(attempt))
+            Ok(ClaimOutcome::Claimed)
         })
         .await?;
-        let mut delivery_attempt = match claim {
-            ClaimOutcome::Claimed(attempt) => attempt,
+        match claim {
+            ClaimOutcome::Claimed => {}
             ClaimOutcome::Complete => return Ok(ReplyDeliveryOutcome::Complete),
             ClaimOutcome::LeaseActive => return Ok(ReplyDeliveryOutcome::LeaseActive),
-        };
+        }
 
         let mut reply = FeedbackReply::find_or_fail(reply_id).await?;
         let feedback = Feedback::find_or_fail(reply.feedback_id).await?;
@@ -115,37 +114,27 @@ impl FeedbackReplyMailer {
             return Ok(ReplyDeliveryOutcome::Complete);
         }
 
-        loop {
-            match self.send_email(&reply.to_email, &reply.subject, &reply.body).await {
-                Ok(provider_message_id) => {
-                    update!(reply {
-                        status: "sent",
-                        provider_message_id,
-                        failure_detail: None,
-                        delivery_started_at: None,
-                        sent_at: Some(laravel::now()),
-                    })
-                    .await?;
-                    return Ok(ReplyDeliveryOutcome::Complete);
-                }
-                Err(_) if delivery_attempt < MAX_DELIVERY_ATTEMPTS => {
-                    delivery_attempt += 1;
-                    update!(reply {
-                        delivery_attempts: delivery_attempt
-                    })
-                    .await?;
-                }
-                Err(_) => {
-                    update!(reply {
-                        status: "failed",
-                        failure_detail: Some(PROVIDER_FAILURE_DETAIL),
-                        delivery_started_at: None,
-                    })
-                    .await?;
-                    return Ok(ReplyDeliveryOutcome::Complete);
-                }
+        match self.send_email(&reply.to_email, &reply.subject, &reply.body).await {
+            Ok(provider_message_id) => {
+                update!(reply {
+                    status: "sent",
+                    provider_message_id,
+                    failure_detail: None,
+                    delivery_started_at: None,
+                    sent_at: Some(laravel::now()),
+                })
+                .await?;
+            }
+            Err(_) => {
+                update!(reply {
+                    status: "failed",
+                    failure_detail: Some(PROVIDER_FAILURE_DETAIL),
+                    delivery_started_at: None,
+                })
+                .await?;
             }
         }
+        Ok(ReplyDeliveryOutcome::Complete)
     }
 }
 

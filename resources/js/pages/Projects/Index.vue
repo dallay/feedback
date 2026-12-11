@@ -43,7 +43,9 @@ function createProject(): void {
                                     :aria-invalid="Boolean(form.errors.name)"
                                     @update:model-value="updateName"
                                 />
-                                <FieldError v-if="form.errors.name">{{ translateFieldError('projectName') }}</FieldError>
+                                <FieldError v-if="form.errors.name">{{
+                                    translateFieldError('projectName')
+                                }}</FieldError>
                             </Field>
                         </FieldGroup>
                         <Button type="submit" :disabled="form.processing">

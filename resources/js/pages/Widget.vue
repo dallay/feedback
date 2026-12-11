@@ -263,9 +263,9 @@ onUnmounted(() => {
                                     aria-describedby="feedback-reply-consent-description"
                                 />
                                 <div class="flex flex-col gap-1">
-                                    <FieldLabel for="feedback-reply-consent" class="font-normal">
+                                    <label for="feedback-reply-consent" class="w-fit text-sm font-normal leading-snug">
                                         {{ t('widget.replyConsent') }}
-                                    </FieldLabel>
+                                    </label>
                                     <p id="feedback-reply-consent-description" class="text-sm text-muted-foreground">
                                         {{ t('widget.replyConsentDescription') }}
                                     </p>

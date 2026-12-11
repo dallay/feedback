@@ -2,6 +2,8 @@
 
 An owner-operated feedback inbox. The owner creates projects, registers exact website origins, embeds a project-scoped iframe widget, and reviews submissions in a private dashboard.
 
+The standalone Astro marketing preview is in [landing/](landing/README.md). It is not served by the Rust app.
+
 ## Requirements
 
 - Rust 1.99 or later.
@@ -38,6 +40,10 @@ An owner-operated feedback inbox. The owner creates projects, registers exact we
 
 Los visitantes pueden solicitar una respuesta por email al ingresar una dirección y marcar la casilla de consentimiento. El owner debe previsualizar y enviar cada respuesta de forma explícita desde el detalle privado del feedback. Ni los envíos de feedback ni los cambios de estado generan correos automáticos.
 
+Delivery is attempted at most once per approved reply. If provider acceptance cannot be confirmed,
+the reply is marked failed and is not resent automatically. Check the provider before manually
+creating another reply.
+
 La configuración de ejemplo usa `MAIL_MAILER=log`, que no entrega correos a un proveedor externo. Para enviar respuestas con Resend, configura estos valores en `.env`:
 
 ```dotenv
@@ -57,6 +63,8 @@ Install `just` separately, then run `just setup` to install npm dependencies and
 Run `just --list` to see the available recipes. Common commands include `just dev`, `just demo`, `just format-check`, `just frontend-check`, `just test`, and `just build`. `just test` runs the SQLite-backed Rust suite followed by the frontend tests; `just clippy` and `just types` run Clippy and the TypeScript/Vue type check.
 
 The pre-commit hook checks Rust formatting and runs Vite Plus checks on staged frontend files only. The pre-push hook runs the SQLite backend tests, frontend tests, and type check. Run either hook manually with `npx lefthook run pre-commit` or `npx lefthook run pre-push`.
+
+The generated shadcn-vue components are checked in. To generate or add a component, run the CLI on demand (for example, `npx --yes shadcn-vue@2.9.0 add <component>`); it is not installed for normal builds or CI.
 
 ## Embed a project
 

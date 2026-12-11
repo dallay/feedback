@@ -27,10 +27,16 @@ function logout(): void {
                         <ThemeSwitcher />
                     </div>
                     <nav :aria-label="t('nav.main')" class="flex flex-wrap items-center gap-2">
-                        <Link href="/dashboard" class="rounded-md px-3 py-2 text-sm text-muted-foreground hover:text-foreground">
+                        <Link
+                            href="/dashboard"
+                            class="rounded-md px-3 py-2 text-sm text-muted-foreground hover:text-foreground"
+                        >
                             {{ t('nav.inbox') }}
                         </Link>
-                        <Link href="/projects" class="rounded-md px-3 py-2 text-sm text-muted-foreground hover:text-foreground">
+                        <Link
+                            href="/projects"
+                            class="rounded-md px-3 py-2 text-sm text-muted-foreground hover:text-foreground"
+                        >
                             {{ t('nav.projects') }}
                         </Link>
                         <Button variant="outline" size="sm" @click="logout">{{ t('nav.signOut') }}</Button>

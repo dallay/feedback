@@ -134,11 +134,14 @@ async fn concurrent_reply_delivery_jobs_send_only_once(app: Application) -> lara
 }
 
 #[laravel::test]
-async fn reply_delivery_recovers_an_abandoned_claim_after_lease_expiry(app: Application) -> laravel::Result<()> {
+async fn reply_delivery_does_not_repeat_an_unconfirmed_attempt_after_lease_expiry(
+    app: Application,
+) -> laravel::Result<()> {
     let project = app::models::Project::factory().create().await?;
     let mut reply = create_feedback_reply(project.id, true, Some("visitor@example.com")).await?;
     update!(reply {
-        delivery_started_at: Some(laravel::now().minus(10.minutes()))
+        delivery_started_at: Some(laravel::now().minus(10.minutes())),
+        delivery_attempts: 1
     })
     .await?;
     let transport = Arc::new(StubReplyTransport::new(false));
@@ -146,9 +149,9 @@ async fn reply_delivery_recovers_an_abandoned_claim_after_lease_expiry(app: Appl
 
     mailer.deliver_reply(reply.id).await?;
 
-    app.assert_database_has("feedback_replies", json!({ "id": reply.id, "status": "sent" }))
+    app.assert_database_has("feedback_replies", json!({ "id": reply.id, "status": "failed" }))
         .await;
-    assert_eq!(transport.sent.lock().unwrap().len(), 1);
+    assert!(transport.sent.lock().unwrap().is_empty());
 
     Ok(())
 }
@@ -182,7 +185,7 @@ async fn configured_reply_mailer_uses_the_configured_sender(app: Application) ->
 }
 
 #[laravel::test]
-async fn provider_failure_retries_three_times_and_records_terminal_failure(app: Application) -> laravel::Result<()> {
+async fn provider_failure_records_terminal_failure_without_resending(app: Application) -> laravel::Result<()> {
     let project = app::models::Project::factory().create().await?;
     let reply = create_feedback_reply(project.id, true, Some("visitor@example.com")).await?;
     let transport = Arc::new(StubReplyTransport::new(true));
@@ -197,17 +200,19 @@ async fn provider_failure_retries_three_times_and_records_terminal_failure(app: 
             "id": reply.id,
             "status": "failed",
             "provider_message_id": null,
-            "failure_detail": "The configured email provider could not deliver this reply.",
+            "failure_detail": "The configured email provider could not confirm delivery.",
         }),
     )
     .await;
-    assert_eq!(transport.sent.lock().unwrap().len(), 3);
+    assert_eq!(transport.sent.lock().unwrap().len(), 1);
 
     Ok(())
 }
 
 #[laravel::test]
-async fn transient_provider_failure_retries_and_marks_reply_sent(app: Application) -> laravel::Result<()> {
+async fn potentially_transient_provider_failure_is_not_retried_without_idempotency(
+    app: Application,
+) -> laravel::Result<()> {
     let project = app::models::Project::factory().create().await?;
     let reply = create_feedback_reply(project.id, true, Some("visitor@example.com")).await?;
     let transport = Arc::new(StubReplyTransport::with_transient_failures(1));
@@ -219,13 +224,13 @@ async fn transient_provider_failure_retries_and_marks_reply_sent(app: Applicatio
         "feedback_replies",
         json!({
             "id": reply.id,
-            "status": "sent",
-            "delivery_attempts": 2,
-            "failure_detail": null,
+            "status": "failed",
+            "delivery_attempts": 1,
+            "failure_detail": "The configured email provider could not confirm delivery.",
         }),
     )
     .await;
-    assert_eq!(transport.sent.lock().unwrap().len(), 2);
+    assert_eq!(transport.sent.lock().unwrap().len(), 1);
 
     Ok(())
 }
