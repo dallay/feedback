@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-type="product" data-site-kind="other" data-site="shop">
+<html lang="en" class="m-enter" data-type="product" data-site-kind="other" data-site="shop">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -65,6 +65,7 @@
             @media (max-width: 700px) { .wrap { width: calc(100% - 2rem); } header { align-items: flex-start; flex-direction: column; justify-content: center; gap: 0.45rem; padding-block: 0.8rem; } nav { gap: 1rem; } .hero { min-height: auto; grid-template-columns: 1fr; gap: 1.2rem; padding-top: 1rem; } .lede { margin-bottom: 1rem; } .feedback-topics { margin-top: 0.75rem; padding-top: 0.5rem; } .product-stage { min-height: 200px; padding: 1rem; } .template-page { min-height: 160px; padding: 1rem; } .template-visual { min-block-size: 80px; } }
             @media (prefers-reduced-motion: reduce) { .text-link { transition-property: color, background-color; } }
         </style>
+        <link rel="stylesheet" href="motion.css">
     </head>
     <body>
         <div class="announcement">Digital tools</div>
@@ -74,11 +75,11 @@
             <nav aria-label="Store navigation"><a href="#feedback">Feedback</a><a href="#setup">Widget setup</a><a class="back" href="index.html">All demos</a></nav>
         </header>
         <main class="wrap" id="main" tabindex="-1">
-            <section class="hero" aria-labelledby="shop-title">
+            <section class="hero" data-enter aria-labelledby="shop-title">
                 <div><h1 id="shop-title">Website templates for teams.</h1><p class="lede">Browse digital layouts and leave feedback in 4 categories.</p><a class="text-link" href="#feedback">See feedback topics</a><section class="feedback-topics" id="feedback" aria-labelledby="feedback-title"><h2 id="feedback-title">Feedback topics</h2><ul><li>Template details</li><li>Download issues</li><li>Layout requests</li></ul></section></div>
                 <div class="product-stage" role="img" aria-label="Preview of a website template"><div class="template-page" aria-hidden="true"><div class="template-head"><span class="template-logo"></span><span class="template-menu"><span></span><span></span><span></span></span></div><div class="template-content"><div class="template-copy"><span></span><span></span><span></span></div><div class="template-visual"></div></div><div class="template-footer"></div></div></div>
             </section>
-            <details class="setup" id="setup"><summary>Set up the widget on this page</summary><div class="setup-content"><p>Serve the demos over HTTP, allow the exact demo origin in your project, then replace the project ID and loader URL.</p><p>The local app is available at <code>http://127.0.0.1:9305</code>; the sample uses project ID <code>1</code>.</p><code class="snippet">&lt;script src="http://127.0.0.1:9305/feedback-loader.js" data-project-id="1" data-locale="en" async&gt;&lt;/script&gt;</code></div></details>
+            <details class="setup" id="setup"><summary>Set up the widget on this page</summary><div class="setup-content"><p>Serve the demos over HTTP, allow the exact demo origin in your project, then replace the project ID and loader URL.</p><p>The local app is available at <code>http://127.0.0.1:9305</code> and the project ID is <code>1</code>.</p><code class="snippet">&lt;script src="http://127.0.0.1:9305/feedback-loader.js" data-project-id="1" data-locale="en" async&gt;&lt;/script&gt;</code></div></details>
         </main>
         <footer><div class="wrap"><a href="index.html">Back to all five demos</a></div></footer>
         <script src="http://127.0.0.1:9305/feedback-loader.js" data-project-id="1" data-locale="en" async></script>

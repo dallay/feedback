@@ -1,0 +1,130 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-11T13:44:00",
+  "title": "Sistema visual: Archivo de muestras",
+  "extensions": {
+    "colorMeta": {
+      "ground": {
+        "role": "primary",
+        "displayName": "Campo teal",
+        "canonical": "#193b43"
+      },
+      "stock": {
+        "role": "neutral",
+        "displayName": "Papel cálido",
+        "canonical": "#f8f2e7"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Tinta teal",
+        "canonical": "#193b43"
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Tinta atenuada",
+        "canonical": "#38595d"
+      },
+      "clay": {
+        "role": "secondary",
+        "displayName": "Arcilla",
+        "canonical": "#bd4a32"
+      },
+      "sage": {
+        "role": "secondary",
+        "displayName": "Salvia",
+        "canonical": "#416258"
+      },
+      "ochre": {
+        "role": "tertiary",
+        "displayName": "Ocre",
+        "canonical": "#d8c38b"
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Regla translúcida",
+        "canonical": "rgb(248 242 231 / 28%)"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Títulos editoriales",
+        "purpose": "Títulos principales de la galería."
+      },
+      "body": {
+        "displayName": "Texto de interfaz",
+        "purpose": "Texto de introducción y navegación en la galería."
+      },
+      "card-title": {
+        "displayName": "Título de muestra",
+        "purpose": "Nombre de cada sitio anfitrión en la tarjeta."
+      }
+    },
+    "motion": [
+      {
+        "name": "material-entry",
+        "value": "320ms cubic-bezier(0.2, 0, 0, 1)",
+        "purpose": "Entrada vertical de 0.65rem a 0; solo bajo prefers-reduced-motion: no-preference."
+      },
+      {
+        "name": "card-state",
+        "value": "180ms ease",
+        "purpose": "Transición de borde y desplazamiento de la tarjeta al pasar el cursor o enfocar; se desactiva con movimiento reducido."
+      },
+      {
+        "name": "card-arrow",
+        "value": "160ms ease",
+        "purpose": "Desplazamiento horizontal de 3px de la flecha; la transición se desactiva con movimiento reducido."
+      },
+      {
+        "name": "primary-action",
+        "value": "160ms ease",
+        "purpose": "Transición de color de fondo y texto de la acción principal al pasar el cursor."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "max-width-1100",
+        "value": "1100px"
+      },
+      {
+        "name": "max-width-760",
+        "value": "760px"
+      },
+      {
+        "name": "max-width-480",
+        "value": "480px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Tarjeta de muestra (Marea)",
+      "kind": "card",
+      "description": "Variante Marea del enlace de tarjeta repetido en la galería; cada anfitrión conserva sus colores y espécimen propios.",
+      "html": "<a class=\"ds-demo-link\" href=\"marea.html\"><article class=\"ds-demo-card ds-sample--marea\"><span class=\"ds-specimen ds-specimen--marea\" role=\"img\" aria-label=\"Workspace layout preview\"></span><div class=\"ds-card-copy\"><span class=\"ds-card-type\">SaaS workspace</span><h3>Project feedback workspace</h3></div><footer class=\"ds-card-bottom\">See Marea <svg class=\"ds-arrow\" aria-hidden=\"true\" viewBox=\"0 0 20 20\" fill=\"none\"><path d=\"M3.5 10h12m-5-5 5 5-5 5\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.7\" /></svg></footer></article></a>",
+      "css": ".ds-demo-link { display: block; color: inherit; text-decoration: none; } .ds-demo-card { display: grid; min-height: 400px; grid-template-rows: minmax(0, 1fr) auto auto; padding: 0.8rem; border: 1px solid rgb(248 242 231 / 45%); background: var(--sample); color: var(--sample-ink); font-family: \"Source Sans 3\", sans-serif; transition: translate 180ms ease, border-color 180ms ease; } .ds-sample--marea { --sample: #e7d8c0; --sample-ink: var(--ground); --sample-stage: var(--ochre); } .ds-specimen { position: relative; display: grid; min-height: 0; place-items: center; overflow: hidden; background: var(--sample-stage); } .ds-specimen::before, .ds-specimen::after { position: absolute; display: block; content: \"\"; } .ds-specimen--marea::before { width: 72%; height: 62%; border: 1px solid var(--sample-ink); background: var(--stock); } .ds-specimen--marea::after { width: 48%; height: 1px; background: var(--sample-ink); box-shadow: 0 12px 0 var(--sample-ink), 0 24px 0 var(--sample-ink); translate: -10% -30px; } .ds-card-copy { display: grid; gap: 0.3rem; padding-block: 0.9rem 0.75rem; } .ds-card-type { color: var(--sample-ink); font-size: 0.9rem; } .ds-demo-card h3 { margin: 0; font-size: 1.125rem; font-weight: 600; letter-spacing: 0; line-height: 1.1; } .ds-card-bottom { display: flex; min-block-size: 44px; align-items: center; justify-content: space-between; gap: 0.5rem; padding-block: 0.55rem 0.15rem; border-top: 1px solid currentColor; color: var(--sample-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 0.25em; } .ds-arrow { width: 1.2rem; height: 1.2rem; flex: none; transition: translate 160ms ease; } .ds-demo-link:hover .ds-demo-card, .ds-demo-link:focus-visible .ds-demo-card { translate: 0 -2px; border-color: var(--stock); } .ds-demo-link:focus-visible { outline: 2px solid var(--stock); outline-offset: 3px; } .ds-demo-link:focus-visible .ds-card-bottom { text-decoration-thickness: 2px; } .ds-demo-link:focus-visible .ds-demo-card h3 { text-decoration: underline; text-decoration-color: var(--clay); text-underline-offset: 0.18em; } .ds-demo-link:hover .ds-card-bottom { text-decoration-thickness: 2px; } .ds-demo-link:focus-visible .ds-card-bottom, .ds-demo-link:hover .ds-card-bottom { color: var(--sample-ink); } .ds-demo-link:focus-visible .ds-card-bottom .ds-arrow, .ds-demo-link:hover .ds-card-bottom .ds-arrow { translate: 3px 0; } @media (max-width: 480px) { .ds-demo-card { min-height: 220px; grid-template-columns: minmax(0, 0.55fr) minmax(0, 0.45fr); grid-template-rows: 1fr auto; gap: 0.25rem 0.8rem; padding: 0.4rem 0; } .ds-specimen { grid-column: 1; grid-row: 1 / 3; } .ds-card-copy { grid-column: 2; grid-row: 1; padding-block: 0.25rem; } .ds-card-bottom { grid-column: 2; grid-row: 2; min-block-size: 40px; padding-block: 0.35rem 0; } } @media (prefers-reduced-motion: reduce) { .ds-demo-link, .ds-demo-card, .ds-arrow { transition: none; } .ds-demo-link:hover .ds-demo-card, .ds-demo-link:focus-visible .ds-demo-card, .ds-demo-link:hover .ds-arrow, .ds-demo-link:focus-visible .ds-arrow { translate: none; } }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Archivo de muestras",
+    "overview": "`DESIGN.md` describe solamente la galería `demo/index.html` y sus cinco páginas anfitrionas estáticas bajo `demo/`. El campo teal, el papel cálido y los acentos de arcilla, salvia y ocre enmarcan las muestras; Bodoni Moda da carácter a los títulos y Source Sans 3 mantiene legibles el texto y las etiquetas. Este lenguaje pertenece a la galería: no define el sistema visual del dashboard ni de la app propietaria.\n\nMarea, Shop, Portfolio, Studio y Fieldnotes conservan identidades visuales propias; sus paletas, tipografías y composiciones no se unifican con las del índice. Lo que comparten es el patrón de integración del widget y la presentación como páginas estáticas de ejemplo. La interacción de la galería se comunica con enlaces, subrayados y foco visible; la animación de entrada se ejecuta solo con `prefers-reduced-motion: no-preference`.",
+    "keyCharacteristics": [
+      "El índice reúne cinco contextos anfitriones para comparar cómo encaja el widget.",
+      "En escritorio amplio, las cinco muestras ocupan una fila; en móvil, la lista pasa a una columna.",
+      "La paleta y la tipografía de la galería no se aplican como sistema común a los cinco anfitriones.",
+      "El foco y los enlaces indican interacción; la animación respeta la preferencia de movimiento reducido."
+    ],
+    "rules": [],
+    "dos": [
+      "Do: Limita esta paleta, Bodoni Moda y Source Sans 3 a la galería `demo/index.html`.",
+      "Do: Mantén Marea, Shop, Portfolio, Studio y Fieldnotes como ejemplos estáticos con identidades propias.",
+      "Do: Conserva el patrón de integración del widget como elemento común, no una paleta anfitriona compartida.",
+      "Do: Mantén visibles los estados de foco y enlace, y ejecuta la animación de entrada solo cuando `prefers-reduced-motion: no-preference`."
+    ],
+    "donts": [
+      "Don't: Presentes este sistema como el lenguaje visual del dashboard o de la app propietaria.",
+      "Don't: Apliques la paleta de la galería a los cinco sitios anfitriones ni borres sus diferencias.",
+      "Don't: Añadas sombras de elevación a las tarjetas ni reproduzcas la animación de entrada cuando `prefers-reduced-motion: reduce`."
+    ]
+  }
+}

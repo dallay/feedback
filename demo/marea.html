@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-type="software" data-site-kind="software">
+<html lang="en" class="m-enter" data-type="software" data-site-kind="software">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -513,6 +513,7 @@
                 }
 
                 .hero {
+                    row-gap: 0.5rem;
                     padding-block-start: 3rem;
                 }
 
@@ -525,8 +526,14 @@
                     transform: none;
                 }
 
+                .preview-title {
+                    margin-block-end: 0.75rem;
+                }
+
                 .preview-row {
                     gap: 0.5rem;
+                    padding-top: 0.6rem;
+                    padding-bottom: 0.6rem;
                 }
 
                 .preview-row strong {
@@ -552,6 +559,7 @@
                 }
             }
         </style>
+        <link rel="stylesheet" href="motion.css">
     </head>
     <body>
         <header class="shell site-header">
@@ -572,7 +580,7 @@
         </header>
 
         <main id="main" class="shell" tabindex="-1">
-            <section id="home" class="hero" aria-labelledby="hero-title">
+            <section id="home" class="hero" data-enter aria-labelledby="hero-title">
                 <div class="hero-copy">
                     <h1 id="hero-title">Project workspace for teams.</h1>
                     <p>Keep project notes beside the work. Visitors can send feedback in 4 categories.</p>

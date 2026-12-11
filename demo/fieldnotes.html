@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-type="service" data-site-kind="other" data-site="publication">
+<html lang="en" class="m-enter" data-type="service" data-site-kind="other" data-site="publication">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -60,11 +60,12 @@
             @media (max-width: 700px) { .wrap { width: calc(100% - 2rem); } .masthead { align-items: flex-start; flex-direction: column; } nav { flex-wrap: wrap; gap: 0.8rem 1rem; } .lead { min-height: min(820px, calc(100dvh - 40px)); grid-template-columns: 1fr; grid-template-rows: auto auto auto; gap: 1.2rem; } .lead h1 { grid-column: 1; grid-row: 1; max-width: 14ch; } .lead-copy { grid-column: 1; grid-row: 2; } .lead-art { min-height: 220px; grid-column: 1; grid-row: 3; } .story { grid-template-columns: 1fr; gap: 1.2rem; } .story-art { min-height: 180px; } }
             @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
         </style>
+        <link rel="stylesheet" href="motion.css">
     </head>
     <body>
         <header class="wrap masthead"><a class="skip-link" href="#main">Skip to content</a><a class="brand" href="fieldnotes.html" aria-current="page">Journal</a><nav aria-label="Publication navigation"><a href="#latest">Latest</a><a href="#about">About</a><a class="back" href="index.html">All demos</a></nav></header>
         <main class="wrap" id="main" tabindex="-1">
-            <section class="lead" aria-labelledby="publication-title"><h1 id="publication-title">Journal for designers and makers.</h1><div class="lead-copy"><p>This journal presents long-form design stories. Readers can send feedback in 4 categories.</p><a class="lead-action" href="#latest">Read latest stories</a></div><div class="lead-art" role="img" aria-label="A printed letter J inside a field of editorial rules"><svg aria-hidden="true" viewBox="0 0 200 120"><path d="M12 30h176M20 60h160M30 90h140" fill="none" stroke="currentColor" stroke-width="1" /></svg><span aria-hidden="true">J</span></div></section>
+            <section class="lead" data-enter aria-labelledby="publication-title"><h1 id="publication-title">Journal for designers and makers.</h1><div class="lead-copy"><p>This journal presents long-form design stories. Readers can send feedback in 4 categories.</p><a class="lead-action" href="#latest">Read latest stories</a></div><div class="lead-art" role="img" aria-label="A printed letter J inside a field of editorial rules"><svg aria-hidden="true" viewBox="0 0 200 120"><path d="M12 30h176M20 60h160M30 90h140" fill="none" stroke="currentColor" stroke-width="1" /></svg><span aria-hidden="true">J</span></div></section>
             <article class="story" id="about"><div><h2>Reader feedback</h2><p>Use the feedback button to ask a question, point out a problem, or share a note about the reading experience.</p></div><div class="story-art" role="img" aria-label="Three editorial rules on a printed page"><svg aria-hidden="true" viewBox="0 0 200 120"><path d="M16 28h168M16 60h150M16 92h174" fill="none" stroke="#a83e28" stroke-width="1.5" /></svg></div></article>
             <section class="latest" id="latest" aria-labelledby="latest-title"><h2 id="latest-title">Journal topics</h2><article class="article"><h3>Design</h3></article><article class="article"><h3>Materials</h3></article><article class="article"><h3>Culture</h3></article></section>
             <details class="setup"><summary>Set up the widget on this page</summary><div class="setup-content"><p>Serve the demo over HTTP, allow its exact origin in your project, and replace the project ID and loader URL if needed.</p><code class="snippet">&lt;script src="http://127.0.0.1:9305/feedback-loader.js" data-project-id="1" data-locale="en" async&gt;&lt;/script&gt;</code></div></details>

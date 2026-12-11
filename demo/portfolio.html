@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-type="service" data-site-kind="other" data-site="portfolio">
+<html lang="en" class="m-enter" data-type="service" data-site-kind="other" data-site="portfolio">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -65,11 +65,12 @@
             @media (max-width: 480px) { .work-grid { grid-template-columns: 1fr; } .work-piece { min-height: 230px; } }
             @media (prefers-reduced-motion: reduce) { .hero-link { transition-property: color, background-color; } }
         </style>
+        <link rel="stylesheet" href="motion.css">
     </head>
     <body>
         <header class="wrap"><a class="skip-link" href="#main">Skip to content</a><a class="brand" href="portfolio.html" aria-current="page">Selected work</a><nav aria-label="Portfolio navigation"><a href="#work">Work</a><a href="#setup">Widget setup</a><a class="back" href="index.html">All demos</a></nav></header>
         <main class="wrap" id="main" tabindex="-1">
-            <section class="hero" aria-labelledby="portfolio-title">
+            <section class="hero" data-enter aria-labelledby="portfolio-title">
                 <div><h1 id="portfolio-title">Creative portfolio for designers.</h1><p class="lede">Visitors can ask about a project or send feedback in 4 categories.</p><a class="hero-link" href="#work">View selected work <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none"><path d="M3 13 13 3M5 3h8v8" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4" /></svg></a></div>
                 <div class="canvas" role="img" aria-label="Typography and geometric forms for a creative project"><div class="canvas-art" aria-hidden="true"><span class="canvas-word">FORM<br>FOLLOWS</span><span class="canvas-line"></span><span class="canvas-circle"></span></div></div>
             </section>

@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630">
+    <title>Five Feedback widget demo contexts</title>
+    <rect width="1200" height="630" fill="#193b43" />
+    <text x="72" y="116" fill="#f8f2e7" font-family="Bodoni Moda, Georgia, serif" font-size="68">Feedback widget demos</text>
+    <text x="74" y="163" fill="#e6d9bb" font-family="Arial, sans-serif" font-size="25">Five host-site contexts for site owners</text>
+    <g transform="translate(72 220)">
+        <rect width="198" height="300" fill="#e7d8c0" />
+        <rect x="22" y="28" width="154" height="194" fill="#d8c38b" />
+        <path d="M44 76h108M44 100h108M44 124h92" stroke="#193b43" stroke-width="3" />
+        <text x="22" y="266" fill="#193b43" font-family="Arial, sans-serif" font-size="23">Marea</text>
+        <text x="22" y="291" fill="#193b43" font-family="Arial, sans-serif" font-size="15">SaaS workspace</text>
+    </g>
+    <g transform="translate(304 220)">
+        <rect width="198" height="300" fill="#bd4a32" />
+        <rect x="28" y="28" width="142" height="194" fill="#8d3528" />
+        <rect x="48" y="50" width="102" height="150" fill="#f8f2e7" />
+        <circle cx="99" cy="125" r="24" fill="#bd4a32" />
+        <text x="22" y="266" fill="#ffffff" font-family="Arial, sans-serif" font-size="23">Shop</text>
+        <text x="22" y="291" fill="#ffffff" font-family="Arial, sans-serif" font-size="15">Online store</text>
+    </g>
+    <g transform="translate(536 220)">
+        <rect width="198" height="300" fill="#416258" />
+        <circle cx="99" cy="122" r="72" fill="none" stroke="#f8f2e7" stroke-width="2" />
+        <rect x="62" y="57" width="74" height="130" fill="#d8c38b" transform="rotate(8 99 122)" />
+        <text x="22" y="266" fill="#ffffff" font-family="Arial, sans-serif" font-size="23">Portfolio</text>
+        <text x="22" y="291" fill="#ffffff" font-family="Arial, sans-serif" font-size="15">Creative work</text>
+    </g>
+    <g transform="translate(768 220)">
+        <rect width="198" height="300" fill="#d8c38b" />
+        <rect x="28" y="44" width="142" height="148" fill="#f8f2e7" stroke="#193b43" stroke-width="2" />
+        <path d="M56 44v148M84 44v148M112 44v148M140 44v148M28 73h142M28 102h142M28 131h142M28 160h142" stroke="#193b43" stroke-width="1" />
+        <text x="22" y="266" fill="#193b43" font-family="Arial, sans-serif" font-size="23">Studio</text>
+        <text x="22" y="291" fill="#193b43" font-family="Arial, sans-serif" font-size="15">Booking app</text>
+    </g>
+    <g transform="translate(1000 220)">
+        <rect width="128" height="300" fill="#f8f2e7" />
+        <rect x="18" y="72" width="92" height="1" fill="#193b43" />
+        <rect x="18" y="96" width="92" height="1" fill="#193b43" />
+        <rect x="18" y="120" width="92" height="1" fill="#193b43" />
+        <rect x="18" y="144" width="92" height="1" fill="#193b43" />
+        <text x="16" y="266" fill="#193b43" font-family="Arial, sans-serif" font-size="23">Journal</text>
+        <text x="16" y="291" fill="#193b43" font-family="Arial, sans-serif" font-size="15">Editorial</text>
+    </g>
+</svg>

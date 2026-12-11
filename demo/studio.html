@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-type="software" data-site-kind="software" data-site="studio">
+<html lang="en" class="m-enter" data-type="software" data-site-kind="software" data-site="studio">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -58,11 +58,12 @@
             @media (max-width: 680px) { .wrap { width: calc(100% - 2rem); } header { align-items: flex-start; flex-direction: column; justify-content: center; gap: 0.5rem; padding-block: 0.9rem; } nav { gap: 1rem; } .studio-hero { min-height: auto; grid-template-columns: 1fr; grid-template-rows: auto auto auto; gap: 1rem; padding-top: 1rem; } .intro { grid-column: 1; grid-row: 1; max-width: 700px; } .booking-title { grid-column: 1; grid-row: 2; margin-top: 1.5rem; } .booking { grid-column: 1; grid-row: 3; grid-template-columns: 1fr; } .setup { grid-column: 1; } .calendar { gap: 0.3rem; } .calendar span { min-block-size: 38px; } }
             @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
         </style>
+        <link rel="stylesheet" href="motion.css">
     </head>
     <body>
         <header class="wrap"><a class="skip-link" href="#main">Skip to content</a><a class="brand" href="studio.html" aria-current="page">Studio sessions</a><nav aria-label="Studio navigation"><a href="#sessions">Sessions</a><a href="#calendar">Calendar</a><a href="#setup">Widget setup</a><a class="back" href="index.html">All demos</a></nav></header>
         <main class="wrap" id="main" tabindex="-1">
-            <section class="studio-hero" aria-labelledby="studio-title">
+            <section class="studio-hero" data-enter aria-labelledby="studio-title">
                 <div class="intro"><h1 id="studio-title">Booking software for studios.</h1><p>This interface pairs session types and a calendar. The widget supports 4 feedback categories.</p><a class="studio-action" href="#sessions">See session types</a></div>
                 <h2 class="booking-title" id="sessions">Booking preview</h2>
                 <div class="booking">

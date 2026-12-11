@@ -1,0 +1,15 @@
+@keyframes material-entry {
+    from {
+        translate: 0 0.65rem;
+    }
+
+    to {
+        translate: 0 0;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    html.m-enter [data-enter] {
+        animation: material-entry 320ms cubic-bezier(0.2, 0, 0, 1) both;
+    }
+}
