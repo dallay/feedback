@@ -2,9 +2,9 @@
 <html lang="en" data-type="service" data-site-kind="other" data-site="portfolio">
     <head>
         <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
         <meta name="text-scale" content="scale">
-        <meta name="theme-color" content="#f5f2ea">
+        <meta name="theme-color" content="#edf1ec">
         <link rel="icon" href="favicon.svg" type="image/svg+xml">
         <meta name="page-type" content="service">
         <meta name="site-kind" content="other">
@@ -13,7 +13,7 @@
         <style>
             @font-face { font-family: "Barlow Condensed"; font-style: normal; font-weight: 700; font-display: swap; src: url("fonts/barlow-condensed-700-latin.woff2") format("woff2"); }
             @font-face { font-family: "Source Sans 3"; font-style: normal; font-weight: 400 700; font-display: swap; src: url("fonts/source-sans-3-latin.woff2") format("woff2"); }
-            :root { color-scheme: light; --paper: #f5f2ea; --ink: #20231f; --muted: #60645d; --line: #d4d5cc; --accent: #d5ef66; }
+            :root { color-scheme: light; --paper: #edf1ec; --ink: #20231f; --muted: #565f59; --line: #d4d5cc; --accent: #d5ef66; }
             * { box-sizing: border-box; }
             body { margin: 0; background: var(--paper); color: var(--ink); font-family: "Source Sans 3", sans-serif; line-height: 1.55; }
             a { color: inherit; }
@@ -23,11 +23,12 @@
             .wrap { width: min(1120px, calc(100% - 3rem)); margin-inline: auto; }
             header { display: flex; align-items: center; justify-content: space-between; min-height: 78px; border-bottom: 1px solid var(--line); }
             .brand { display: inline-flex; min-block-size: 44px; align-items: center; font-weight: 700; letter-spacing: -0.02em; text-decoration: none; }
+            .brand[aria-current="page"] { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 0.35em; }
             nav { display: flex; gap: 1.5rem; font-size: 0.88rem; }
             nav a { display: inline-flex; min-block-size: 44px; align-items: center; text-underline-offset: 0.25em; }
             .back { font-weight: 700; }
-            main { padding-block: clamp(3rem, 7vw, 6rem); }
-            .hero { display: grid; min-height: min(760px, calc(100svh - 120px)); grid-template-columns: minmax(0, 1.05fr) minmax(270px, 0.95fr); align-items: center; gap: 3rem; }
+            main { padding-block: clamp(2rem, 4vw, 3rem) 6rem; }
+            .hero { display: grid; min-height: min(760px, calc(100svh - 120px)); grid-template-columns: minmax(0, 1.05fr) minmax(270px, 0.95fr); align-items: start; gap: 3rem; padding-top: 2rem; }
             h1, h2, p { margin-block-start: 0; }
             h1, h2, h3 { font-family: "Barlow Condensed", sans-serif; font-weight: 700; letter-spacing: -0.025em; text-wrap: balance; }
             p { text-wrap: pretty; }
@@ -35,7 +36,7 @@
             .lede { max-width: 40ch; margin-bottom: 1.6rem; color: var(--muted); font-size: 1.05rem; }
             .hero-link { display: inline-flex; min-height: 48px; align-items: center; gap: 0.6rem; padding-inline: 1rem; border: 1px solid var(--ink); border-radius: 999px; font-weight: 650; text-decoration: none; transition: background-color 150ms ease, color 150ms ease; }
             .hero-link:hover { background: var(--ink); color: white; }
-            .canvas { position: relative; display: grid; min-height: 420px; place-items: center; overflow: hidden; background: #d5ef66; }
+            .canvas { position: relative; display: grid; min-height: min(640px, calc(100svh - 220px)); place-items: center; overflow: hidden; background: #d5ef66; }
             .canvas::before { position: absolute; width: 72%; aspect-ratio: 1; border: 1px solid var(--ink); border-radius: 50%; content: ""; }
             .canvas-art { position: relative; display: flex; width: 66%; min-height: 250px; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.25rem; background: var(--paper); box-shadow: 12px 16px 28px rgb(32 35 31 / 14%); rotate: -4deg; }
             .canvas-word { position: relative; z-index: 1; font-family: "Barlow Condensed", sans-serif; font-size: clamp(2.4rem, 5vw, 4.5rem); font-weight: 700; letter-spacing: -0.025em; line-height: 0.78; }
@@ -51,7 +52,8 @@
             .piece-composition { position: absolute; inset: 1.5rem 1.5rem auto auto; display: flex; width: 38%; height: 45%; align-items: center; justify-content: center; }
             .piece-composition::before { position: absolute; width: 80%; aspect-ratio: 1; border: 1px solid currentColor; border-radius: 50%; content: ""; }
             .piece-shape { position: relative; width: 52%; height: 76%; border: 1px solid currentColor; background: #f5f2ea; rotate: 7deg; }
-            .work-piece--reading .piece-shape { width: 72%; height: 56%; border: 0; background: repeating-linear-gradient(to bottom, currentColor 0 1px, transparent 1px 9px); rotate: -8deg; }
+            .piece-lines { position: relative; width: 72%; height: 56%; color: currentColor; rotate: -8deg; }
+            .piece-lines path { fill: none; stroke: currentColor; stroke-width: 1.2; }
             .work-piece h3 { position: relative; z-index: 1; max-width: 9ch; margin: auto 0 0; font-size: clamp(2rem, 4vw, 3.6rem); line-height: 0.98; }
             .setup { margin-top: 4rem; padding-top: 1.2rem; border-top: 1px solid var(--line); }
             summary { display: flex; width: fit-content; min-block-size: 44px; align-items: center; cursor: pointer; font-weight: 700; text-underline-offset: 0.25em; }
@@ -59,7 +61,7 @@
             .snippet { display: block; padding: 0.85rem; background: #e7e5dd; color: var(--ink); overflow-wrap: anywhere; }
             footer { padding-block: 1.3rem 2rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.8rem; }
             footer a { display: inline-flex; min-block-size: 44px; align-items: center; }
-            @media (max-width: 700px) { .wrap { width: calc(100% - 2rem); } header { align-items: flex-start; flex-direction: column; justify-content: center; gap: 0.5rem; padding-block: 0.8rem; } nav { gap: 1rem; } .hero { grid-template-columns: 1fr; } .canvas { min-height: 300px; } .canvas-art { min-height: 190px; } .work-head { align-items: flex-start; flex-direction: column; gap: 0.6rem; } }
+            @media (max-width: 700px) { .wrap { width: calc(100% - 2rem); } header { align-items: flex-start; flex-direction: column; justify-content: center; gap: 0.5rem; padding-block: 0.8rem; } nav { gap: 1rem; } .hero { min-height: auto; grid-template-columns: 1fr; padding-top: 1rem; } .canvas { min-height: 300px; } .canvas-art { min-height: 190px; } .work-head { align-items: flex-start; flex-direction: column; gap: 0.6rem; } }
             @media (max-width: 480px) { .work-grid { grid-template-columns: 1fr; } .work-piece { min-height: 230px; } }
             @media (prefers-reduced-motion: reduce) { .hero-link { transition-property: color, background-color; } }
         </style>
@@ -68,13 +70,13 @@
         <header class="wrap"><a class="skip-link" href="#main">Skip to content</a><a class="brand" href="portfolio.html" aria-current="page">Selected work</a><nav aria-label="Portfolio navigation"><a href="#work">Work</a><a href="#setup">Widget setup</a><a class="back" href="index.html">All demos</a></nav></header>
         <main class="wrap" id="main" tabindex="-1">
             <section class="hero" aria-labelledby="portfolio-title">
-                <div><h1 id="portfolio-title">Design work for digital products.</h1><p class="lede">A place for visitors to ask about a project or share a response to the work.</p><a class="hero-link" href="#work">View selected work <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none"><path d="M3 13 13 3M5 3h8v8" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4" /></svg></a></div>
+                <div><h1 id="portfolio-title">Creative portfolio for designers.</h1><p class="lede">Visitors can ask about a project or send feedback in one of four categories.</p><a class="hero-link" href="#work">View selected work <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none"><path d="M3 13 13 3M5 3h8v8" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4" /></svg></a></div>
                 <div class="canvas" role="img" aria-label="Typography and geometric forms for a creative project"><div class="canvas-art" aria-hidden="true"><span class="canvas-word">FORM<br>FOLLOWS</span><span class="canvas-line"></span><span class="canvas-circle"></span></div></div>
             </section>
-            <section class="work" id="work" aria-labelledby="work-title"><div class="work-head"><h2 id="work-title">Selected work</h2></div><div class="work-grid"><article class="work-piece work-piece--forms" aria-labelledby="forms-title"><div class="piece-composition" aria-hidden="true"><span class="piece-shape"></span></div><h3 id="forms-title">Forms in motion.</h3></article><article class="work-piece work-piece--reading" aria-labelledby="reading-title"><div class="piece-composition" aria-hidden="true"><span class="piece-shape"></span></div><h3 id="reading-title">Lines for reading.</h3></article></div></section>
-            <details class="setup" id="setup"><summary>Set up the widget on this page</summary><div class="setup-content"><p>Use the demo server’s exact origin in the project settings. Replace the project ID and loader URL if your local values differ.</p><code class="snippet">&lt;script src="http://localhost:8000/feedback-loader.js" data-project-id="1" data-locale="en" async&gt;&lt;/script&gt;</code></div></details>
+            <section class="work" id="work" aria-labelledby="work-title"><div class="work-head"><h2 id="work-title">Selected work</h2></div><div class="work-grid"><article class="work-piece work-piece--forms" aria-labelledby="forms-title"><div class="piece-composition" aria-hidden="true"><span class="piece-shape"></span></div><h3 id="forms-title">Forms in motion.</h3></article><article class="work-piece work-piece--reading" aria-labelledby="reading-title"><div class="piece-composition" aria-hidden="true"><svg class="piece-lines" viewBox="0 0 160 120"><path d="M8 16h136M8 38h136M8 60h136M8 82h136M8 104h136" /></svg></div><h3 id="reading-title">Lines for reading.</h3></article></div></section>
+            <details class="setup" id="setup"><summary>Set up the widget on this page</summary><div class="setup-content"><p>Use the demo server’s exact origin in the project settings. Replace the project ID and loader URL if your local values differ.</p><code class="snippet">&lt;script src="http://127.0.0.1:9305/feedback-loader.js" data-project-id="1" data-locale="en" async&gt;&lt;/script&gt;</code></div></details>
         </main>
         <footer><div class="wrap"><a href="index.html">Back to all five demos</a></div></footer>
-        <script src="http://localhost:8000/feedback-loader.js" data-project-id="1" data-locale="en" async></script>
+        <script src="http://127.0.0.1:9305/feedback-loader.js" data-project-id="1" data-locale="en" async></script>
     </body>
 </html>
