@@ -24,7 +24,7 @@ Preparar una imagen OCI de producción y un proceso de release que publique vers
 - La CI construye y ejecuta el smoke test de la imagen `linux/amd64` en cada PR y push a `main`.
 - La construcción y el smoke test tienen comandos reproducibles y evidencia real.
 
-**Evidencia:** bloqueado por Docker/Buildx; la imagen de esta tarea no se construyó.
+**Evidencia local:** Docker/Buildx no permitió construir la imagen en esta máquina; la construcción y el smoke test sí pasaron en CI para `linux/amd64`.
 
 - `bash -n scripts/container-smoke.sh` terminó con código 0; solo valida sintaxis, no ejecución.
 - `docker build --tag feedback:junie-rpi001-20261212 --build-arg BUILD_VERSION=local --build-arg BUILD_REVISION=working-tree .` excedió 1200 segundos; no se produjo la imagen con ese tag.
@@ -49,10 +49,11 @@ Preparar una imagen OCI de producción y un proceso de release que publique vers
 
 **Requisitos externos:** configurar `APP_ID`, `APP_PRIVATE_KEY`, `DOCKERHUB_USERNAME` y `DOCKERHUB_TOKEN`; confirmar que el namespace de Docker Hub existe; activar `RELEASE_PUBLICATION_ENABLED` solo después de validar la configuración y hacer pública la imagen de GHCR tras su primera publicación, si hace falta.
 
-**Evidencia:** validaciones estáticas pasadas; la CI construyó la imagen, pero `/login` sigue devolviendo `400` y requiere diagnóstico.
+**Evidencia:** validaciones estáticas y CI de contenedor pasadas; publicación externa pendiente.
 
 - `actionlint .github/workflows/ci.yml .github/workflows/release.yml .github/workflows/release-please.yml`, `shellcheck -S warning scripts/container-smoke.sh`, `bash -n scripts/container-smoke.sh`, el parseo YAML con Ruby y el parseo JSON con Node terminaron correctamente.
-- Dos ejecuciones de CI de la PR #31 construyeron la imagen y respondieron `200` en `/up`; `/login` devolvió `400`, incluso con `Accept: text/html`. El smoke ahora envía `Host: localhost`, coherente con `APP_URL`, y registra solo el texto visible del error; la siguiente ejecución está pendiente.
+- La ejecución `48971147403` de la PR #31 construyó la imagen y el smoke registró: `GET /up and /login returned HTTP 200`.
+- `gh pr checks 31 --repo dallay/feedback --watch` confirmó que todos los checks remotos pasaron, incluido SonarCloud. CodeRabbit quedó omitido.
 - `gh workflow list --repo dallay/feedback` no muestra `Release`: el workflow y los demás cambios siguen sin integrarse en GitHub.
 - `gh release list` no encontró releases existentes; las listas de secretos y variables a nivel del repositorio están vacías.
 - No se creó un release ni se publicó una imagen; la ejecución requiere integrar el workflow, configurar los secretos, activar `RELEASE_PUBLICATION_ENABLED=true` y publicar un release.
@@ -68,8 +69,8 @@ Preparar una imagen OCI de producción y un proceso de release que publique vers
 ## Progreso
 
 - Diseño revisado y aprobado.
-- `RPI-001` permanece pendiente: la construcción local está bloqueada y la respuesta `400` de `/login` todavía no tiene causa confirmada.
+- `RPI-001` está validado en CI para `linux/amd64`; la construcción local y la publicación multiarch siguen sin verificarse.
 - `RPI-002` está implementado en la PR #31; SonarCloud pasó después de separar Release Please del workflow de publicación. La publicación todavía no se ha probado.
 - No se ha ejecutado ningún release ni publicación de imagen.
 - No hay secretos ni variables a nivel del repositorio y no existen releases publicados.
-- Próximo paso: comprobar la nueva CI de la PR #31; después de integrarla, configurar secretos y variable, ejecutar el primer release y verificar la imagen publicada. La construcción local sigue bloqueada por Docker/Buildx; Compose/Dokploy y el piloto real quedan pendientes.
+- Próximo paso: revisar e integrar la PR #31; después, configurar secretos y variable, ejecutar el primer release y verificar la imagen publicada. La construcción local sigue bloqueada por Docker/Buildx; Compose/Dokploy y el piloto real quedan pendientes.
