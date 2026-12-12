@@ -42,4 +42,28 @@ Automated checks are not a full accessibility audit.
 Lighthouse CI audits the local static build in Chrome using three mobile runs. The gate requires
 a median performance score of at least 95, median cumulative layout shift of at most 0.02, and
 accessibility, best practices, and SEO scores of 100 in all three runs. Reports are kept as
-GitHub Actions artifacts; nothing is deployed or uploaded to a public report host.
+GitHub Actions artifacts and are not uploaded to a public report host.
+
+## Production deployment
+
+GitHub Actions is the only publisher. The **Landing** workflow builds and verifies the Astro site
+on pull requests and on relevant pushes to `main`. It can also be started manually from `main`.
+The deployment job sends the exact verified `landing/dist` artifact to Cloudflare Pages. No Rust
+service, API, database or production credentials are used by the build or the PR checks.
+
+One-time setup:
+
+1. Create a dedicated Cloudflare Pages **Direct Upload** project with production branch `main`.
+   Do not enable a second deployment integration.
+2. Create the GitHub environment `landing-production` and restrict it to `main`. Add
+   `CLOUDFLARE_ACCOUNT_ID` as an environment variable and `CLOUDFLARE_API_TOKEN` as an environment
+   secret. Follow [Cloudflare's CI guide](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/);
+   the token only needs **Cloudflare Pages: Edit** on the chosen account, not DNS permissions.
+3. Set the repository Actions variable `LANDING_PAGES_PROJECT` to the project name to enable
+   production deployment. If it is unset, CI still verifies and packages the site.
+4. Run **Landing** on `main`. After the production deployment passes its smoke checks, add the
+   agreed subdomain in the Pages project's **Custom domains** section. Verify its TLS and the
+   response through the actual domain. Keep the existing wildcard DNS and unrelated hosts intact.
+
+Rollback from **Deployments** in the Pages project. Let a corrected commit pass **Landing** before
+publishing again. Remove `LANDING_PAGES_PROJECT` if automated production deployment must stop.
