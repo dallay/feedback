@@ -104,6 +104,7 @@ jobs:
           test -s dist/index.html
           test -s dist/404.html
           test -s dist/mark.svg
+          test -s dist/favicon.svg
       - name: Publish static artifact
         id: deploy
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
@@ -123,5 +124,7 @@ jobs:
           cmp dist/index.html published.html
           curl --fail --silent --show-error --retry 4 --retry-all-errors --max-time 15 "$base/mark.svg" -o published-mark.svg
           cmp dist/mark.svg published-mark.svg
+          curl --fail --silent --show-error --retry 4 --retry-all-errors --max-time 15 "$base/favicon.svg" -o published-favicon.svg
+          cmp dist/favicon.svg published-favicon.svg
           status=$(curl --silent --show-error --max-time 15 --output /dev/null --write-out '%{http_code}' "$base/margindrop-not-found-smoke")
           test "$status" = 404

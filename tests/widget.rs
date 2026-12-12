@@ -17,7 +17,8 @@ async fn widget_allows_framing_only_from_saved_origins(app: Application) -> lara
         .assert_ok()
         .assert_header_contains("content-security-policy", "frame-ancestors https://customer.example")
         .assert_header_missing("x-frame-options")
-        .assert_header("x-content-type-options", "nosniff");
+        .assert_header("x-content-type-options", "nosniff")
+        .assert_dont_see_html("rel=\"manifest\"");
 
     Ok(())
 }

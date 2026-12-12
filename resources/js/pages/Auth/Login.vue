@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3';
+import BrandMark from '@/components/BrandMark.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
@@ -26,6 +27,7 @@ function submit(): void {
     <main class="flex min-h-screen items-center justify-center bg-background px-6 py-12 text-foreground">
         <Card class="w-full max-w-md">
             <CardHeader>
+                <BrandMark class="mb-2" />
                 <CardTitle class="text-2xl">{{ t('auth.welcome') }}</CardTitle>
                 <CardDescription>{{ t('auth.description') }}</CardDescription>
             </CardHeader>
