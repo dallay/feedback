@@ -132,6 +132,22 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  container-image:
+    name: Build and smoke-test container
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build production image
+        run: docker build --platform linux/amd64 --tag feedback:ci .
+
+      - name: Smoke-test production image
+        run: bash scripts/container-smoke.sh feedback:ci
+
   upload-coverage:
     name: Upload coverage to Codecov
     needs: verify
