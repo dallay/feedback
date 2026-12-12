@@ -4,7 +4,7 @@
 /.taste-skill/
 /.impeccable/
 /demo/.taste-skill/
-
+/.agents/rpi/
 .env
 .env.*
 !.env.example
@@ -21,6 +21,7 @@
 *.log
 .DS_Store
 Thumbs.db
+
 # START AI Agent Symlinks
 .agents/skills/*.bak
 .claude/commands
