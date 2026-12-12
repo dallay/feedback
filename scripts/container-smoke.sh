@@ -49,6 +49,7 @@ for (( attempt = 1; attempt <= 60; attempt++ )); do
     up_status="$(curl --silent --max-time 2 --output /dev/null --write-out '%{http_code}' "${base_url}/up" || true)"
     login_response="$(curl --silent --max-time 2 \
         --header 'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' \
+        --header 'Host: localhost' \
         --write-out '\n%{http_code}' "${base_url}/login" || true)"
     login_status="${login_response##*$'\n'}"
     login_body="${login_response%$'\n'*}"
@@ -64,9 +65,13 @@ docker logs "$container" >&2
 printf 'Container smoke test failed: /up returned HTTP %s; /login returned HTTP %s.\n' \
     "${up_status:-no response}" "${login_status:-no response}" >&2
 if [[ -n "$login_body" ]]; then
-    printf 'Login response body (first 3000 bytes): ' >&2
-    login_body_excerpt="${login_body:0:3000}"
-    printf '%s' "$login_body_excerpt" | tr '\n' ' ' >&2
+    printf 'Login response message: ' >&2
+    login_body_excerpt="$(printf '%s' "$login_body" \
+        | tr '\n' ' ' \
+        | sed -E 's#<style[^>]*>.*</style>##; s#<[^>]+># #g; s/&[^;]+;/ /g' \
+        | tr -s '[:space:]' ' ' \
+        | cut -c1-500)"
+    printf '%s' "$login_body_excerpt" >&2
     printf '\n' >&2
 fi
 exit 1

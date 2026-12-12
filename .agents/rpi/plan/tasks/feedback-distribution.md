@@ -52,7 +52,7 @@ Preparar una imagen OCI de producción y un proceso de release que publique vers
 **Evidencia:** validaciones estáticas pasadas; la CI construyó la imagen, pero `/login` sigue devolviendo `400` y requiere diagnóstico.
 
 - `actionlint .github/workflows/ci.yml .github/workflows/release.yml .github/workflows/release-please.yml`, `shellcheck -S warning scripts/container-smoke.sh`, `bash -n scripts/container-smoke.sh`, el parseo YAML con Ruby y el parseo JSON con Node terminaron correctamente.
-- Dos ejecuciones de CI de la PR #31 construyeron la imagen y respondieron `200` en `/up`; `/login` devolvió `400`, incluso con `Accept: text/html`. El smoke ahora registra un fragmento acotado del cuerpo de respuesta; la siguiente ejecución está pendiente.
+- Dos ejecuciones de CI de la PR #31 construyeron la imagen y respondieron `200` en `/up`; `/login` devolvió `400`, incluso con `Accept: text/html`. El smoke ahora envía `Host: localhost`, coherente con `APP_URL`, y registra solo el texto visible del error; la siguiente ejecución está pendiente.
 - `gh workflow list --repo dallay/feedback` no muestra `Release`: el workflow y los demás cambios siguen sin integrarse en GitHub.
 - `gh release list` no encontró releases existentes; las listas de secretos y variables a nivel del repositorio están vacías.
 - No se creó un release ni se publicó una imagen; la ejecución requiere integrar el workflow, configurar los secretos, activar `RELEASE_PUBLICATION_ENABLED=true` y publicar un release.
