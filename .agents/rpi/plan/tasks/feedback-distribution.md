@@ -51,7 +51,7 @@ Preparar una imagen OCI de producción y un proceso de release que publique vers
 
 **Evidencia:** validaciones estáticas pasadas; CI de contenedor y publicación externa pendientes.
 
-- `actionlint .github/workflows/ci.yml .github/workflows/release.yml`, `shellcheck -S warning scripts/container-smoke.sh`, `bash -n scripts/container-smoke.sh`, el parseo YAML con Ruby y el parseo JSON con Node terminaron correctamente.
+- `actionlint .github/workflows/ci.yml .github/workflows/release.yml .github/workflows/release-please.yml`, `shellcheck -S warning scripts/container-smoke.sh`, `bash -n scripts/container-smoke.sh`, el parseo YAML con Ruby y el parseo JSON con Node terminaron correctamente.
 - `gh run list` confirmó que el SHA actual `2ea39b83ac5c8de041b0f25f72c7de6d572732b7` tiene una ejecución `CI` exitosa en `main`; la consulta usa los mismos filtros del workflow.
 - `gh workflow list --repo dallay/feedback` no muestra `Release`: el workflow y los demás cambios siguen sin integrarse en GitHub.
 - `gh release list` no encontró releases existentes; las listas de secretos y variables a nivel del repositorio están vacías.
