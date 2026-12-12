@@ -47,9 +47,11 @@ host_port="$(docker inspect --format '{{(index (index .NetworkSettings.Ports "80
 base_url="http://127.0.0.1:${host_port}"
 for (( attempt = 1; attempt <= 60; attempt++ )); do
     up_status="$(curl --silent --max-time 2 --output /dev/null --write-out '%{http_code}' "${base_url}/up" || true)"
-    login_status="$(curl --silent --max-time 2 \
+    login_response="$(curl --silent --max-time 2 \
         --header 'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' \
-        --output /dev/null --write-out '%{http_code}' "${base_url}/login" || true)"
+        --write-out '\n%{http_code}' "${base_url}/login" || true)"
+    login_status="${login_response##*$'\n'}"
+    login_body="${login_response%$'\n'*}"
     if [[ "$up_status" == '200' && "$login_status" == '200' ]]; then
         printf 'Container smoke test passed for %s; GET /up and /login returned HTTP 200.\n' "$image"
         exit 0
@@ -61,4 +63,10 @@ done
 docker logs "$container" >&2
 printf 'Container smoke test failed: /up returned HTTP %s; /login returned HTTP %s.\n' \
     "${up_status:-no response}" "${login_status:-no response}" >&2
+if [[ -n "$login_body" ]]; then
+    printf 'Login response body (first 500 bytes): ' >&2
+    login_body_excerpt="${login_body:0:500}"
+    printf '%s' "$login_body_excerpt" | tr '\n' ' ' >&2
+    printf '\n' >&2
+fi
 exit 1
