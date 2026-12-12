@@ -262,3 +262,18 @@ test("the launcher matches the landing before the iframe can send its saved styl
   await expect(button).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await expect(button).toHaveCSS("border-radius", "16px");
 });
+
+test("the public landing has the new brand symbol and its own favicon", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const logo = page.getByRole("link", { name: "Margindrop home" }).first();
+  await expect(logo.locator("img")).toHaveAttribute("src", "/mark.svg");
+  const mark = await page.request.get("/mark.svg");
+  expect(mark.ok()).toBe(true);
+  expect(await mark.text()).toContain('id="nota-al-margen"');
+  await expect(
+    page.locator('link[rel="icon"][type="image/svg+xml"]'),
+  ).toHaveAttribute("href", "/favicon.svg");
+  await expect(page.locator('link[rel="manifest"]')).toHaveCount(0);
+});

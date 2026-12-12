@@ -3,7 +3,8 @@ import "../styles/landing.css";
 
 const repo = "https://github.com/dallay/feedback";
 const docs = `${repo}#embed-a-project`;
-const mark = `${import.meta.env.BASE_URL.replace(/\/?$/, "/")}mark.svg`;
+const assetBase = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+const mark = `${assetBase}mark.svg`;
 const title = "Margindrop — A private inbox for website feedback";
 const description = "Give visitors a place to report bugs or suggest changes without signing in. Read and sort the feedback in one private inbox.";
 const categories = ["Bug", "Feature request", "Question", "Praise"];
@@ -26,7 +27,8 @@ const rows = [
     <meta property="og:description" content={description} />
     <meta name="theme-color" content="#172821" />
     <meta http-equiv="Content-Security-Policy" content="form-action 'none'" />
-    <link rel="icon" type="image/svg+xml" href={mark} />
+    <link rel="icon" href={`${assetBase}favicon.ico`} sizes="any" />
+    <link rel="icon" type="image/svg+xml" href={`${assetBase}favicon.svg`} />
     <title>{title}</title>
   </head>
   <body>

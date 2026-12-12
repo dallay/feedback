@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
+import BrandMark from '@/components/BrandMark.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue';
@@ -14,6 +15,7 @@ import { t } from '@/i18n';
         </div>
         <Card class="w-full max-w-xl">
             <CardHeader>
+                <BrandMark class="mb-2" />
                 <CardTitle class="text-3xl tracking-tight">{{ t('welcome.title') }}</CardTitle>
                 <CardDescription>{{ t('welcome.description') }}</CardDescription>
             </CardHeader>

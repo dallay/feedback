@@ -170,3 +170,11 @@ Release Please prepara un release a partir de commits convencionales después de
 Antes de activar la publicación, configura estos secretos de GitHub Actions: `APP_ID`, `APP_PRIVATE_KEY`, `DOCKERHUB_USERNAME` y `DOCKERHUB_TOKEN`. Después configura la variable de repositorio `RELEASE_PUBLICATION_ENABLED` con el valor `true`. `GITHUB_TOKEN` se entrega automáticamente a GitHub Actions para publicar en GHCR. Haz pública la imagen de GHCR después de la primera publicación si GitHub la crea con visibilidad privada.
 
 Para repetir la publicación de un release existente, ejecuta el workflow **Release** manualmente con su tag `vX.Y.Z`. El workflow vuelve a verificar el commit y espera una CI exitosa para ese SHA exacto. Después de publicar la versión, calcula de nuevo cuál es la versión estable más alta disponible en ambos registros antes de actualizar `latest`.
+
+### Install the owner app
+
+In a browser that supports installing web apps, open your Margindrop instance and use its
+**Install** or **Add to Home Screen** action. The app opens the owner inbox in a standalone window;
+the same sign-in gate applies. The manifest is on the application origin, not the public marketing
+site or the embedded widget. No service worker, offline inbox cache, or push notifications are
+registered: use the app online.
