@@ -45,9 +45,11 @@ docker run --detach \
 
 host_port="$(docker inspect --format '{{(index (index .NetworkSettings.Ports "8000/tcp") 0).HostPort}}' "$container")"
 base_url="http://127.0.0.1:${host_port}"
-for (( attempt = 1; attempt <= 30; attempt++ )); do
+for (( attempt = 1; attempt <= 60; attempt++ )); do
     up_status="$(curl --silent --max-time 2 --output /dev/null --write-out '%{http_code}' "${base_url}/up" || true)"
-    login_status="$(curl --silent --max-time 2 --output /dev/null --write-out '%{http_code}' "${base_url}/login" || true)"
+    login_status="$(curl --silent --max-time 2 \
+        --header 'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' \
+        --output /dev/null --write-out '%{http_code}' "${base_url}/login" || true)"
     if [[ "$up_status" == '200' && "$login_status" == '200' ]]; then
         printf 'Container smoke test passed for %s; GET /up and /login returned HTTP 200.\n' "$image"
         exit 0

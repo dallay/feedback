@@ -49,10 +49,10 @@ Preparar una imagen OCI de producción y un proceso de release que publique vers
 
 **Requisitos externos:** configurar `APP_ID`, `APP_PRIVATE_KEY`, `DOCKERHUB_USERNAME` y `DOCKERHUB_TOKEN`; confirmar que el namespace de Docker Hub existe; activar `RELEASE_PUBLICATION_ENABLED` solo después de validar la configuración y hacer pública la imagen de GHCR tras su primera publicación, si hace falta.
 
-**Evidencia:** validaciones estáticas pasadas; CI de contenedor y publicación externa pendientes.
+**Evidencia:** validaciones estáticas pasadas; la CI construyó la imagen, pero el smoke test debe repetirse con el encabezado HTTP de navegador.
 
 - `actionlint .github/workflows/ci.yml .github/workflows/release.yml .github/workflows/release-please.yml`, `shellcheck -S warning scripts/container-smoke.sh`, `bash -n scripts/container-smoke.sh`, el parseo YAML con Ruby y el parseo JSON con Node terminaron correctamente.
-- `gh run list` confirmó que el SHA actual `2ea39b83ac5c8de041b0f25f72c7de6d572732b7` tiene una ejecución `CI` exitosa en `main`; la consulta usa los mismos filtros del workflow.
+- La CI de la PR #31 construyó la imagen y respondió `200` en `/up`; `/login` devolvió `400` porque el smoke test no enviaba `Accept: text/html`. La revisión añade el encabezado de navegador; la nueva ejecución está pendiente.
 - `gh workflow list --repo dallay/feedback` no muestra `Release`: el workflow y los demás cambios siguen sin integrarse en GitHub.
 - `gh release list` no encontró releases existentes; las listas de secretos y variables a nivel del repositorio están vacías.
 - No se creó un release ni se publicó una imagen; la ejecución requiere integrar el workflow, configurar los secretos, activar `RELEASE_PUBLICATION_ENABLED=true` y publicar un release.
@@ -68,8 +68,8 @@ Preparar una imagen OCI de producción y un proceso de release que publique vers
 ## Progreso
 
 - Diseño revisado y aprobado.
-- `RPI-001` permanece pendiente: la construcción local está bloqueada y el nuevo job `container-image` de la PR #31 todavía debe ejecutarse.
-- `RPI-002` está implementado en la PR #31 y validado estáticamente; el workflow todavía no está integrado en `main` ni activo en GitHub.
+- `RPI-001` permanece pendiente: la construcción local está bloqueada y el smoke test remoto debe repetirse con el encabezado `Accept` correcto.
+- `RPI-002` está implementado en la PR #31; SonarCloud pasó después de separar Release Please del workflow de publicación. La publicación todavía no se ha probado.
 - No se ha ejecutado ningún release ni publicación de imagen.
 - No hay secretos ni variables a nivel del repositorio y no existen releases publicados.
-- Próximo paso: comprobar la CI de la PR #31; después de integrarla, configurar secretos y variable, ejecutar el primer release y verificar la imagen publicada. La construcción local y el smoke test siguen bloqueados por Docker/Buildx; Compose/Dokploy y el piloto real quedan pendientes.
+- Próximo paso: comprobar la nueva CI de la PR #31; después de integrarla, configurar secretos y variable, ejecutar el primer release y verificar la imagen publicada. La construcción local sigue bloqueada por Docker/Buildx; Compose/Dokploy y el piloto real quedan pendientes.
