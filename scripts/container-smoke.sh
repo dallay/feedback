@@ -64,8 +64,8 @@ docker logs "$container" >&2
 printf 'Container smoke test failed: /up returned HTTP %s; /login returned HTTP %s.\n' \
     "${up_status:-no response}" "${login_status:-no response}" >&2
 if [[ -n "$login_body" ]]; then
-    printf 'Login response body (first 500 bytes): ' >&2
-    login_body_excerpt="${login_body:0:500}"
+    printf 'Login response body (first 3000 bytes): ' >&2
+    login_body_excerpt="${login_body:0:3000}"
     printf '%s' "$login_body_excerpt" | tr '\n' ' ' >&2
     printf '\n' >&2
 fi
