@@ -40,7 +40,8 @@ test("sample is keyboard-operable and stays in the browser", async ({
   expect(
     requests.filter(
       ([method, url]) =>
-        method !== "GET" || new URL(url).origin !== localOrigin,
+        new URL(url).origin !== localOrigin ||
+        (method !== "GET" && !(method === "HEAD" && url === `${localOrigin}/`)),
     ),
   ).toEqual([]);
 });
@@ -70,6 +71,69 @@ test("automated WCAG 2.1 AA scan passes before and after submission", async ({
   }
 });
 
+test("embed shows the configured HTTPS origin without rebuilding", async ({
+  page,
+}) => {
+  let origin = "https://widgets-one.example";
+  await page.route("**/", async (route) => {
+    if (route.request().method() !== "HEAD") {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      headers: { "x-margindrop-widget-origin": origin },
+    });
+  });
+  const snippet = page.locator("#widget-embed");
+  await page.goto("/");
+  await expect(snippet).toContainText(
+    "https://widgets-one.example/feedback-loader.js",
+  );
+  origin = "https://widgets-two.example";
+  await page.reload();
+  await expect(snippet).toContainText(
+    "https://widgets-two.example/feedback-loader.js",
+  );
+  await expect(snippet).toContainText('data-project-id="PROJECT_ID"');
+  await expect(page.locator("script[src*='widgets-two.example']")).toHaveCount(
+    0,
+  );
+});
+
+test("embed stays an explicit template without a valid HTTPS origin", async ({
+  page,
+}) => {
+  let origin = "";
+  await page.route("**/", async (route) => {
+    if (route.request().method() !== "HEAD") {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      headers: origin ? { "x-margindrop-widget-origin": origin } : {},
+    });
+  });
+  const snippet = page.locator("#widget-embed");
+  const invalidOrigins = [
+    "",
+    "http://widgets.example",
+    "https://widgets.example/path",
+    "https://widgets.example/?no=1",
+  ];
+  for (const candidate of invalidOrigins) {
+    origin = candidate;
+    const checked = page.waitForResponse(
+      (response) => response.request().method() === "HEAD",
+    );
+    await page.goto("/");
+    await checked;
+    await expect(snippet).toContainText("MARGINDROP_ORIGIN/feedback-loader.js");
+    await expect(snippet).not.toContainText("feedback.example.com");
+  }
+});
+
 test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
@@ -83,5 +147,8 @@ test.describe("without JavaScript", () => {
     await expect(
       page.getByRole("link", { name: "Read the integration guide" }),
     ).toHaveAttribute("href", /#embed-a-project$/);
+    await expect(page.locator("#widget-embed")).toContainText(
+      "MARGINDROP_ORIGIN/feedback-loader.js",
+    );
   });
 });

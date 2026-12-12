@@ -106,8 +106,9 @@ const rows = [
               <li><b>03</b><div><strong>Review privately</strong><p>Search your inbox and filter feedback by category and status.</p></div></li>
             </ol>
             <div class="snippet">
-              <div class="snippet-top"><span>Project embed</span><span>HTML</span></div>
-              <pre><code>{'<script\n  src="https://feedback.example.com/feedback-loader.js"\n  data-project-id="PROJECT_ID"\n  async>\n</script>'}</code></pre>
+              <div class="snippet-top"><span>Embed template</span><span>HTML</span></div>
+              <pre><code id="widget-embed">{'<script\n  src="MARGINDROP_ORIGIN/feedback-loader.js"\n  data-project-id="PROJECT_ID"\n  async>\n</script>'}</code></pre>
+              <p>Copy the working snippet and project ID from your Margindrop dashboard.</p>
               <a class="button button-primary" href={docs}>Read the integration guide <span aria-hidden="true">↗</span></a>
             </div>
           </div>
@@ -116,6 +117,41 @@ const rows = [
     </main>
     <footer><div class="wrap footer-inner"><a class="wordmark" href="#top" aria-label="Margindrop home"><img src={mark} width="30" height="30" alt="" /> Margindrop<span>.</span></a><a href={repo}>Source on GitHub <span aria-hidden="true">↗</span></a></div></footer>
     <script>
+      const embed = document.querySelector("#widget-embed");
+      if (embed) {
+        void updateExampleOrigin(embed);
+      }
+
+      async function updateExampleOrigin(example: Element) {
+        try {
+          const response = await fetch(window.location.origin, {
+            method: "HEAD",
+            cache: "no-store",
+            credentials: "omit",
+            redirect: "error",
+            signal: AbortSignal.timeout(2500),
+          });
+          const value = response.ok
+            ? response.headers.get("X-Margindrop-Widget-Origin")
+            : null;
+          if (!value) {
+            return;
+          }
+          const url = new URL(value);
+          if (
+            url.protocol === "https:" &&
+            (value === url.origin || value === `${url.origin}/`)
+          ) {
+            example.textContent = example.textContent?.replace(
+              "MARGINDROP_ORIGIN",
+              url.origin,
+            ) ?? "";
+          }
+        } catch {
+          // A missing or unreadable configuration leaves the static template intact.
+        }
+      }
+
       const form = document.querySelector<HTMLFormElement>("#sample-form");
       const button = form?.querySelector<HTMLButtonElement>("button");
       const result = document.querySelector<HTMLElement>("#sample-result");
