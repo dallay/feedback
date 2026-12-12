@@ -45,3 +45,30 @@ async fn database_seeder_does_not_create_default_owner(app: Application) -> lara
 
     Ok(())
 }
+
+#[laravel::test]
+async fn app_install_metadata_preserves_the_login_gate(app: Application) {
+    app.get("/login")
+        .await
+        .assert_ok()
+        .assert_see("href=\"/manifest.webmanifest\"")
+        .assert_see("href=\"/favicon.svg\"")
+        .assert_see("href=\"/brand/apple-touch-icon.png\"");
+
+    app.get("/manifest.webmanifest")
+        .await
+        .assert_ok()
+        .assert_header_contains("content-type", "application/manifest+json");
+
+    for path in [
+        "/brand/app-icon-192.png",
+        "/brand/app-icon-512.png",
+        "/brand/apple-touch-icon.png",
+    ] {
+        app.get(path)
+            .await
+            .assert_ok()
+            .assert_header("content-type", "image/png");
+    }
+    app.get("/dashboard").await.assert_redirect_to("/login");
+}
