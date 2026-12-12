@@ -146,6 +146,18 @@ const rows = [
               "MARGINDROP_ORIGIN",
               url.origin,
             ) ?? "";
+            // The edge header may configure example text, but cannot select executable code.
+            if (
+              window.location.origin === "https://feedback.profiletailors.com" &&
+              url.origin === "https://margindrop.profiletailors.com"
+            ) {
+              const widget = document.createElement("script");
+              widget.src = "https://margindrop.profiletailors.com/feedback-loader.js";
+              widget.dataset.projectId = "1";
+              widget.dataset.locale = document.documentElement.lang;
+              widget.async = true;
+              document.body.append(widget);
+            }
           }
         } catch {
           // A missing or unreadable configuration leaves the static template intact.

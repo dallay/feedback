@@ -152,3 +152,48 @@ test.describe("without JavaScript", () => {
     );
   });
 });
+
+test("only the production landing can load the approved widget", async ({
+  page,
+}) => {
+  const local = "http://127.0.0.1:4620";
+  const landing = "https://feedback.profiletailors.com";
+  const app = "https://margindrop.profiletailors.com";
+  let origin = "https://untrusted.example";
+  await page.route(`${landing}/**`, async (route) => {
+    if (route.request().method() === "HEAD") {
+      await route.fulfill({
+        status: 200,
+        headers: { "x-margindrop-widget-origin": origin },
+      });
+      return;
+    }
+    const path = new URL(route.request().url()).pathname;
+    await route.fulfill({ response: await page.request.get(local + path) });
+  });
+  const thirdPartyRequests = [];
+  await page.route(`${app}/feedback-loader.js`, (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: "document.currentScript.dataset.loaded = 'true';",
+    }),
+  );
+  await page.route("https://untrusted.example/**", (route) => {
+    thirdPartyRequests.push(route.request().url());
+    return route.abort();
+  });
+
+  await page.goto(landing);
+  await expect(page.locator("#widget-embed")).toContainText(origin);
+  await expect(page.locator("script[src*='untrusted.example']")).toHaveCount(0);
+  expect(thirdPartyRequests).toEqual([]);
+
+  origin = app;
+  await page.reload();
+  const script = page.locator(`script[src="${app}/feedback-loader.js"]`);
+  await expect(script).toHaveAttribute("data-loaded", "true");
+  await expect(script).toHaveAttribute("data-project-id", "1");
+  await expect(page.locator("#widget-embed")).toContainText(
+    'data-project-id="PROJECT_ID"',
+  );
+});
