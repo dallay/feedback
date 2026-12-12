@@ -133,7 +133,7 @@ The Rust suite covers owner access, project and origin management, CORS and fram
 
 ## CI and cross-origin smoke test
 
-GitHub Actions runs on pull requests and pushes to `main`. The workflow runs Rust formatting and lint checks, lint and formatting for the Playwright test/configuration, the project-wide Vue type check, frontend tests and build, the Rust suite against a temporary PostgreSQL service, and a Playwright smoke test. Playwright submits feedback from an allowed website origin, verifies the entry in the signed-in owner inbox, and confirms that a different origin cannot submit. The test account and messages are synthetic; Playwright traces are uploaded only when the workflow fails.
+GitHub Actions runs on pull requests and pushes to `main`. The workflow runs Rust formatting and lint checks, lint and formatting for the Playwright test/configuration, the project-wide Vue type check, frontend tests and build, the Rust suite against a temporary PostgreSQL service, and a Playwright smoke test. A separate job also builds the production container and checks that `/up` and `/login` return HTTP 200. Playwright submits feedback from an allowed website origin, verifies the entry in the signed-in owner inbox, and confirms that a different origin cannot submit. The test account and messages are synthetic; Playwright traces are uploaded only when the workflow fails.
 
 CI installs npm dependencies with lifecycle scripts disabled and runs local binaries from `node_modules/.bin`. It generates LCOV reports for Rust and frontend tests and uploads them to Codecov with separate `backend` and `frontend` flags. A separate upload job uses GitHub Actions OIDC only for pushes and pull requests from this repository; fork pull requests do not receive OIDC permissions. Codecov coverage statuses are informational until the project has an established baseline. SonarCloud continues to use the repository's existing automatic analysis; a CI scanner is not added because SonarCloud does not support running both analysis modes at once, and automatic analysis does not import coverage reports.
 
@@ -165,8 +165,8 @@ Release Please prepara un release a partir de commits convencionales después de
 
 - GHCR: `ghcr.io/dallay/feedback:<versión>`.
 - Docker Hub: `<DOCKERHUB_USERNAME>/feedback:<versión>`.
-- `latest` apunta solo a la versión estable más alta. Repetir un release anterior no mueve ese tag hacia atrás.
+- `latest` apunta a la versión estable más alta con imágenes de igual digest en ambos registros. La actualización se serializa y vuelve a comprobar los releases disponibles para evitar que un reintento mueva ese tag hacia atrás.
 
 Antes de activar la publicación, configura estos secretos de GitHub Actions: `APP_ID`, `APP_PRIVATE_KEY`, `DOCKERHUB_USERNAME` y `DOCKERHUB_TOKEN`. Después configura la variable de repositorio `RELEASE_PUBLICATION_ENABLED` con el valor `true`. `GITHUB_TOKEN` se entrega automáticamente a GitHub Actions para publicar en GHCR. Haz pública la imagen de GHCR después de la primera publicación si GitHub la crea con visibilidad privada.
 
-Para repetir la publicación de un release existente, ejecuta el workflow **Release** manualmente con su tag `vX.Y.Z`. El workflow vuelve a verificar el commit y su resultado de CI. Si el tag no es la versión estable más alta, no actualiza `latest`.
+Para repetir la publicación de un release existente, ejecuta el workflow **Release** manualmente con su tag `vX.Y.Z`. El workflow vuelve a verificar el commit y su resultado de CI. Después de publicar la versión, calcula de nuevo cuál es la versión estable más alta disponible en ambos registros antes de actualizar `latest`.

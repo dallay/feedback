@@ -25,7 +25,7 @@ for secret_name in APP_KEY DATABASE_URL RESEND_API_KEY; do
 done
 
 docker run --rm --entrypoint /bin/sh "$image" \
-    -c 'test ! -e /app/.env && test -s /app/public/build/manifest.json'
+    -c 'test ! -e /app/.env && test -s /app/public/build/manifest.json && test -s /app/resources/views/app.html'
 
 docker run --detach \
     --name "$container" \
@@ -44,9 +44,11 @@ docker run --detach \
     "$image" >/dev/null
 
 host_port="$(docker inspect --format '{{(index (index .NetworkSettings.Ports "8000/tcp") 0).HostPort}}' "$container")"
+base_url="http://127.0.0.1:${host_port}"
 for (( attempt = 1; attempt <= 30; attempt++ )); do
-    if curl --silent --fail "http://127.0.0.1:${host_port}/up" >/dev/null; then
-        printf 'Container smoke test passed for %s; GET /up returned HTTP 200.\n' "$image"
+    if curl --silent --fail --max-time 2 "${base_url}/up" >/dev/null \
+        && curl --silent --fail --max-time 2 "${base_url}/login" >/dev/null; then
+        printf 'Container smoke test passed for %s; GET /up and /login returned HTTP 200.\n' "$image"
         exit 0
     fi
 
@@ -54,5 +56,5 @@ for (( attempt = 1; attempt <= 30; attempt++ )); do
 done
 
 docker logs "$container" >&2
-printf 'Container smoke test failed: /up did not return HTTP 200.\n' >&2
+printf 'Container smoke test failed: /up or /login did not return HTTP 200.\n' >&2
 exit 1

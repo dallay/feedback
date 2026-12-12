@@ -16,7 +16,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
   group: release-${{ github.workflow }}-${{ github.ref }}
@@ -62,11 +61,13 @@ jobs:
     name: Verify release tag and CI
     if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
       version: ${{ steps.resolve.outputs.version }}
       sha: ${{ steps.verify-ci.outputs.sha }}
-      latest: ${{ steps.verify-ci.outputs.latest }}
     steps:
       - name: Resolve release tag
         id: resolve
@@ -82,12 +83,18 @@ jobs:
           printf 'tag=%s\n' "$RELEASE_TAG" >> "$GITHUB_OUTPUT"
           printf 'version=%s\n' "${RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
 
-      - name: Check out the release tag
+      - name: Check out main without executing release code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ steps.resolve.outputs.tag }}
+          ref: main
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Fetch release tag for verification
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.resolve.outputs.tag }}
+        run: git fetch --force --no-tags origin "refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}"
 
       - name: Require successful CI for the exact release commit
         id: verify-ci
@@ -98,7 +105,6 @@ jobs:
         run: |
           set -euo pipefail
           release_sha="$(git rev-parse "refs/tags/${RELEASE_TAG}^{commit}")"
-          test "$(git rev-parse HEAD)" = "$release_sha"
 
           ci_runs="$(gh run list \
             --repo "$GITHUB_REPOSITORY" \
@@ -123,18 +129,7 @@ jobs:
             exit 1
           fi
 
-          latest_tag="$(gh release list \
-            --repo "$GITHUB_REPOSITORY" \
-            --limit 1000 \
-            --json tagName,isDraft,isPrerelease \
-            --jq '[.[] | select(.isDraft == false and .isPrerelease == false) | .tagName | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))] | sort_by(sub("^v"; "") | split(".") | map(tonumber)) | last // ""')"
-          include_latest=false
-          if [[ "$latest_tag" == "$RELEASE_TAG" ]]; then
-            include_latest=true
-          fi
-
           printf 'sha=%s\n' "$release_sha" >> "$GITHUB_OUTPUT"
-          printf 'latest=%s\n' "$include_latest" >> "$GITHUB_OUTPUT"
 
   image-smoke:
     name: Build and smoke-test release image
@@ -142,12 +137,17 @@ jobs:
     if: needs.verify-release.result == 'success'
     runs-on: ubuntu-latest
     steps:
-      - name: Check out the exact release commit
+      - name: Check out main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.verify-release.outputs.tag }}
+          ref: main
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Check out the verified release commit
+        env:
+          EXPECTED_SHA: ${{ needs.verify-release.outputs.sha }}
+        run: git checkout --detach "$EXPECTED_SHA"
 
       - name: Verify release checkout
         env:
@@ -179,12 +179,17 @@ jobs:
       ghcr_result: ${{ steps.verify-publication.outputs.ghcr_result }}
       dockerhub_result: ${{ steps.verify-publication.outputs.dockerhub_result }}
     steps:
-      - name: Check out the exact release commit
+      - name: Check out main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.verify-release.outputs.tag }}
+          ref: main
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Check out the verified release commit
+        env:
+          EXPECTED_SHA: ${{ needs.verify-release.outputs.sha }}
+        run: git checkout --detach "$EXPECTED_SHA"
 
       - name: Verify release checkout
         env:
@@ -201,12 +206,15 @@ jobs:
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
+          context: git
           images: |
             ${{ secrets.DOCKERHUB_USERNAME }}/feedback
             ghcr.io/${{ github.repository }}
+          flavor: latest=false
           tags: |
             type=semver,pattern={{version}},value=v${{ needs.verify-release.outputs.version }}
-            type=raw,value=latest,enable=${{ needs.verify-release.outputs.latest }}
+          labels: |
+            org.opencontainers.image.revision=${{ needs.verify-release.outputs.sha }}
 
       - name: Log in to Docker Hub
         id: login-dockerhub
@@ -225,7 +233,7 @@ jobs:
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push both registry tags
+      - name: Build and push version tags
         id: build-push
         continue-on-error: true
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -247,7 +255,6 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ needs.verify-release.outputs.version }}
-          INCLUDE_LATEST: ${{ needs.verify-release.outputs.latest }}
           EXPECTED_DIGEST: ${{ steps.build-push.outputs.digest }}
           BUILD_RESULT: ${{ steps.build-push.outcome }}
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -255,9 +262,6 @@ jobs:
         run: |
           set -euo pipefail
           tags=("$VERSION")
-          if [[ "$INCLUDE_LATEST" == 'true' ]]; then
-            tags+=(latest)
-          fi
 
           check_registry() {
             local image="$1"
@@ -270,10 +274,15 @@ jobs:
                 result=failure
                 continue
               fi
-              if [[ "$tag" == "$VERSION" && -n "$EXPECTED_DIGEST" && "$digest" != "$EXPECTED_DIGEST" ]]; then
-                printf 'Digest mismatch for %s:%s (expected %s, received %s).\n' \
-                  "$image" "$tag" "$EXPECTED_DIGEST" "$digest" >&2
-                result=failure
+              if [[ "$tag" == "$VERSION" ]]; then
+                if [[ -z "$EXPECTED_DIGEST" ]]; then
+                  printf 'Cannot verify %s:%s: build digest is unavailable.\n' "$image" "$tag" >&2
+                  result=failure
+                elif [[ "$digest" != "$EXPECTED_DIGEST" ]]; then
+                  printf 'Digest mismatch for %s:%s (expected %s, received %s).\n' \
+                    "$image" "$tag" "$EXPECTED_DIGEST" "$digest" >&2
+                  result=failure
+                fi
               fi
             done
             printf '%s' "$result"
@@ -301,9 +310,175 @@ jobs:
             exit 1
           fi
 
+  update-latest:
+    name: Update latest tag for newest stable release
+    needs: [verify-release, publish-images]
+    if: needs.publish-images.result == 'success'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-latest-${{ github.repository }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      ghcr_result: ${{ steps.verify-latest.outputs.ghcr_result }}
+      dockerhub_result: ${{ steps.verify-latest.outputs.dockerhub_result }}
+    steps:
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to Docker Hub
+        id: login-dockerhub
+        continue-on-error: true
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Log in to GHCR
+        id: login-ghcr
+        continue-on-error: true
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Select newest stable release with images in both registries
+        id: select-latest
+        shell: bash
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mapfile -t release_tags < <(gh release list \
+            --repo "$GITHUB_REPOSITORY" \
+            --limit 1000 \
+            --json tagName,isDraft,isPrerelease \
+            --jq '[.[] | select(.isDraft == false and .isPrerelease == false) | .tagName | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))] | sort_by(sub("^v"; "") | split(".") | map(tonumber)) | reverse | .[]')
+
+          selected_tag=
+          for release_tag in "${release_tags[@]}"; do
+            version="${release_tag#v}"
+            if ! ghcr_digest="$(docker buildx imagetools inspect \
+              --format '{{.Manifest.Digest}}' "ghcr.io/${GITHUB_REPOSITORY}:${version}" 2>/dev/null)"; then
+              continue
+            fi
+            if ! dockerhub_digest="$(docker buildx imagetools inspect \
+              --format '{{.Manifest.Digest}}' "${DOCKERHUB_USERNAME}/feedback:${version}" 2>/dev/null)"; then
+              continue
+            fi
+            if [[ "$ghcr_digest" == "$dockerhub_digest" ]]; then
+              selected_tag="$release_tag"
+              {
+                printf 'latest_tag=%s\n' "$release_tag"
+                printf 'version=%s\n' "$version"
+                printf 'digest=%s\n' "$ghcr_digest"
+              } >> "$GITHUB_OUTPUT"
+              break
+            fi
+          done
+
+          if [[ -z "$selected_tag" ]]; then
+            printf 'No stable release has matching image digests in both registries.\n' >&2
+            exit 1
+          fi
+
+          printf 'Selected %s as the newest stable release published to both registries.\n' "$selected_tag"
+
+      - name: Update Docker Hub latest tag
+        id: update-dockerhub
+        if: steps.login-dockerhub.outcome == 'success'
+        continue-on-error: true
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          VERSION: ${{ steps.select-latest.outputs.version }}
+        run: docker buildx imagetools create --tag "${DOCKERHUB_USERNAME}/feedback:latest" "${DOCKERHUB_USERNAME}/feedback:${VERSION}"
+
+      - name: Update GHCR latest tag
+        id: update-ghcr
+        if: steps.login-ghcr.outcome == 'success'
+        continue-on-error: true
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          VERSION: ${{ steps.select-latest.outputs.version }}
+        run: docker buildx imagetools create --tag "ghcr.io/${GITHUB_REPOSITORY}:latest" "ghcr.io/${GITHUB_REPOSITORY}:${VERSION}"
+
+      - name: Verify latest tags
+        id: verify-latest
+        if: always()
+        shell: bash
+        env:
+          VERSION: ${{ steps.select-latest.outputs.version }}
+          EXPECTED_DIGEST: ${{ steps.select-latest.outputs.digest }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          DOCKERHUB_UPDATE_RESULT: ${{ steps.update-dockerhub.outcome }}
+          GHCR_UPDATE_RESULT: ${{ steps.update-ghcr.outcome }}
+        run: |
+          set -euo pipefail
+          check_latest() {
+            local image="$1"
+            local update_result="$2"
+            local digest
+            if [[ "$update_result" != 'success' ]]; then
+              printf 'Latest tag update failed for %s.\n' "$image" >&2
+              printf 'failure'
+              return 0
+            fi
+            if [[ -z "$EXPECTED_DIGEST" ]]; then
+              printf 'Cannot verify %s: build digest is unavailable.\n' "$image" >&2
+              printf 'failure'
+              return 0
+            fi
+            if ! digest="$(docker buildx imagetools inspect \
+              --format '{{.Manifest.Digest}}' "${image}:latest" 2>/dev/null)"; then
+              printf 'Latest tag not found or unavailable: %s:latest\n' "$image" >&2
+              printf 'failure'
+              return 0
+            fi
+            if [[ "$digest" != "$EXPECTED_DIGEST" ]]; then
+              printf 'Digest mismatch for %s:latest (expected %s, received %s).\n' \
+                "$image" "$EXPECTED_DIGEST" "$digest" >&2
+              printf 'failure'
+              return 0
+            fi
+            printf 'success'
+          }
+
+          if [[ -n "$VERSION" ]]; then
+            ghcr_result="$(check_latest "ghcr.io/${GITHUB_REPOSITORY}" "$GHCR_UPDATE_RESULT")"
+            if [[ -n "$DOCKERHUB_USERNAME" ]]; then
+              dockerhub_result="$(check_latest "${DOCKERHUB_USERNAME}/feedback" "$DOCKERHUB_UPDATE_RESULT")"
+            else
+              dockerhub_result=failure
+              printf 'DOCKERHUB_USERNAME is not configured.\n' >&2
+            fi
+          else
+            ghcr_result=failure
+            dockerhub_result=failure
+            printf 'The newest stable release could not be selected.\n' >&2
+          fi
+
+          printf 'ghcr_result=%s\n' "$ghcr_result" >> "$GITHUB_OUTPUT"
+          printf 'dockerhub_result=%s\n' "$dockerhub_result" >> "$GITHUB_OUTPUT"
+          {
+            printf '### Latest tag update\n\n'
+            printf '| Registry | Result |\n| --- | --- |\n'
+            printf '| GHCR | %s |\n' "$ghcr_result"
+            printf '| Docker Hub | %s |\n' "$dockerhub_result"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [[ "$ghcr_result" != 'success' || "$dockerhub_result" != 'success' ]]; then
+            exit 1
+          fi
+
   release-summary:
     name: Release summary
-    needs: [verify-release, image-smoke, publish-images]
+    needs: [verify-release, image-smoke, publish-images, update-latest]
     if: always() && (github.event_name == 'release' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     steps:
@@ -313,8 +488,11 @@ jobs:
           VERIFY_RESULT: ${{ needs.verify-release.result }}
           SMOKE_RESULT: ${{ needs.image-smoke.result }}
           PUBLISH_RESULT: ${{ needs.publish-images.result }}
-          GHCR_RESULT: ${{ needs.publish-images.outputs.ghcr_result }}
-          DOCKERHUB_RESULT: ${{ needs.publish-images.outputs.dockerhub_result }}
+          VERSION_GHCR_RESULT: ${{ needs.publish-images.outputs.ghcr_result }}
+          VERSION_DOCKERHUB_RESULT: ${{ needs.publish-images.outputs.dockerhub_result }}
+          LATEST_RESULT: ${{ needs.update-latest.result }}
+          LATEST_GHCR_RESULT: ${{ needs.update-latest.outputs.ghcr_result }}
+          LATEST_DOCKERHUB_RESULT: ${{ needs.update-latest.outputs.dockerhub_result }}
           PUBLICATION_ENABLED: ${{ vars.RELEASE_PUBLICATION_ENABLED }}
         run: |
           {
@@ -326,8 +504,11 @@ jobs:
             if [[ "$PUBLISH_RESULT" == 'skipped' && "$PUBLICATION_ENABLED" != 'true' ]]; then
               printf '| Publication | disabled (RELEASE_PUBLICATION_ENABLED is not true) |\n'
             else
-              printf '| Publication job | %s |\n' "$PUBLISH_RESULT"
-              printf '| GHCR | %s |\n' "${GHCR_RESULT:-not verified}"
-              printf '| Docker Hub | %s |\n' "${DOCKERHUB_RESULT:-not verified}"
+              printf '| Version publication job | %s |\n' "$PUBLISH_RESULT"
+              printf '| GHCR version | %s |\n' "${VERSION_GHCR_RESULT:-not verified}"
+              printf '| Docker Hub version | %s |\n' "${VERSION_DOCKERHUB_RESULT:-not verified}"
+              printf '| Latest update job | %s |\n' "${LATEST_RESULT:-not verified}"
+              printf '| GHCR latest | %s |\n' "${LATEST_GHCR_RESULT:-not verified}"
+              printf '| Docker Hub latest | %s |\n' "${LATEST_DOCKERHUB_RESULT:-not verified}"
             fi
           } >> "$GITHUB_STEP_SUMMARY"

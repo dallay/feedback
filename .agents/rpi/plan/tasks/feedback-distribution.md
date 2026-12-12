@@ -2,7 +2,7 @@
 
 Ruta: **Direct inline**
 
-Estado: **Needs your decision**
+Estado: **Checking**
 
 Diseño aprobado: `tmp/plans/2026-12-12-margindrop-distribution-design.md`
 
@@ -20,7 +20,8 @@ Preparar una imagen OCI de producción y un proceso de release que publique vers
 
 - La imagen incluye el binario Rust y los assets Vue de producción.
 - El runtime usa un usuario no-root y no incorpora secretos conocidos en la imagen.
-- El contenedor inicia y responde correctamente en `/up`.
+- El contenedor inicia y responde correctamente en `/up` y `/login`.
+- La CI construye y ejecuta el smoke test de la imagen `linux/amd64` en cada PR y push a `main`.
 - La construcción y el smoke test tienen comandos reproducibles y evidencia real.
 
 **Evidencia:** bloqueado por Docker/Buildx; la imagen de esta tarea no se construyó.
@@ -39,18 +40,18 @@ Preparar una imagen OCI de producción y un proceso de release que publique vers
 
 - `release-please` mantiene la versión y genera el release desde un tag `vX.Y.Z`.
 - Release Please se ejecuta tras un `CI` exitoso de `push` a `main`; la publicación exige que el SHA etiquetado coincida con el SHA verificado por esa CI.
-- La imagen se publica solo después del evento `release.published`; un reintento de un release anterior no cambia el tag `latest`.
+- La imagen se publica solo después del evento `release.published`; la actualización serializada de `latest` vuelve a buscar la versión estable más alta con imágenes del mismo digest en ambos registros.
 - La publicación depende de la validación de la imagen y de `RELEASE_PUBLICATION_ENABLED == 'true'`; la variable no se activa en este cambio.
 - La imagen `linux/amd64` y `linux/arm64` recibe tags semánticos y `latest` en ambos registros públicos.
-- El resumen comprueba por separado los tags publicados en GHCR y Docker Hub y muestra fallos parciales.
+- El resumen comprueba por separado los tags versionados y `latest` de GHCR y Docker Hub y muestra fallos parciales.
 - La configuración no publica en Cargo ni npm.
 - Las credenciales se obtienen de secretos de GitHub Actions; no se ejecuta una publicación real durante el trabajo local.
 
 **Requisitos externos:** configurar `APP_ID`, `APP_PRIVATE_KEY`, `DOCKERHUB_USERNAME` y `DOCKERHUB_TOKEN`; confirmar que el namespace de Docker Hub existe; activar `RELEASE_PUBLICATION_ENABLED` solo después de validar la configuración y hacer pública la imagen de GHCR tras su primera publicación, si hace falta.
 
-**Evidencia:** configuración validada; publicación externa pendiente.
+**Evidencia:** validaciones estáticas pasadas; CI de contenedor y publicación externa pendientes.
 
-- `actionlint .github/workflows/release.yml`, `bash -n scripts/container-smoke.sh`, el parseo YAML con Ruby y el parseo JSON con Node terminaron correctamente.
+- `actionlint .github/workflows/ci.yml .github/workflows/release.yml`, `shellcheck -S warning scripts/container-smoke.sh`, `bash -n scripts/container-smoke.sh`, el parseo YAML con Ruby y el parseo JSON con Node terminaron correctamente.
 - `gh run list` confirmó que el SHA actual `2ea39b83ac5c8de041b0f25f72c7de6d572732b7` tiene una ejecución `CI` exitosa en `main`; la consulta usa los mismos filtros del workflow.
 - `gh workflow list --repo dallay/feedback` no muestra `Release`: el workflow y los demás cambios siguen sin integrarse en GitHub.
 - `gh release list` no encontró releases existentes; las listas de secretos y variables a nivel del repositorio están vacías.
@@ -67,8 +68,8 @@ Preparar una imagen OCI de producción y un proceso de release que publique vers
 ## Progreso
 
 - Diseño revisado y aprobado.
-- `RPI-001` permanece bloqueado; no está verificado ni completado.
-- `RPI-002` está implementado en el checkout y validado estáticamente, pero el workflow aún no está integrado ni activo en GitHub.
+- `RPI-001` permanece pendiente: la construcción local está bloqueada y el nuevo job `container-image` de la PR #31 todavía debe ejecutarse.
+- `RPI-002` está implementado en la PR #31 y validado estáticamente; el workflow todavía no está integrado en `main` ni activo en GitHub.
 - No se ha ejecutado ningún release ni publicación de imagen.
 - No hay secretos ni variables a nivel del repositorio y no existen releases publicados.
-- Próximo paso: integrar los cambios en GitHub; luego configurar secretos y variable, ejecutar el primer release y verificar la imagen publicada. La construcción local y el smoke test siguen bloqueados por Docker/Buildx; Compose/Dokploy y el piloto real quedan pendientes.
+- Próximo paso: comprobar la CI de la PR #31; después de integrarla, configurar secretos y variable, ejecutar el primer release y verificar la imagen publicada. La construcción local y el smoke test siguen bloqueados por Docker/Buildx; Compose/Dokploy y el piloto real quedan pendientes.

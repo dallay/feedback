@@ -29,6 +29,7 @@ WORKDIR /app
 
 COPY --from=rust-build /app/target/release/feedback /usr/local/bin/feedback
 COPY --from=rust-build /app/public ./public
+COPY --from=rust-build /app/resources/views ./resources/views
 COPY --from=frontend-build /app/public/build ./public/build
 
 RUN mkdir -p \
