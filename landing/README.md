@@ -81,7 +81,13 @@ the value in that rule and inspect `curl -fsSI https://feedback.profiletailors.c
 picks it up on reload without a rebuild. Remove the header to revert to the generic template.
 Do not enable it until the application actually serves `/feedback-loader.js`.
 
-The landing only displays text. It never loads the configured script, and the example intentionally
-uses a placeholder project ID. The dashboard supplies each installable snippet. If already
-installed widgets must survive a backend migration, keep their public loader origin stable and
-change where it routes rather than only updating this marketing example.
+On `https://feedback.profiletailors.com` only, setting the header to
+`https://margindrop.profiletailors.com` also enables the live widget for the landing's public
+project (ID 1). Allow the exact landing origin in that project before enabling it. An arbitrary
+header value can update the example text but cannot select an executable source. Remove the header
+to disable the live button without rebuilding. Its appearance can be changed in the project
+dashboard; the in-page sample remains local and does not send feedback.
+
+The installation example intentionally uses a placeholder project ID. The dashboard supplies each
+installable snippet. To migrate the application without replacing installed snippets, keep the
+public loader origin stable and change where it routes.
