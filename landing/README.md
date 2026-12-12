@@ -23,7 +23,7 @@ field, warm paper, and acid-lime message make the transfer recognizable without 
 Existing repository font files are reused, with no external font requests.
 
 The product is self-hosted with no public signup. The installation CTA opens the repository
-guide; example configuration intentionally points to a reserved placeholder host.
+guide. The embed shown in the landing is a template, not an installed widget.
 
 ## Quality checks
 
@@ -67,3 +67,21 @@ One-time setup:
 
 Rollback from **Deployments** in the Pages project. Let a corrected commit pass **Landing** before
 publishing again. Remove `LANDING_PAGES_PROJECT` if automated production deployment must stop.
+
+## Change the widget example without redeploying
+
+After the widget application is live, create a Cloudflare **Response Header Transform Rule**
+scoped to the public landing hostname, its root path, and the `HEAD` method:
+
+    (http.host eq "feedback.profiletailors.com" and http.request.uri.path eq "/" and http.request.method eq "HEAD")
+
+Set the static response header `X-Margindrop-Widget-Origin` to the verified HTTPS origin of the
+widget application (not the Pages host and not a URL path). To check or change it later, edit only
+the value in that rule and inspect `curl -fsSI https://feedback.profiletailors.com/`. The page
+picks it up on reload without a rebuild. Remove the header to revert to the generic template.
+Do not enable it until the application actually serves `/feedback-loader.js`.
+
+The landing only displays text. It never loads the configured script, and the example intentionally
+uses a placeholder project ID. The dashboard supplies each installable snippet. If already
+installed widgets must survive a backend migration, keep their public loader origin stable and
+change where it routes rather than only updating this marketing example.
