@@ -158,3 +158,15 @@ npm run test:e2e
 ```
 
 The Playwright configuration starts the app and loopback-only host pages on ports `4173` and `4174`; only `4173` is allowed for the project. The selected database must be disposable because the seed command adds an owner and project.
+
+## Distribución de contenedores
+
+Release Please prepara un release a partir de commits convencionales después de que CI termine correctamente para un `push` a `main`. Cuando se publica el GitHub Release, el flujo valida que su tag estable corresponda a un commit con CI exitosa y construye las imágenes `linux/amd64` y `linux/arm64`. Solo publica en GHCR y Docker Hub cuando `RELEASE_PUBLICATION_ENABLED` tiene el valor `true`.
+
+- GHCR: `ghcr.io/dallay/feedback:<versión>`.
+- Docker Hub: `<DOCKERHUB_USERNAME>/feedback:<versión>`.
+- `latest` apunta solo a la versión estable más alta. Repetir un release anterior no mueve ese tag hacia atrás.
+
+Antes de activar la publicación, configura estos secretos de GitHub Actions: `APP_ID`, `APP_PRIVATE_KEY`, `DOCKERHUB_USERNAME` y `DOCKERHUB_TOKEN`. Después configura la variable de repositorio `RELEASE_PUBLICATION_ENABLED` con el valor `true`. `GITHUB_TOKEN` se entrega automáticamente a GitHub Actions para publicar en GHCR. Haz pública la imagen de GHCR después de la primera publicación si GitHub la crea con visibilidad privada.
+
+Para repetir la publicación de un release existente, ejecuta el workflow **Release** manualmente con su tag `vX.Y.Z`. El workflow vuelve a verificar el commit y su resultado de CI. Si el tag no es la versión estable más alta, no actualiza `latest`.

@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+image="${1:-feedback:local}"
+container="feedback-smoke-${$}"
+
+cleanup() {
+    docker rm --force "$container" >/dev/null 2>&1 || true
+}
+
+trap cleanup EXIT
+
+runtime_user="$(docker image inspect "$image" --format '{{.Config.User}}')"
+if [[ "$runtime_user" != '10001:10001' ]]; then
+    printf 'Expected runtime user 10001:10001, got %s\n' "$runtime_user" >&2
+    exit 1
+fi
+
+image_env="$(docker image inspect "$image" --format '{{range .Config.Env}}{{println .}}{{end}}')"
+for secret_name in APP_KEY DATABASE_URL RESEND_API_KEY; do
+    if [[ "$image_env" == *"${secret_name}="* ]]; then
+        printf 'Image configuration must not define %s.\n' "$secret_name" >&2
+        exit 1
+    fi
+done
+
+docker run --rm --entrypoint /bin/sh "$image" \
+    -c 'test ! -e /app/.env && test -s /app/public/build/manifest.json'
+
+docker run --detach \
+    --name "$container" \
+    --publish 127.0.0.1::8000 \
+    --env APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= \
+    --env APP_URL=http://localhost \
+    --env DB_CONNECTION=sqlite \
+    --env 'DATABASE_URL=sqlite://storage/app/container-smoke.sqlite?mode=rwc' \
+    --env SESSION_DRIVER=memory \
+    --env CACHE_STORE=memory \
+    --env QUEUE_CONNECTION=sync \
+    --env MAIL_MAILER=log \
+    --env BROADCAST_CONNECTION=log \
+    --env OTEL_SDK_DISABLED=true \
+    --env INERTIA_SSR=false \
+    "$image" >/dev/null
+
+host_port="$(docker inspect --format '{{(index (index .NetworkSettings.Ports "8000/tcp") 0).HostPort}}' "$container")"
+for (( attempt = 1; attempt <= 30; attempt++ )); do
+    if curl --silent --fail "http://127.0.0.1:${host_port}/up" >/dev/null; then
+        printf 'Container smoke test passed for %s; GET /up returned HTTP 200.\n' "$image"
+        exit 0
+    fi
+
+    sleep 2
+done
+
+docker logs "$container" >&2
+printf 'Container smoke test failed: /up did not return HTTP 200.\n' >&2
+exit 1
