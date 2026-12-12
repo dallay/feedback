@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.2.0](https://github.com/dallay/feedback/compare/v0.1.0...v0.2.0) (2026-12-12)
+
+
+### Features
+
+* **branding:** add Margindrop icons and app manifest ([b0a472a](https://github.com/dallay/feedback/commit/b0a472a0de7063fcb1cb1a4eaa09df3a2719d511))
+* **landing:** enable live Margindrop feedback ([9b05b5c](https://github.com/dallay/feedback/commit/9b05b5c9cfa4f6b7452b59aff449b907bc1b6346))
+* **landing:** enable live Margindrop feedback ([89cbf2b](https://github.com/dallay/feedback/commit/89cbf2b14faf39f94ff9f39f45423d86d9fe35a0))
+
+
+### Bug Fixes
+
+* **landing:** configure the widget example at runtime ([37077e7](https://github.com/dallay/feedback/commit/37077e78f1bff82c840cd082d555dd423face275))
+* **landing:** prevent feedback launcher style flash ([e8295c1](https://github.com/dallay/feedback/commit/e8295c1b67f337fff8798c435ab7cbb002659292))
+* **landing:** prevent feedback launcher style flash ([5d2dddc](https://github.com/dallay/feedback/commit/5d2dddc4d8a2a5c549d57ad03c0a7004ee175592))
+* **release:** stop pinning the initial version ([44da64f](https://github.com/dallay/feedback/commit/44da64f188e4a5b29ea4d32d3727a7de1cef70a6))
+
+
+### Continuous Integration
+
+* **landing:** deploy Margindrop to Cloudflare Pages ([dcfad5b](https://github.com/dallay/feedback/commit/dcfad5b07f0f58c31f35e448bd9b53a2f7e817cb))
+* **landing:** deploy verified Astro artifacts to Cloudflare Pages ([af002a8](https://github.com/dallay/feedback/commit/af002a82753c22a88499fa5b26d1d584e746e6de))
+
+
+### Chores
+
+* **main:** release 0.1.0 ([4e43a12](https://github.com/dallay/feedback/commit/4e43a12186ca0dd6b80eb883b33433074bed8af2))
+* **main:** release 0.1.0 ([6e30149](https://github.com/dallay/feedback/commit/6e3014936f774255a9363b3befb0047d537341fc))
+
 ## [0.1.0](https://github.com/dallay/feedback/compare/v0.1.0...v0.1.0) (2026-12-12)
 
 
