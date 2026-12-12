@@ -156,12 +156,37 @@ const rows = [
               widget.dataset.projectId = "1";
               widget.dataset.locale = document.documentElement.lang;
               widget.async = true;
+              primeLauncher(widget);
               document.body.append(widget);
             }
           }
         } catch {
           // A missing or unreadable configuration leaves the static template intact.
         }
+      }
+
+      function primeLauncher(script: HTMLScriptElement) {
+        const embedUrl = new URL(`/embed/${script.dataset.projectId}`, script.src);
+        const observer = new MutationObserver(() => {
+          const frame = document.querySelector(
+            `body > * > iframe[src^="${embedUrl.href}?"]`,
+          );
+          const launcher = frame?.parentElement?.querySelector<HTMLButtonElement>(
+            ":scope > button[aria-expanded]",
+          );
+          if (!launcher) return;
+
+          // Paint the landing palette before the iframe replies. Later dashboard styles
+          // can still replace these inline values as usual.
+          launcher.style.background = "var(--lime)";
+          launcher.style.color = "var(--ink)";
+          launcher.style.borderRadius = "8px";
+          observer.disconnect();
+        });
+        observer.observe(document.body, { childList: true });
+        const stop = () => observer.disconnect();
+        script.addEventListener("load", stop, { once: true });
+        script.addEventListener("error", stop, { once: true });
       }
 
       const form = document.querySelector<HTMLFormElement>("#sample-form");
