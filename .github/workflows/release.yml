@@ -23,6 +23,7 @@ jobs:
     name: Verify release tag and CI
     if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 50
     permissions:
       actions: read
       contents: read
@@ -30,6 +31,7 @@ jobs:
       tag: ${{ steps.resolve.outputs.tag }}
       version: ${{ steps.resolve.outputs.version }}
       sha: ${{ steps.verify-ci.outputs.sha }}
+      publication_enabled: ${{ steps.publication-enabled.outputs.enabled }}
     steps:
       - name: Resolve release tag
         id: resolve
@@ -58,6 +60,13 @@ jobs:
           RELEASE_TAG: ${{ steps.resolve.outputs.tag }}
         run: git fetch --force --no-tags origin "refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}"
 
+      - name: Check publication opt-in with exact case
+        id: publication-enabled
+        shell: bash
+        env:
+          RELEASE_PUBLICATION_ENABLED: ${{ vars.RELEASE_PUBLICATION_ENABLED }}
+        run: bash scripts/release-publication-enabled.sh
+
       - name: Require successful CI for the exact release commit
         id: verify-ci
         shell: bash
@@ -67,21 +76,6 @@ jobs:
         run: |
           set -euo pipefail
           release_sha="$(git rev-parse "refs/tags/${RELEASE_TAG}^{commit}")"
-
-          ci_runs="$(gh run list \
-            --repo "$GITHUB_REPOSITORY" \
-            --workflow ci.yml \
-            --branch main \
-            --commit "$release_sha" \
-            --json conclusion,event,headSha,headBranch \
-            --limit 100)"
-          if ! jq --exit-status --arg sha "$release_sha" \
-            'any(.[]; .headSha == $sha and .headBranch == "main" and .event == "push" and .conclusion == "success")' \
-            <<< "$ci_runs" >/dev/null; then
-            printf 'No successful CI run for %s on main.\n' "$release_sha" >&2
-            exit 1
-          fi
-
           published_tag="$(gh release view "$RELEASE_TAG" \
             --repo "$GITHUB_REPOSITORY" \
             --json tagName,isDraft,isPrerelease \
@@ -91,6 +85,7 @@ jobs:
             exit 1
           fi
 
+          bash scripts/wait-for-release-ci.sh "$release_sha"
           printf 'sha=%s\n' "$release_sha" >> "$GITHUB_OUTPUT"
 
   image-smoke:
@@ -132,7 +127,7 @@ jobs:
   publish-images:
     name: Publish image to GHCR and Docker Hub
     needs: [verify-release, image-smoke]
-    if: needs.image-smoke.result == 'success' && vars.RELEASE_PUBLICATION_ENABLED == 'true'
+    if: needs.image-smoke.result == 'success' && needs.verify-release.outputs.publication_enabled == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -287,6 +282,12 @@ jobs:
       ghcr_result: ${{ steps.verify-latest.outputs.ghcr_result }}
       dockerhub_result: ${{ steps.verify-latest.outputs.dockerhub_result }}
     steps:
+      - name: Check out release workflow scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -314,42 +315,7 @@ jobs:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          mapfile -t release_tags < <(gh release list \
-            --repo "$GITHUB_REPOSITORY" \
-            --limit 1000 \
-            --json tagName,isDraft,isPrerelease \
-            --jq '[.[] | select(.isDraft == false and .isPrerelease == false) | .tagName | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))] | sort_by(sub("^v"; "") | split(".") | map(tonumber)) | reverse | .[]')
-
-          selected_tag=
-          for release_tag in "${release_tags[@]}"; do
-            version="${release_tag#v}"
-            if ! ghcr_digest="$(docker buildx imagetools inspect \
-              --format '{{.Manifest.Digest}}' "ghcr.io/${GITHUB_REPOSITORY}:${version}" 2>/dev/null)"; then
-              continue
-            fi
-            if ! dockerhub_digest="$(docker buildx imagetools inspect \
-              --format '{{.Manifest.Digest}}' "${DOCKERHUB_USERNAME}/feedback:${version}" 2>/dev/null)"; then
-              continue
-            fi
-            if [[ "$ghcr_digest" == "$dockerhub_digest" ]]; then
-              selected_tag="$release_tag"
-              {
-                printf 'latest_tag=%s\n' "$release_tag"
-                printf 'version=%s\n' "$version"
-                printf 'digest=%s\n' "$ghcr_digest"
-              } >> "$GITHUB_OUTPUT"
-              break
-            fi
-          done
-
-          if [[ -z "$selected_tag" ]]; then
-            printf 'No stable release has matching image digests in both registries.\n' >&2
-            exit 1
-          fi
-
-          printf 'Selected %s as the newest stable release published to both registries.\n' "$selected_tag"
+        run: bash scripts/select-latest-image.sh
 
       - name: Update Docker Hub latest tag
         id: update-dockerhub
@@ -357,8 +323,8 @@ jobs:
         continue-on-error: true
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          VERSION: ${{ steps.select-latest.outputs.version }}
-        run: docker buildx imagetools create --tag "${DOCKERHUB_USERNAME}/feedback:latest" "${DOCKERHUB_USERNAME}/feedback:${VERSION}"
+          DIGEST: ${{ steps.select-latest.outputs.digest }}
+        run: docker buildx imagetools create --tag "${DOCKERHUB_USERNAME}/feedback:latest" "${DOCKERHUB_USERNAME}/feedback@${DIGEST}"
 
       - name: Update GHCR latest tag
         id: update-ghcr
@@ -366,8 +332,8 @@ jobs:
         continue-on-error: true
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
-          VERSION: ${{ steps.select-latest.outputs.version }}
-        run: docker buildx imagetools create --tag "ghcr.io/${GITHUB_REPOSITORY}:latest" "ghcr.io/${GITHUB_REPOSITORY}:${VERSION}"
+          DIGEST: ${{ steps.select-latest.outputs.digest }}
+        run: docker buildx imagetools create --tag "ghcr.io/${GITHUB_REPOSITORY}:latest" "ghcr.io/${GITHUB_REPOSITORY}@${DIGEST}"
 
       - name: Verify latest tags
         id: verify-latest
@@ -455,7 +421,7 @@ jobs:
           LATEST_RESULT: ${{ needs.update-latest.result }}
           LATEST_GHCR_RESULT: ${{ needs.update-latest.outputs.ghcr_result }}
           LATEST_DOCKERHUB_RESULT: ${{ needs.update-latest.outputs.dockerhub_result }}
-          PUBLICATION_ENABLED: ${{ vars.RELEASE_PUBLICATION_ENABLED }}
+          PUBLICATION_ENABLED: ${{ needs.verify-release.outputs.publication_enabled }}
         run: |
           {
             printf '## Margindrop release\n\n'
@@ -463,7 +429,7 @@ jobs:
             printf '| Check | Result |\n| --- | --- |\n'
             printf '| Release and CI verification | %s |\n' "$VERIFY_RESULT"
             printf '| Image smoke test | %s |\n' "$SMOKE_RESULT"
-            if [[ "$PUBLISH_RESULT" == 'skipped' && "$PUBLICATION_ENABLED" != 'true' ]]; then
+            if [[ "$PUBLISH_RESULT" == 'skipped' && "$PUBLICATION_ENABLED" != 'true' && "$SMOKE_RESULT" == 'success' ]]; then
               printf '| Publication | disabled (RELEASE_PUBLICATION_ENABLED is not true) |\n'
             else
               printf '| Version publication job | %s |\n' "$PUBLISH_RESULT"
