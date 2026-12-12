@@ -3,19 +3,6 @@
 ## [0.1.0](https://github.com/dallay/feedback/compare/v0.1.0...v0.1.0) (2026-12-12)
 
 
-### Bug Fixes
-
-* **landing:** configure the widget example at runtime ([37077e7](https://github.com/dallay/feedback/commit/37077e78f1bff82c840cd082d555dd423face275))
-
-
-### Continuous Integration
-
-* **landing:** deploy Margindrop to Cloudflare Pages ([dcfad5b](https://github.com/dallay/feedback/commit/dcfad5b07f0f58c31f35e448bd9b53a2f7e817cb))
-* **landing:** deploy verified Astro artifacts to Cloudflare Pages ([af002a8](https://github.com/dallay/feedback/commit/af002a82753c22a88499fa5b26d1d584e746e6de))
-
-## [0.1.0](https://github.com/dallay/feedback/compare/v0.1.0...v0.1.0) (2026-12-12)
-
-
 ### Features
 
 * **container:** add versioned image release pipeline ([5c0b188](https://github.com/dallay/feedback/commit/5c0b1882d9d7a3916ad293b0fe4552a4fec7fa00))
