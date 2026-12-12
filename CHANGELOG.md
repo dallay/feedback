@@ -1,0 +1,81 @@
+# Changelog
+
+## [0.1.0](https://github.com/dallay/feedback/compare/v0.1.0...v0.1.0) (2026-12-12)
+
+
+### Features
+
+* **container:** add versioned image release pipeline ([5c0b188](https://github.com/dallay/feedback/commit/5c0b1882d9d7a3916ad293b0fe4552a4fec7fa00))
+* **container:** add versioned image release pipeline ([67b3389](https://github.com/dallay/feedback/commit/67b3389df1ba4b47f318aa19a3d24239ce7f0bb6))
+* **demo:** add widget showcase gallery ([150403f](https://github.com/dallay/feedback/commit/150403f207c018e11b09531d4924c7dd27870dbd))
+* **demo:** refine feedback widget showcase ([118c4b8](https://github.com/dallay/feedback/commit/118c4b89e5adf1d56e8e8889d3ca002d7e8d62ea))
+* **demo:** refresh showcase gallery and examples ([82db6d2](https://github.com/dallay/feedback/commit/82db6d28a7cefa549ed4dab9b92a57b6d214b0ef))
+* **feedback:** add categories and close widget after submit ([0c1f675](https://github.com/dallay/feedback/commit/0c1f675ce05b69206f822b5d31846c8b3f2210bd))
+* **inbox:** add searchable pagination ([6aa6b9c](https://github.com/dallay/feedback/commit/6aa6b9c4660ca34484360768ffa0f29ac7cf679a))
+* initialize feedback system ([b734cb2](https://github.com/dallay/feedback/commit/b734cb22a83925751bee821e55f43579364e7f08))
+* **landing:** build Margindrop marketing preview in Astro ([e10bfaa](https://github.com/dallay/feedback/commit/e10bfaa6c83eddb3f4f7b776b90b9b9b4931f38c))
+* **mail:** add idempotent reply delivery ([94bcc17](https://github.com/dallay/feedback/commit/94bcc179891494018a554f567cffd065f0c41b4c))
+* **replies:** add consent-gated reply endpoint ([f557b43](https://github.com/dallay/feedback/commit/f557b43de337765a573c660989c87110e9b84cff))
+* **replies:** add owner preview and send flow ([5b13d31](https://github.com/dallay/feedback/commit/5b13d317803758593befe45bddcf10c4d2244fbd))
+* **triage:** add private feedback notes ([817b6a0](https://github.com/dallay/feedback/commit/817b6a028b82ac06883c0ef03bd0cfcb376c5f8d))
+* **triage:** link existing issue trackers ([2680f58](https://github.com/dallay/feedback/commit/2680f5859669d49ae5f38cd9b07a3b4c0417d1f7))
+* **triage:** record feedback status history ([67a7716](https://github.com/dallay/feedback/commit/67a771694b8085f30e5bd66b6898cf9df0e0e22c))
+* **widget:** add project appearance customization ([d832dc6](https://github.com/dallay/feedback/commit/d832dc60569ea175b45d5d821bfbbc3b275d5e5d))
+* **widget:** record reply consent ([edde6ba](https://github.com/dallay/feedback/commit/edde6bab685118a39cbb52235f79e9474dd0f76a))
+
+
+### Bug Fixes
+
+* **a11y:** label triage and consent fields ([e26db0a](https://github.com/dallay/feedback/commit/e26db0af24ce8292e1d009f5594ce0257b588b9b))
+* **a11y:** use linked consent label ([2dd8318](https://github.com/dallay/feedback/commit/2dd831890d6a07209fa6096919a457e6b56c6acd))
+* **ci:** cover Vue and trim vulnerable tooling ([ddfa407](https://github.com/dallay/feedback/commit/ddfa4076c7532d0834065f826fbe40af6ba96c76))
+* **ci:** isolate release workflow and report smoke statuses ([3f79e0c](https://github.com/dallay/feedback/commit/3f79e0ce3179bf88f0a69fe4624a74780e0bc85f))
+* **ci:** run the lockfile-installed Playwright binary ([e401ed3](https://github.com/dallay/feedback/commit/e401ed34558d66cdadadb27549e2729f92f3c80c))
+* **ci:** wait for release commit CI and pin latest image tags by digest ([ce0d27e](https://github.com/dallay/feedback/commit/ce0d27ecaed8369fc6283444128c1c55c2b69287))
+* **container:** send browser accept header in smoke test ([228d82b](https://github.com/dallay/feedback/commit/228d82b921a1b3cf8b694c4f2f29b76bf542e306))
+* **container:** validate image and serialize release promotion ([697bf2a](https://github.com/dallay/feedback/commit/697bf2a78e9233f7fa4f2b248d24cdb7583a6367))
+* **feedback:** enforce consent and avoid ambiguous reply retries ([ca9dbee](https://github.com/dallay/feedback/commit/ca9dbee6a51db46404d875a48d0c0640abbb3980))
+* **feedback:** make status history and replies reliable ([62adfa0](https://github.com/dallay/feedback/commit/62adfa0fbfd2e52ab8ebbbf6cd53ae5f7717f5b1))
+* **release:** address CodeRabbit review feedback ([1831a30](https://github.com/dallay/feedback/commit/1831a30656a633d4771a62bd5415de0ce9bbdf20))
+* **replies:** clear SonarCloud findings ([02a2046](https://github.com/dallay/feedback/commit/02a2046238bf71f6eb61ab6fcbb4bca9e9cf3c66))
+* **test:** prepare SQLite directory in fresh checkouts ([5733d80](https://github.com/dallay/feedback/commit/5733d80f94de05e0ecc5052a020ef3197628fd5d))
+* **widget:** complete appearance relay handshake ([276a638](https://github.com/dallay/feedback/commit/276a63853a1be4a21722b83751aface781ff5a08))
+
+
+### Documentation
+
+* **ci:** record Sonar and Codecov verification ([bb0a31f](https://github.com/dallay/feedback/commit/bb0a31f8f16c79c8a3c8ab625159beb06a96f718))
+* **rpi:** record container CI validation ([7db59bd](https://github.com/dallay/feedback/commit/7db59bd822755fc993fb3ce031639d8c45e91a1b))
+* **rpi:** record resolved PR status ([2ea39b8](https://github.com/dallay/feedback/commit/2ea39b83ac5c8de041b0f25f72c7de6d572732b7))
+* **rpi:** record resolved PR status ([ab83c87](https://github.com/dallay/feedback/commit/ab83c872641807563c80b608892ce56cef076e11))
+
+
+### Continuous Integration
+
+* add PostgreSQL and widget Playwright smoke tests ([61543a6](https://github.com/dallay/feedback/commit/61543a6ad6d2b9a8c0b1827c32c83e3235c175d2))
+* harden workflow and publish coverage reports ([1fd2116](https://github.com/dallay/feedback/commit/1fd21163e20564d83853e4bd1a8ac573838ab178))
+* **landing:** enforce Biome, axe and Lighthouse checks ([b0240bf](https://github.com/dallay/feedback/commit/b0240bfba788ec6a4bdf5dd2531208a59c883089))
+* **landing:** enforce Biome, axe and Lighthouse checks ([ac02f2f](https://github.com/dallay/feedback/commit/ac02f2f22572a5070379f610244cade11dd064bc))
+
+
+### Tests
+
+* **container:** align login smoke host with app URL ([14953f5](https://github.com/dallay/feedback/commit/14953f59f3da335cf0141f3a29495c23e5a2329a))
+* **container:** expand login smoke diagnostics ([2f59376](https://github.com/dallay/feedback/commit/2f59376987fda29de34826270b7552e402966b0d))
+* **container:** report login smoke response on failure ([a9aea01](https://github.com/dallay/feedback/commit/a9aea01ae9bcb1de99f9df354af322d515f949d6))
+* **landing:** add Astro CI and viewport evidence ([dc11fcc](https://github.com/dallay/feedback/commit/dc11fcc4484348575c2afec3f65682f058bc0b10))
+
+
+### Chores
+
+* **demo:** clarify gallery content and mobile layout ([737582b](https://github.com/dallay/feedback/commit/737582b581d097464846a7e071542b890dd8efda))
+* **demo:** polish showcase copy and navigation ([636420f](https://github.com/dallay/feedback/commit/636420f9690e6d701114dc2d53dfc8dac97a900a))
+* **demo:** refine gallery navigation ([837a343](https://github.com/dallay/feedback/commit/837a34387b42d0c525886331349eb4b20042fcff))
+* **deps:** tune Renovate update policy ([2209453](https://github.com/dallay/feedback/commit/220945371c59ada359df319a2f918809fdcdfd39))
+* **deps:** update dependency @types/node to v22.20.8 ([f5e110b](https://github.com/dallay/feedback/commit/f5e110b943d7be0977d3d4fd61abf6f6a9b52140))
+* **deps:** update taiki-e/install-action digest to 6b1983e ([8753cc0](https://github.com/dallay/feedback/commit/8753cc0ff65fcadc2e3c0aa4614ba10525367b64))
+* **dev:** add just recipes and Lefthook hooks ([0c0412f](https://github.com/dallay/feedback/commit/0c0412f32e64147ccb1e271f602e8b2b511f9704))
+* **release:** set initial version to 0.1.0 ([877df6f](https://github.com/dallay/feedback/commit/877df6f79a08decf62fd3fe6b51d1cd68f788cfe))
+* **release:** set initial version to 0.1.0 ([14637f3](https://github.com/dallay/feedback/commit/14637f3d216e9596cc95acb48351612a5938c409))
+* update frontend dependencies and lockfile ([7c5b82c](https://github.com/dallay/feedback/commit/7c5b82c29d5d7fbd557539635c24faed110852f2))
+* update frontend dependencies and lockfile ([96412fd](https://github.com/dallay/feedback/commit/96412fdbb9fceb44c006f17b243186dbaf2bf8a9))
