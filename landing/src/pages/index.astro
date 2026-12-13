@@ -1,4 +1,5 @@
 ---
+import Analytics from "../components/Analytics.astro";
 import "../styles/landing.css";
 
 const repo = "https://github.com/dallay/feedback";
@@ -30,6 +31,7 @@ const rows = [
     <link rel="icon" href={`${assetBase}favicon.ico`} sizes="any" />
     <link rel="icon" type="image/svg+xml" href={`${assetBase}favicon.svg`} />
     <title>{title}</title>
+    <Analytics />
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
@@ -121,6 +123,9 @@ const rows = [
           </div>
         </div>
       </section>
+      <aside class="wrap" aria-label="Website analytics">
+      <small>We use <a href="https://help.ahrefs.com/en/articles/10247870-about-ahrefs-web-analytics">Ahrefs Web Analytics</a> to measure visits to this landing page without analytics cookies. It does not receive messages entered in the demo or feedback form.</small>
+    </aside>
     </main>
     <footer><div class="wrap footer-inner"><a class="wordmark" href="#top" aria-label="Margindrop home"><img src={mark} width="30" height="30" alt="" /> Margindrop<span>.</span></a><a href={repo}>Source on GitHub <span aria-hidden="true">↗</span></a></div></footer>
     <script>

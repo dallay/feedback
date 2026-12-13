@@ -43,6 +43,9 @@ jobs:
       - name: Astro type check
         run: npm run check
       - name: Build static landing
+        env:
+          PUBLIC_AHREFS_KEY: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.LANDING_AHREFS_KEY || '' }}
+          PUBLIC_AHREFS_VERIFICATION: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.LANDING_AHREFS_VERIFICATION || '' }}
         run: npm run build
       - name: Install Chromium for Playwright
         run: ./node_modules/.bin/playwright install --with-deps chromium

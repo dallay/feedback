@@ -91,3 +91,12 @@ dashboard; the in-page sample remains local and does not send feedback.
 The installation example intentionally uses a placeholder project ID. The dashboard supplies each
 installable snippet. To migrate the application without replacing installed snippets, keep the
 public loader origin stable and change where it routes.
+
+## Ahrefs Web Analytics
+
+Production builds can set the public, project-specific Ahrefs identifiers with GitHub Actions
+variables `LANDING_AHREFS_KEY` and `LANDING_AHREFS_VERIFICATION`. They appear in the generated
+homepage and must not be API credentials. PR builds and local builds without the corresponding
+`PUBLIC_AHREFS_*` environment variables emit neither tag. The authenticated application, feedback
+widget and 404 page do not contain this component. Check installation in the Ahrefs Dashboard after
+the Cloudflare Pages deployment.

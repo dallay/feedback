@@ -1,0 +1,16 @@
+---
+const key = import.meta.env.PUBLIC_AHREFS_KEY?.trim();
+const verification = import.meta.env.PUBLIC_AHREFS_VERIFICATION?.trim();
+---
+
+{verification && (
+  <meta name="ahrefs-site-verification" content={verification} />
+)}
+{key && (
+  <script
+    is:inline
+    src="https://analytics.ahrefs.com/analytics.js"
+    data-key={key}
+    async
+  />
+)}
