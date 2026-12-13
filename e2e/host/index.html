@@ -14,15 +14,22 @@
             const params = new URLSearchParams(window.location.search);
             const appUrl = params.get('appUrl');
             const projectId = params.get('projectId');
+            const pagePath = params.get('pagePath');
 
             if (!appUrl || !/^\d+$/.test(projectId ?? '')) {
                 throw new Error('The app URL and project ID are required.');
+            }
+
+            if (pagePath?.startsWith('/')) {
+                window.history.replaceState(null, '', pagePath);
             }
 
             const loader = document.createElement('script');
             loader.src = new URL('/feedback-loader.js', appUrl).href;
             loader.dataset.projectId = projectId;
             loader.dataset.locale = 'en';
+            loader.dataset.routeTemplate = params.get('routeTemplate') ?? '';
+            loader.dataset.appVersion = params.get('appVersion') ?? '';
             loader.async = true;
             document.body.append(loader);
         </script>

@@ -109,6 +109,10 @@ async fn projects_and_paginated_inbox_only_show_the_members_workspace(app: Appli
         project_id: north_project.id,
         workspace_id: Some(north_id),
         message: "Same search term, north",
+        reproduction_path: Some("/north/support".to_owned()),
+        reproduction_app_version: Some("north-2.1".to_owned()),
+        reproduction_viewport_width: Some(1200),
+        reproduction_viewport_height: Some(800),
         status: "new",
     })
     .await?;
@@ -116,6 +120,10 @@ async fn projects_and_paginated_inbox_only_show_the_members_workspace(app: Appli
         project_id: south_project.id,
         workspace_id: Some(south_id),
         message: "Same search term, south",
+        reproduction_path: Some("/south/support".to_owned()),
+        reproduction_app_version: Some("south-5.3".to_owned()),
+        reproduction_viewport_width: Some(1400),
+        reproduction_viewport_height: Some(900),
         status: "new",
     })
     .await?;
@@ -156,12 +164,23 @@ async fn projects_and_paginated_inbox_only_show_the_members_workspace(app: Appli
         assert_private_http_is_unscoped().await?;
     }
 
-    for (user, project_id, feedback_id, related_feedback_id, other_project, other_feedback) in [
+    for (
+        user,
+        project_id,
+        feedback_id,
+        related_feedback_id,
+        expected_path,
+        expected_version,
+        other_project,
+        other_feedback,
+    ) in [
         (
             &north,
             north_project.id,
             north_note.id,
             north_related.id,
+            "/north/support",
+            "north-2.1",
             south_project.id,
             south_note.id,
         ),
@@ -170,6 +189,8 @@ async fn projects_and_paginated_inbox_only_show_the_members_workspace(app: Appli
             south_project.id,
             south_note.id,
             south_related.id,
+            "/south/support",
+            "south-5.3",
             north_project.id,
             north_note.id,
         ),
@@ -192,6 +213,9 @@ async fn projects_and_paginated_inbox_only_show_the_members_workspace(app: Appli
             .await
             .assert_inertia()
             .equals("feedback.id", feedback_id)
+            .equals("reproductionContext.page_path", expected_path)
+            .equals("reproductionContext.app_version", expected_version)
+            .missing("feedback.reproduction_path")
             .equals("duplicateCount", 2)
             .equals("relatedFeedback.0.id", related_feedback_id)
             .equals("notes.0.body", "Existing workspace note")
@@ -474,13 +498,30 @@ async fn public_widget_writes_follow_the_saved_project_and_origin(app: Applicati
 
     app.post(format!("/api/feedback/{}", south.id))
         .header("origin", "https://north.example")
-        .json(json!({ "message": "Wrong origin", "workspace_id": south_id }))
+        .json(json!({
+            "message": "Wrong origin",
+            "workspace_id": south_id,
+            "category": "bug",
+            "reproduction_context": {
+                "page_path": "/north/private",
+                "viewport": { "width": 1200, "height": 800 },
+            },
+        }))
         .await
         .assert_status(403)
         .assert_header_missing("access-control-allow-origin");
     app.post(format!("/api/feedback/{}", north.id))
         .header("origin", "https://north.example")
-        .json(json!({ "message": "Saved to the authorized project", "workspace_id": south_id }))
+        .json(json!({
+            "message": "Saved to the authorized project",
+            "workspace_id": south_id,
+            "category": "bug",
+            "reproduction_context": {
+                "page_path": "/north/support",
+                "app_version": "north-2.1",
+                "viewport": { "width": 1200, "height": 800 },
+            },
+        }))
         .await
         .assert_created();
     app.post(format!("/api/widget-presence/{}", north.id))
@@ -489,7 +530,15 @@ async fn public_widget_writes_follow_the_saved_project_and_origin(app: Applicati
         .assert_no_content();
     app.assert_database_has(
         "feedbacks",
-        json!({ "project_id": north.id, "workspace_id": north.workspace_id, "message": "Saved to the authorized project" }),
+        json!({
+            "project_id": north.id,
+            "workspace_id": north.workspace_id,
+            "message": "Saved to the authorized project",
+            "reproduction_path": "/north/support",
+            "reproduction_app_version": "north-2.1",
+            "reproduction_viewport_width": 1200,
+            "reproduction_viewport_height": 800,
+        }),
     )
     .await;
     app.assert_database_missing("feedbacks", json!({ "project_id": south.id }))
@@ -508,11 +557,21 @@ async fn public_widget_writes_follow_the_saved_project_and_origin(app: Applicati
         assert_no_postgres_workspace().await?;
         app.post(format!("/api/feedback/{}", north.id))
             .header("origin", "https://north.example")
-            .json(json!({ "message": "Synthetic rollback" }))
+            .json(json!({
+                "message": "Synthetic rollback",
+                "category": "bug",
+                "reproduction_context": {
+                    "page_path": "/north/rollback",
+                    "viewport": { "width": 1200, "height": 800 },
+                },
+            }))
             .await
             .assert_status(500);
-        app.assert_database_missing("feedbacks", json!({ "message": "Synthetic rollback" }))
-            .await;
+        app.assert_database_missing(
+            "feedbacks",
+            json!({ "message": "Synthetic rollback", "reproduction_path": "/north/rollback" }),
+        )
+        .await;
         assert_no_postgres_workspace().await?;
     }
     app.post(format!("/api/feedback/{}", south.id))

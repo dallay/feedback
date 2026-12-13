@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, type CSSProperties } from 'vue';
+import { computed, onMounted, onUnmounted, ref, shallowRef, type CSSProperties } from 'vue';
 import { Head } from '@inertiajs/vue3';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -8,7 +8,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import type { FeedbackCategory, WidgetAppearance } from '@/types/feedback';
+import type { FeedbackCategory, ReproductionContext, WidgetAppearance } from '@/types/feedback';
 import { normalizeLocale, setLocale, t, translateFieldError } from '@/i18n';
 import { createWidgetAppearanceMessage, panelThemeStyles, resolveWidgetAppearance } from '@/widget/appearance';
 import { isFeedbackCategory } from '@/widget/category';
@@ -44,6 +44,9 @@ const message = ref('');
 const email = ref('');
 const replyConsent = ref(false);
 const selectedCategory = ref<FeedbackCategory | ''>('');
+const includeReproductionContext = ref(false);
+const reproductionContext = shallowRef<ReproductionContext | null>(null);
+const isLoadingReproductionContext = ref(false);
 const messageError = ref('');
 const emailError = ref('');
 const categoryError = ref('');
@@ -51,6 +54,7 @@ const requestError = ref('');
 const successMessage = ref('');
 const isSubmitting = ref(false);
 let responseTimeout: ReturnType<typeof setTimeout> | undefined;
+let reproductionContextTimeout: ReturnType<typeof setTimeout> | undefined;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null;
@@ -63,6 +67,77 @@ function hasFieldError(payload: Record<string, unknown>, field: 'message' | 'ema
 
     const [error] = payload.errors[field];
     return typeof error === 'string';
+}
+
+function hasControlCharacter(value: string): boolean {
+    return [...value].some((character) => {
+        const code = character.charCodeAt(0);
+        return code < 0x20 || code === 0x7f;
+    });
+}
+
+function isReproductionContext(value: unknown): value is ReproductionContext {
+    if (!isRecord(value) || Array.isArray(value)) {
+        return false;
+    }
+
+    const keys = Object.keys(value);
+    if (keys.length !== 3 || !['page_path', 'app_version', 'viewport'].every((key) => keys.includes(key))) {
+        return false;
+    }
+
+    const pagePath = value.page_path;
+    const safePagePath =
+        pagePath === null ||
+        (typeof pagePath === 'string' &&
+            pagePath.length <= 512 &&
+            pagePath.startsWith('/') &&
+            !pagePath.startsWith('//') &&
+            !/[?#\\%]/.test(pagePath) &&
+            !hasControlCharacter(pagePath) &&
+            (pagePath === '/' ||
+                (pagePath.endsWith('/') ? pagePath.slice(1, -1) : pagePath.slice(1))
+                    .split('/')
+                    .every((segment) => /^[A-Za-z_-]+$/.test(segment) || /^:[A-Za-z][A-Za-z0-9_]*$/.test(segment))));
+    const appVersion = value.app_version;
+    const safeAppVersion =
+        appVersion === null ||
+        (typeof appVersion === 'string' && /^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/.test(appVersion));
+    const viewport = value.viewport;
+    const safeViewport =
+        viewport === null ||
+        (isRecord(viewport) &&
+            !Array.isArray(viewport) &&
+            Object.keys(viewport).length === 2 &&
+            Number.isInteger(viewport.width) &&
+            Number.isInteger(viewport.height) &&
+            Number(viewport.width) >= 100 &&
+            Number(viewport.width) <= 10_000 &&
+            Number(viewport.width) % 100 === 0 &&
+            Number(viewport.height) >= 100 &&
+            Number(viewport.height) <= 10_000 &&
+            Number(viewport.height) % 100 === 0);
+
+    return (
+        safePagePath &&
+        safeAppVersion &&
+        safeViewport &&
+        (pagePath !== null || appVersion !== null || viewport !== null)
+    );
+}
+
+function clearReproductionContextTimeout(): void {
+    if (reproductionContextTimeout) {
+        clearTimeout(reproductionContextTimeout);
+        reproductionContextTimeout = undefined;
+    }
+}
+
+function resetReproductionContext(): void {
+    clearReproductionContextTimeout();
+    includeReproductionContext.value = false;
+    reproductionContext.value = null;
+    isLoadingReproductionContext.value = false;
 }
 
 function openPanel(): void {
@@ -139,6 +214,9 @@ function updateCategory(value: unknown): void {
 
     selectedCategory.value = value;
     categoryError.value = '';
+    if (value !== 'bug') {
+        resetReproductionContext();
+    }
 }
 
 function handleParentMessage(event: MessageEvent<unknown>): void {
@@ -166,6 +244,15 @@ function handleParentMessage(event: MessageEvent<unknown>): void {
         return;
     }
 
+    if (event.data.type === 'feedback:context') {
+        clearReproductionContextTimeout();
+        isLoadingReproductionContext.value = false;
+        if (includeReproductionContext.value && selectedCategory.value === 'bug') {
+            reproductionContext.value = isReproductionContext(event.data.context) ? event.data.context : null;
+        }
+        return;
+    }
+
     if (event.data.type !== 'feedback:response' || typeof event.data.ok !== 'boolean') {
         return;
     }
@@ -186,6 +273,7 @@ function handleParentMessage(event: MessageEvent<unknown>): void {
         email.value = '';
         replyConsent.value = false;
         selectedCategory.value = '';
+        resetReproductionContext();
         return;
     }
 
@@ -193,6 +281,32 @@ function handleParentMessage(event: MessageEvent<unknown>): void {
     emailError.value = hasFieldError(event.data, 'email') ? translateFieldError('feedbackEmail') : '';
     categoryError.value = hasFieldError(event.data, 'category') ? translateFieldError('feedbackCategory') : '';
     requestError.value = messageError.value || emailError.value || categoryError.value ? '' : t('widget.requestFailed');
+}
+
+function toggleReproductionContext(event: Event): void {
+    const target = event.currentTarget;
+    if (!(target instanceof HTMLInputElement)) {
+        return;
+    }
+
+    clearReproductionContextTimeout();
+    includeReproductionContext.value = target.checked;
+    reproductionContext.value = null;
+    isLoadingReproductionContext.value = target.checked;
+    if (!target.checked) {
+        return;
+    }
+
+    const targetOrigin = parentOrigin.value;
+    if (!targetOrigin || !props.allowedOrigins.includes(targetOrigin)) {
+        isLoadingReproductionContext.value = false;
+        return;
+    }
+
+    window.parent.postMessage({ type: 'feedback:context-request' }, targetOrigin);
+    reproductionContextTimeout = setTimeout(() => {
+        isLoadingReproductionContext.value = false;
+    }, 5000);
 }
 
 function submit(): void {
@@ -242,6 +356,9 @@ function submit(): void {
             email: email.value.trim() || undefined,
             category: selectedCategory.value,
             replyConsent: replyConsent.value,
+            reproductionContext: includeReproductionContext.value
+                ? (reproductionContext.value ?? undefined)
+                : undefined,
         },
         targetOrigin,
     );
@@ -266,6 +383,7 @@ onUnmounted(() => {
     if (responseTimeout) {
         clearTimeout(responseTimeout);
     }
+    clearReproductionContextTimeout();
 });
 </script>
 
@@ -332,6 +450,63 @@ onUnmounted(() => {
                                 />
                                 <FieldError v-if="messageError">{{ messageError }}</FieldError>
                             </Field>
+                            <Field v-if="selectedCategory === 'bug'">
+                                <div class="flex items-start gap-3">
+                                    <input
+                                        id="feedback-reproduction-context"
+                                        type="checkbox"
+                                        class="mt-1 size-4 shrink-0 accent-primary"
+                                        :checked="includeReproductionContext"
+                                        :disabled="isSubmitting"
+                                        aria-describedby="feedback-reproduction-context-description"
+                                        @change="toggleReproductionContext"
+                                    />
+                                    <div class="flex flex-col gap-1">
+                                        <label
+                                            for="feedback-reproduction-context"
+                                            class="w-fit text-sm font-normal leading-snug"
+                                        >
+                                            {{ t('widget.contextInclude') }}
+                                        </label>
+                                        <p
+                                            id="feedback-reproduction-context-description"
+                                            class="text-sm text-muted-foreground"
+                                        >
+                                            {{ t('widget.contextDescription') }}
+                                        </p>
+                                    </div>
+                                </div>
+                                <div v-if="includeReproductionContext" class="mt-3 rounded-md border p-3 text-sm">
+                                    <p v-if="isLoadingReproductionContext" role="status">
+                                        {{ t('widget.contextLoading') }}
+                                    </p>
+                                    <p v-else-if="!reproductionContext" role="status">
+                                        {{ t('widget.contextUnavailable') }}
+                                    </p>
+                                    <div v-else role="group" :aria-label="t('widget.contextPreview')">
+                                        <dl class="grid gap-2">
+                                            <div>
+                                                <dt class="font-medium">{{ t('widget.contextPagePath') }}</dt>
+                                                <dd v-if="reproductionContext.page_path" class="break-all">
+                                                    {{ reproductionContext.page_path }}
+                                                </dd>
+                                                <dd v-else>{{ t('widget.contextPathOmitted') }}</dd>
+                                            </div>
+                                            <div v-if="reproductionContext.app_version">
+                                                <dt class="font-medium">{{ t('widget.contextAppVersion') }}</dt>
+                                                <dd class="break-all">{{ reproductionContext.app_version }}</dd>
+                                            </div>
+                                            <div v-if="reproductionContext.viewport">
+                                                <dt class="font-medium">{{ t('widget.contextViewport') }}</dt>
+                                                <dd>
+                                                    {{ reproductionContext.viewport.width }} ×
+                                                    {{ reproductionContext.viewport.height }} px
+                                                </dd>
+                                            </div>
+                                        </dl>
+                                    </div>
+                                </div>
+                            </Field>
                             <Field :data-invalid="emailError ? 'true' : undefined">
                                 <FieldLabel for="feedback-email">{{ t('widget.emailLabel') }}</FieldLabel>
                                 <Input
@@ -379,7 +554,11 @@ onUnmounted(() => {
                         <p v-if="successMessage" role="status" class="text-sm text-muted-foreground">
                             {{ successMessage }}
                         </p>
-                        <Button type="submit" :disabled="isSubmitting" :style="accentStyle">
+                        <Button
+                            type="submit"
+                            :disabled="isSubmitting || (includeReproductionContext && !reproductionContext)"
+                            :style="accentStyle"
+                        >
                             {{ isSubmitting ? t('widget.sending') : t('widget.send') }}
                         </Button>
                     </form>

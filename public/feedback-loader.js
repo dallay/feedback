@@ -108,6 +108,14 @@
             return;
         }
 
+        if (isWidgetContextRequest(event, iframe.contentWindow, applicationOrigin)) {
+            iframe.contentWindow.postMessage(
+                { type: 'feedback:context', context: readReproductionContext() },
+                applicationOrigin,
+            );
+            return;
+        }
+
         const appearance = readWidgetAppearance(event, iframe.contentWindow, applicationOrigin);
 
         if (appearance) {
@@ -209,6 +217,7 @@
         const email = data.email;
         const category = data.category;
         const replyConsent = data.replyConsent;
+        const reproductionContext = data.reproductionContext;
 
         if (
             data.type !== 'feedback:submit' ||
@@ -217,7 +226,10 @@
             data.message.length > 2000 ||
             (email !== undefined && email !== null && (typeof email !== 'string' || email.length > 254)) ||
             (category !== undefined && category !== null && !isFeedbackCategory(category)) ||
-            (replyConsent !== undefined && replyConsent !== null && typeof replyConsent !== 'boolean')
+            (replyConsent !== undefined && replyConsent !== null && typeof replyConsent !== 'boolean') ||
+            (reproductionContext !== undefined &&
+                category === 'bug' &&
+                !isValidReproductionContext(reproductionContext))
         ) {
             return null;
         }
@@ -236,7 +248,108 @@
             submission.reply_consent = true;
         }
 
+        if (category === 'bug' && reproductionContext !== undefined) {
+            submission.reproduction_context = reproductionContext;
+        }
+
         return submission;
+    }
+
+    function isWidgetContextRequest(event, iframeWindow, origin) {
+        return (
+            event.source === iframeWindow &&
+            event.origin === origin &&
+            typeof event.data === 'object' &&
+            event.data !== null &&
+            !Array.isArray(event.data) &&
+            event.data.type === 'feedback:context-request'
+        );
+    }
+
+    function readReproductionContext() {
+        const routeTemplate = script.dataset.routeTemplate;
+        return {
+            page_path: isSafePathTemplate(routeTemplate) ? routeTemplate : null,
+            app_version: readSafeAppVersion(script.dataset.appVersion),
+            viewport: readViewport(window.innerWidth, window.innerHeight),
+        };
+    }
+
+    function isSafePathTemplate(value) {
+        if (
+            typeof value !== 'string' ||
+            value.length > 512 ||
+            !value.startsWith('/') ||
+            value.startsWith('//') ||
+            /[?#\\%\u0000-\u001f\u007f]/.test(value)
+        ) {
+            return false;
+        }
+
+        if (value === '/') {
+            return true;
+        }
+
+        const path = value.endsWith('/') ? value.slice(0, -1) : value;
+        return path
+            .slice(1)
+            .split('/')
+            .every((segment) => {
+                return /^[A-Za-z_-]+$/.test(segment) || /^:[A-Za-z][A-Za-z0-9_]*$/.test(segment);
+            });
+    }
+
+    function readSafeAppVersion(value) {
+        return typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/.test(value) ? value : null;
+    }
+
+    function readViewport(width, height) {
+        const coarseWidth = coarseViewportDimension(width);
+        const coarseHeight = coarseViewportDimension(height);
+
+        return coarseWidth !== null && coarseHeight !== null ? { width: coarseWidth, height: coarseHeight } : null;
+    }
+
+    function coarseViewportDimension(value) {
+        if (!Number.isSafeInteger(value) || value < 1) {
+            return null;
+        }
+
+        return Math.min(10_000, Math.max(100, Math.round(value / 100) * 100));
+    }
+
+    function isValidReproductionContext(value) {
+        if (
+            typeof value !== 'object' ||
+            value === null ||
+            Array.isArray(value) ||
+            Object.keys(value).some((key) => !['page_path', 'app_version', 'viewport'].includes(key))
+        ) {
+            return false;
+        }
+
+        const pagePath = value.page_path;
+        const appVersion = value.app_version;
+        const viewport = value.viewport;
+
+        return (
+            (pagePath === null || isSafePathTemplate(pagePath)) &&
+            (appVersion === null ||
+                (typeof appVersion === 'string' && readSafeAppVersion(appVersion) === appVersion)) &&
+            (viewport === null ||
+                (typeof viewport === 'object' &&
+                    viewport !== null &&
+                    !Array.isArray(viewport) &&
+                    Object.keys(viewport).length === 2 &&
+                    Number.isInteger(viewport.width) &&
+                    Number.isInteger(viewport.height) &&
+                    viewport.width >= 100 &&
+                    viewport.width <= 10_000 &&
+                    viewport.width % 100 === 0 &&
+                    viewport.height >= 100 &&
+                    viewport.height <= 10_000 &&
+                    viewport.height % 100 === 0))
+        );
     }
 
     function isFeedbackCategory(category) {
