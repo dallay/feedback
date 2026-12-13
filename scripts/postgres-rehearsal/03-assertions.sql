@@ -1,10 +1,23 @@
+CREATE TEMP TABLE rehearsal_constants (
+    workspace_tables text[],
+    queued_status text,
+    feedback_submitted_event_type text
+);
+INSERT INTO rehearsal_constants VALUES (
+    ARRAY['projects','project_origins','feedbacks','feedback_notes','feedback_status_events','feedback_replies','project_webhooks','webhook_deliveries'],
+    'queued',
+    'feedback.submitted'
+);
+GRANT SELECT ON rehearsal_constants TO feedback_rls_rehearsal_runtime;
+
 SET ROLE feedback_rls_rehearsal_runtime;
 
 -- All cases deliberately reuse the same database connection.
 DO $no_context$
-DECLARE t text; hits bigint;
+DECLARE constants record; t text; hits bigint;
 BEGIN
-    FOREACH t IN ARRAY ARRAY['projects','project_origins','feedbacks','feedback_notes','feedback_status_events','feedback_replies','project_webhooks','webhook_deliveries'] LOOP
+    SELECT * INTO constants FROM pg_temp.rehearsal_constants;
+    FOREACH t IN ARRAY constants.workspace_tables LOOP
         EXECUTE format('SELECT count(*) FROM public.%I', t) INTO hits;
         IF hits <> 0 THEN RAISE EXCEPTION 'without context, % exposed % rows', t, hits; END IF;
     END LOOP;
@@ -18,7 +31,7 @@ BEGIN
     BEGIN
         INSERT INTO public.webhook_deliveries
             (id, project_webhook_id, workspace_id, project_id, feedback_id, event_type, status, delivery_status, attempts)
-        VALUES (883, 871, 801, 811, 831, 'feedback.submitted', 'new', 'queued', 0);
+        VALUES (883, 871, 801, 811, 831, constants.feedback_submitted_event_type, 'new', constants.queued_status, 0);
         RAISE EXCEPTION 'insert without context succeeded';
     EXCEPTION WHEN insufficient_privilege THEN
         NULL;
@@ -29,9 +42,10 @@ $no_context$;
 BEGIN;
 SELECT set_config('app.workspace_id', '801', true);
 DO $workspace_a$
-DECLARE t text; visible bigint[];
+DECLARE constants record; t text; visible bigint[];
 BEGIN
-    FOREACH t IN ARRAY ARRAY['projects','project_origins','feedbacks','feedback_notes','feedback_status_events','feedback_replies','project_webhooks','webhook_deliveries'] LOOP
+    SELECT * INTO constants FROM pg_temp.rehearsal_constants;
+    FOREACH t IN ARRAY constants.workspace_tables LOOP
         EXECUTE format('SELECT array_agg(workspace_id ORDER BY id) FROM public.%I', t) INTO visible;
         IF visible IS DISTINCT FROM ARRAY[801::bigint] THEN RAISE EXCEPTION 'wrong rows for A in %', t; END IF;
     END LOOP;
@@ -59,7 +73,7 @@ BEGIN
     BEGIN
         INSERT INTO public.webhook_deliveries
             (id, project_webhook_id, workspace_id, project_id, feedback_id, event_type, status, delivery_status, attempts)
-        VALUES (883, 871, 801, 812, 831, 'feedback.submitted', 'new', 'queued', 0);
+        VALUES (883, 871, 801, 812, 831, constants.feedback_submitted_event_type, 'new', constants.queued_status, 0);
         RAISE EXCEPTION 'cross-tenant project link succeeded';
     EXCEPTION WHEN foreign_key_violation THEN
         NULL;
@@ -67,7 +81,7 @@ BEGIN
     BEGIN
         INSERT INTO public.webhook_deliveries
             (id, project_webhook_id, workspace_id, project_id, feedback_id, event_type, status, delivery_status, attempts)
-        VALUES (884, 871, 801, 811, 832, 'feedback.submitted', 'new', 'queued', 0);
+        VALUES (884, 871, 801, 811, 832, constants.feedback_submitted_event_type, 'new', constants.queued_status, 0);
         RAISE EXCEPTION 'cross-tenant feedback link succeeded';
     EXCEPTION WHEN foreign_key_violation THEN
         NULL;
@@ -84,7 +98,7 @@ BEGIN
     VALUES (899, 801, 811, 'Authorized write', 'new');
     INSERT INTO public.webhook_deliveries
         (id, project_webhook_id, workspace_id, project_id, feedback_id, event_type, status, delivery_status, attempts)
-    VALUES (885, 871, 801, 811, 831, 'feedback.submitted', 'new', 'queued', 0);
+    VALUES (885, 871, 801, 811, 831, constants.feedback_submitted_event_type, 'new', constants.queued_status, 0);
 END
 $workspace_a$;
 COMMIT;
@@ -100,9 +114,10 @@ $after_commit$;
 BEGIN;
 SELECT set_config('app.workspace_id', '802', true);
 DO $workspace_b$
-DECLARE t text; visible bigint[];
+DECLARE constants record; t text; visible bigint[];
 BEGIN
-    FOREACH t IN ARRAY ARRAY['projects','project_origins','feedbacks','feedback_notes','feedback_status_events','feedback_replies','project_webhooks','webhook_deliveries'] LOOP
+    SELECT * INTO constants FROM pg_temp.rehearsal_constants;
+    FOREACH t IN ARRAY constants.workspace_tables LOOP
         EXECUTE format('SELECT array_agg(workspace_id ORDER BY id) FROM public.%I', t) INTO visible;
         IF visible IS DISTINCT FROM ARRAY[802::bigint] THEN RAISE EXCEPTION 'wrong rows for B in %', t; END IF;
     END LOOP;

@@ -387,9 +387,15 @@ function refreshStatus(): void {
                     <CardDescription>{{ t('projectShow.webhooksDescription') }}</CardDescription>
                 </CardHeader>
                 <CardContent class="flex flex-col gap-6">
-                    <div v-if="props.webhookSecret" class="flex flex-col gap-3 rounded-lg border p-4" role="status">
+                    <section
+                        v-if="props.webhookSecret"
+                        aria-labelledby="webhook-secret-title"
+                        class="flex flex-col gap-3 rounded-lg border p-4"
+                    >
                         <div class="flex flex-col gap-1">
-                            <h3 class="font-semibold">{{ t('projectShow.webhookSecretTitle') }}</h3>
+                            <h3 id="webhook-secret-title" class="font-semibold" aria-live="polite">
+                                {{ t('projectShow.webhookSecretTitle') }}
+                            </h3>
                             <p class="text-sm text-muted-foreground">{{ t('projectShow.webhookSecretHelp') }}</p>
                         </div>
                         <code class="break-all rounded bg-muted p-3 text-sm">{{ props.webhookSecret }}</code>
@@ -401,7 +407,7 @@ function refreshStatus(): void {
                                 {{ copyMessageKey ? t(copyMessageKey) : '' }}
                             </output>
                         </div>
-                    </div>
+                    </section>
 
                     <div v-if="props.webhook" class="flex flex-col gap-3 rounded-lg border p-4">
                         <div class="flex flex-wrap items-center justify-between gap-3">
@@ -429,9 +435,12 @@ function refreshStatus(): void {
                     <form class="flex flex-col gap-4" @submit.prevent="saveWebhook">
                         <FieldGroup>
                             <Field :data-invalid="webhookError ? 'true' : undefined">
-                                <FieldLabel for="webhook-endpoint-url">{{
-                                    t('projectShow.webhookEndpoint')
-                                }}</FieldLabel>
+                                <label
+                                    for="webhook-endpoint-url"
+                                    class="flex w-fit items-center gap-2 leading-snug text-sm font-medium select-none"
+                                >
+                                    {{ t('projectShow.webhookEndpoint') }}
+                                </label>
                                 <Input
                                     id="webhook-endpoint-url"
                                     v-model="webhookForm.endpoint_url"

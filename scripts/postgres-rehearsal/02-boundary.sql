@@ -8,12 +8,14 @@ DECLARE
     t text;
     parent text;
     fk text;
+    projects_table_name CONSTANT text := 'projects';
+    project_webhooks_table_name CONSTANT text := 'project_webhooks';
 BEGIN
     -- Dependency order is significant: the parent must have its new workspace column already.
     FOR t, parent, fk IN VALUES
-        ('project_origins', 'projects', 'project_id'),
-        ('project_webhooks', 'projects', 'project_id'),
-        ('feedbacks', 'projects', 'project_id'),
+        ('project_origins', projects_table_name, 'project_id'),
+        (project_webhooks_table_name, projects_table_name, 'project_id'),
+        ('feedbacks', projects_table_name, 'project_id'),
         ('feedback_notes', 'feedbacks', 'feedback_id'),
         ('feedback_status_events', 'feedbacks', 'feedback_id'),
         ('feedback_replies', 'feedbacks', 'feedback_id'),
@@ -32,7 +34,7 @@ BEGIN
         IF t = 'feedbacks' THEN
             ALTER TABLE public.feedbacks ADD UNIQUE (workspace_id, id);
         END IF;
-        IF t = 'project_webhooks' THEN
+        IF t = project_webhooks_table_name THEN
             ALTER TABLE public.project_webhooks ADD UNIQUE (workspace_id, id);
         END IF;
     END LOOP;
@@ -45,8 +47,8 @@ BEGIN
     CREATE INDEX ON public.webhook_deliveries (workspace_id, feedback_id);
 
     FOREACH t IN ARRAY ARRAY[
-        'projects', 'project_origins', 'feedbacks', 'feedback_notes', 'feedback_status_events', 'feedback_replies',
-        'project_webhooks', 'webhook_deliveries'
+        projects_table_name, 'project_origins', 'feedbacks', 'feedback_notes', 'feedback_status_events', 'feedback_replies',
+        project_webhooks_table_name, 'webhook_deliveries'
     ]
     LOOP
         EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);

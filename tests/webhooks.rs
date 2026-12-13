@@ -61,6 +61,12 @@ fn assert_webhook_signature(request: &WebhookRequest, secret: &[u8]) {
         .expect("signature verifies for the exact body");
 }
 
+fn random_webhook_secret() -> String {
+    let mut bytes = [0; 32];
+    getrandom::fill(&mut bytes).expect("system CSPRNG is available to tests");
+    format!("whsec_{}", hex::encode(bytes))
+}
+
 #[laravel::test]
 async fn owner_can_create_a_project_webhook_endpoint(app: Application) -> laravel::Result<()> {
     let owner = app::testing::legacy_owner().await?;
@@ -259,7 +265,8 @@ async fn webhook_delivery_is_signed_and_excludes_private_feedback_content(app: A
         origin: ALLOWED_ORIGIN,
     })
     .await?;
-    let secret_ciphertext = laravel::crypt::encrypt_string("whsec_test")?;
+    let webhook_secret = random_webhook_secret();
+    let secret_ciphertext = laravel::crypt::encrypt_string(&webhook_secret)?;
     create!(ProjectWebhook {
         workspace_id: Some(workspace_id),
         project_id: project.id,
@@ -310,7 +317,7 @@ async fn webhook_delivery_is_signed_and_excludes_private_feedback_content(app: A
             assert!(!request.body.contains(private_value));
         }
 
-        assert_webhook_signature(request, b"whsec_test");
+        assert_webhook_signature(request, webhook_secret.as_bytes());
     }
     app.assert_database_has(
         "webhook_deliveries",
@@ -484,7 +491,8 @@ async fn feedback_status_transitions_create_signed_webhook_events_without_noop_e
     let owner = app::testing::legacy_owner().await?;
     let project = app::testing::legacy_project().await?;
     let workspace_id = project.workspace_id.expect("legacy project has a workspace");
-    let secret_ciphertext = laravel::crypt::encrypt_string("whsec_test")?;
+    let webhook_secret = random_webhook_secret();
+    let secret_ciphertext = laravel::crypt::encrypt_string(&webhook_secret)?;
     create!(ProjectWebhook {
         workspace_id: Some(workspace_id),
         project_id: project.id,
@@ -557,7 +565,7 @@ async fn feedback_status_transitions_create_signed_webhook_events_without_noop_e
             assert_eq!(body["data"]["status"], status);
             assert!(!request.body.contains("Private feedback content"));
             assert!(!request.body.contains("visitor@example.test"));
-            assert_webhook_signature(request, b"whsec_test");
+            assert_webhook_signature(request, webhook_secret.as_bytes());
         }
     }
 
