@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.3.0](https://github.com/dallay/feedback/compare/v0.2.0...v0.3.0) (2026-12-13)
+
+
+### Features
+
+* **landing:** integrate Ahrefs Web Analytics ([8e967c3](https://github.com/dallay/feedback/commit/8e967c3acc53268465df1565f62fef221e6d2fc7))
+* **landing:** integrate Ahrefs Web Analytics ([ffa4333](https://github.com/dallay/feedback/commit/ffa4333eb2e7eb52380424bb94be078083fea27f))
+* **ui:** redesign owner dashboard inbox ([c7d381a](https://github.com/dallay/feedback/commit/c7d381aca435d2a9d26fac25a56e139199e784a0))
+* **ui:** redesign owner dashboard inbox ([082afa9](https://github.com/dallay/feedback/commit/082afa9060425115e1a67063576f613c0de62333))
+* **ux:** improve widget and owner onboarding ([d9138f2](https://github.com/dallay/feedback/commit/d9138f232837b5588091caae15af198526b3be05))
+* **ux:** mejora el widget y el onboarding ([45af72b](https://github.com/dallay/feedback/commit/45af72b0f7a3b05fff2cbd2b322b40fc111b1d7b))
+
+
+### Bug Fixes
+
+* **ui:** address Sonar quality gate findings ([ef80ea6](https://github.com/dallay/feedback/commit/ef80ea6f15e7eab3dae725ff3d6d449227527a63))
+* **ui:** handle long project names and inbox rows ([dd8093e](https://github.com/dallay/feedback/commit/dd8093ef25fb5769ffc9c8f733b02c3d190bde5a))
+* **ui:** render accessible table headers ([9ae5b1e](https://github.com/dallay/feedback/commit/9ae5b1ee6c4966c0b4e129e4f5dfc542372c7419))
+* **ui:** wrap long project names in project cards and feedback details ([06ea56e](https://github.com/dallay/feedback/commit/06ea56e0c28f0e50d2d0ea4a3fe2ab08a927d540))
+* **ux:** address SonarCloud findings ([382d340](https://github.com/dallay/feedback/commit/382d340f19c801514edd3f77d11104b5fae698d2))
+
+
+### Code Refactoring
+
+* **landing:** use Astro typed environment schema ([6ef7c44](https://github.com/dallay/feedback/commit/6ef7c4454ba6ea38ba2ac9cae50284c3c6808cc1))
+* **test:** reduce relay test duplication ([e5ef59c](https://github.com/dallay/feedback/commit/e5ef59c3abcc0aca0f15cfc26298f8693117747e))
+
+
+### Continuous Integration
+
+* **deploy:** propose signed production image promotions ([10c71e6](https://github.com/dallay/feedback/commit/10c71e6bd0b2b102e61b19844f10e56d63cb5d1c))
+* **deploy:** use standard required interpolation for secret names ([f30ba90](https://github.com/dallay/feedback/commit/f30ba90e15e3b694742063964e829d07381374ac))
+* **deploy:** version the private Margindrop stack ([af75d53](https://github.com/dallay/feedback/commit/af75d53e3f91476680e899ca986a81f4c8f72f8c))
+* **deploy:** version the private Margindrop stack ([83cbc4f](https://github.com/dallay/feedback/commit/83cbc4fd518ba338c28e3e6d52da7951341389a2))
+
 ## [0.2.0](https://github.com/dallay/feedback/compare/v0.1.0...v0.2.0) (2026-12-12)
 
 
