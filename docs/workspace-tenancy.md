@@ -83,3 +83,30 @@ paths plus a two-tab workspace-switch E2E and upgrade rehearsal.
    expiring single-use invitations and acceptance with verified identity.
    Test replay, wrong recipient and role limits; no open registration.
    Rehearse versioned rollout before the production promotion.
+
+## Phase 2a: private routes and legacy upgrade
+
+Existing private URLs resolve the signed-in user's **only** membership. Zero
+or multiple memberships return 404 on those URLs; there is no query/header
+override. Projects and feedback are constrained before pagination or lookup.
+Owners can create projects and manage origins or appearance; members can triage
+within their workspace. No invitation endpoints or workspace selection are
+enabled in this phase.
+
+The migration attaches existing projects to a reserved legacy workspace and
+grants membership only to an unambiguous single existing user. A nonempty
+project table without an owner, or multiple existing users, aborts the
+migration. A fresh install still requires the existing owner command to
+provision the first account. Existing project IDs, origins, widget paths and
+feedback rows stay unchanged. A project with no assignment is never returned
+by private routes.
+
+**Production gate:** rehearse on a copy or representative staging data,
+confirm the legacy owner and backup, quiesce the old web processes before
+applying the migration so older processes cannot create unassigned projects
+during a rolling deployment, and verify an authenticated inbox and public
+widget after restarting. Until explicit tenant context also covers public
+widget writes and the reply worker, and PostgreSQL enforcement has been
+verified with the non-owner runtime role, do not onboard another workspace.
+Do not roll back to an old image that ignores tenant boundaries after a second
+workspace is onboarded.

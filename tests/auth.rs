@@ -1,4 +1,3 @@
-use app::models::User;
 use laravel::testing::prelude::*;
 
 #[laravel::test]
@@ -8,7 +7,7 @@ async fn dashboard_requires_owner_login(app: Application) {
 
 #[laravel::test]
 async fn authenticated_owner_can_open_dashboard(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
 
     app.get("/dashboard").acting_as(&owner).await.assert_ok();
 
@@ -17,7 +16,7 @@ async fn authenticated_owner_can_open_dashboard(app: Application) -> laravel::Re
 
 #[laravel::test]
 async fn owner_can_sign_in_with_valid_credentials(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
 
     app.post("/login")
         .from("/login")
