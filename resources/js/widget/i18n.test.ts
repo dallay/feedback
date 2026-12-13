@@ -89,6 +89,20 @@ void test('returns localized navigation and field-error messages', () => {
     );
 });
 
+void test('returns localized owner onboarding messages', () => {
+    assert.equal(translate('auth.welcome', 'en'), 'Sign in to Margindrop');
+    assert.equal(translate('auth.welcome', 'es'), 'Accede a Margindrop');
+    assert.equal(translate('projects.originLabel', 'en'), 'Website origin');
+    assert.equal(translate('projects.originLabel', 'es'), 'Origen del sitio web');
+    assert.equal(translate('projectShow.setupTitle', 'en'), 'Set up the feedback widget');
+    assert.equal(translate('projectShow.setupTitle', 'es'), 'Configura el widget de comentarios');
+    assert.equal(translate('projectShow.statusRefreshFailed', 'en'), 'Could not refresh the status. Try again.');
+    assert.equal(
+        translate('projectShow.statusRefreshFailed', 'es'),
+        'No se pudo actualizar el estado. Inténtalo de nuevo.',
+    );
+});
+
 void test('returns localized feedback category labels and errors', () => {
     assert.equal(translate('category.bug', 'en'), 'Bug');
     assert.equal(translate('category.feature', 'es'), 'Idea o mejora');

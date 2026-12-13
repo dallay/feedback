@@ -6,7 +6,7 @@ import FeedbackList from '@/components/FeedbackList.vue';
 import WidgetAppearanceEditor from '@/components/WidgetAppearanceEditor.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -243,9 +243,9 @@ function refreshStatus(): void {
                         ><code>{{ loaderSnippet }}</code></pre>
                         <div class="flex flex-wrap items-center gap-3">
                             <Button variant="outline" @click="copySnippet">{{ t('projectShow.copySnippet') }}</Button>
-                            <span role="status" class="text-sm text-muted-foreground">{{
+                            <output class="text-sm text-muted-foreground">{{
                                 copyMessageKey ? t(copyMessageKey) : ''
-                            }}</span>
+                            }}</output>
                         </div>
                         <p class="text-sm text-muted-foreground">{{ t('projectShow.embedDescription') }}</p>
                     </section>
@@ -292,11 +292,11 @@ function refreshStatus(): void {
                                     checkingStatus ? t('projectShow.refreshingStatus') : t('projectShow.refreshStatus')
                                 }}
                             </Button>
-                            <span role="status" class="text-sm text-muted-foreground">{{
+                            <output class="text-sm text-muted-foreground">{{
                                 statusMessageKey ? t(statusMessageKey) : ''
-                            }}</span>
+                            }}</output>
                         </div>
-                        <p role="status" class="text-sm font-medium">
+                        <p class="text-sm font-medium">
                             {{
                                 props.hasFeedback
                                     ? t('projectShow.firstFeedbackReceived')

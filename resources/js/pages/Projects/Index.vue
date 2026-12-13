@@ -5,7 +5,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
-import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Field, FieldError, FieldGroup } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import type { Project } from '@/types/feedback';
 import { t, translateFieldError } from '@/i18n';
@@ -46,7 +46,12 @@ function createProject(): void {
                     <form class="flex flex-col gap-5" @submit.prevent="createProject">
                         <FieldGroup>
                             <Field :data-invalid="form.errors.name ? 'true' : undefined">
-                                <FieldLabel for="project-name">{{ t('projects.nameLabel') }}</FieldLabel>
+                                <label
+                                    for="project-name"
+                                    class="flex w-fit items-center gap-2 leading-snug text-sm font-medium select-none"
+                                >
+                                    {{ t('projects.nameLabel') }}
+                                </label>
                                 <Input
                                     id="project-name"
                                     name="name"
@@ -62,7 +67,12 @@ function createProject(): void {
                                 }}</FieldError>
                             </Field>
                             <Field :data-invalid="form.errors.origin ? 'true' : undefined">
-                                <FieldLabel for="project-origin">{{ t('projects.originLabel') }}</FieldLabel>
+                                <label
+                                    for="project-origin"
+                                    class="flex w-fit items-center gap-2 leading-snug text-sm font-medium select-none"
+                                >
+                                    {{ t('projects.originLabel') }}
+                                </label>
                                 <Input
                                     id="project-origin"
                                     name="origin"
