@@ -253,3 +253,18 @@ notes without a matching context. It checks ordered requests for two workspaces,
 the inbox total, notes, continued 404s for cross-workspace IDs and context
 cleanup between requests. No views, roles or policies are deployed. Private
 writes, remaining project reads and bootstrap lookups are separate work.
+
+## Phase 3f: transaction-local workspace for private feedback writes
+
+Private notes, status changes, issue links and queued replies resolve the
+signed-in user's membership before opening a scoped transaction. Project
+and feedback lookups then run inside that transaction. Status changes keep
+their row lock and database retry policy; the state and history update commit
+together. Replies still check consent and the request key. Queue dispatch
+happens after the write commits, so a synchronous worker is not called
+inside the HTTP transaction.
+
+The PostgreSQL integration test uses test-only triggers to verify the
+context on the actual writes, including the status history and queued reply.
+The queue and mail are faked. No production policies, invitations,
+project-management routes or public APIs are changed here.
