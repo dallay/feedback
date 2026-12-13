@@ -35,6 +35,20 @@ impl StubReplyTransport {
 impl ReplyTransport for StubReplyTransport {
     fn send<'a>(&'a self, to: &'a str, subject: &'a str, body: &'a str) -> ReplyTransportFuture<'a> {
         Box::pin(async move {
+            let connection = db::default_connection().expect("test database");
+            if connection.driver() == db::Driver::Postgres {
+                let active = connection
+                    .query("SELECT coalesce(current_setting('app.workspace_id', true), '')")
+                    .use_write_connection()
+                    .scalar::<String>()
+                    .await
+                    .expect("read scope from the writer");
+                assert_eq!(
+                    active.as_deref(),
+                    Some(""),
+                    "transport runs outside the workspace transaction"
+                );
+            }
             self.sent
                 .lock()
                 .unwrap()
@@ -99,8 +113,59 @@ async fn reply_delivery_records_provider_success_and_is_idempotent(app: Applicat
     let transport = Arc::new(StubReplyTransport::new(false));
     let mailer = app.swap(FeedbackReplyMailer::new(transport.clone()));
 
+    let connection = db::default_connection()?;
+    if connection.driver() == db::Driver::Postgres {
+        connection
+            .query("CREATE SEQUENCE reply_claim_rehearsal_attempt")
+            .statement()
+            .await?;
+        connection
+            .query(
+                r"
+            CREATE FUNCTION check_reply_delivery_workspace() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                IF NULLIF(current_setting('app.workspace_id', true), '') IS DISTINCT FROM (
+                    SELECT projects.workspace_id::text FROM feedbacks
+                    JOIN projects ON projects.id = feedbacks.project_id WHERE feedbacks.id = NEW.feedback_id
+                ) THEN
+                    RAISE EXCEPTION 'reply write used the wrong transaction workspace';
+                END IF;
+                IF OLD.delivery_attempts = 0 AND NEW.delivery_attempts = 1 THEN
+                    IF nextval('reply_claim_rehearsal_attempt') = 1 THEN
+                        RAISE EXCEPTION 'synthetic serialization failure' USING ERRCODE = '40001';
+                    END IF;
+                END IF;
+                RETURN NEW;
+            END $$;
+        ",
+            )
+            .statement()
+            .await?;
+        connection
+            .query(
+                "
+            CREATE TRIGGER check_reply_workspace_context BEFORE UPDATE ON feedback_replies
+            FOR EACH ROW EXECUTE FUNCTION check_reply_delivery_workspace();
+        ",
+            )
+            .statement()
+            .await?;
+    }
+
     mailer.deliver_reply(reply.id, project.workspace_id).await?;
     mailer.deliver_reply(reply.id, project.workspace_id).await?;
+    if connection.driver() == db::Driver::Postgres {
+        let attempts = connection
+            .query("SELECT last_value FROM reply_claim_rehearsal_attempt")
+            .scalar::<i64>()
+            .await?;
+        assert_eq!(attempts, Some(2));
+        let active = connection
+            .query("SELECT coalesce(current_setting('app.workspace_id', true), '')")
+            .scalar::<String>()
+            .await?;
+        assert_eq!(active.as_deref(), Some(""));
+    }
 
     app.assert_database_has(
         "feedback_replies",

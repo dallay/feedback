@@ -223,3 +223,19 @@ and origin lookup, private routes and the reply worker still need restricted
 bootstrap or transaction wiring before enabling database policies. After a
 full writer rollout, reconcile legacy rows and rehearse composite constraints
 separately. No changes to invitations, queue payloads or the owner tour.
+
+## Phase 3d: transaction-local workspace for reply delivery
+
+The worker binds the workspace from the server-queued job before reading or
+claiming a reply, and from the persisted lease before finalizing it. The
+ownership-chain check remains in both transactions. Legacy job envelopes
+continue to resolve only to the reserved legacy workspace. Each database
+claim retry opens a new transaction and binds the workspace again. The
+provider is called only after the claim commits and before finalization;
+database retries never retry sending email.
+
+The PostgreSQL test injects a serialization failure during the first claim,
+then checks the binding in both claim and finalization and that the fake
+provider was called once without a workspace context. This phase does not
+change job envelopes or activate policies. Private routes and public bootstrap
+queries still need their own restricted-role rehearsal.
