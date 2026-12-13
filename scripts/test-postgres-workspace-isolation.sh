@@ -5,7 +5,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 name="feedback-rls-rehearsal-$$"
-test_password="synthetic-rehearsal-only"
+test_password="$(openssl rand -hex 24)"
 database=feedback_rls_rehearsal
 image="${FEEDBACK_REHEARSAL_POSTGRES_IMAGE:-postgres:17-alpine}"
 
