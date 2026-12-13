@@ -46,7 +46,7 @@ async fn a_workspace_member_cannot_create_projects(app: Application) -> laravel:
 }
 
 #[laravel::test]
-async fn unassigned_legacy_projects_fail_closed_without_breaking_the_widget(app: Application) -> laravel::Result<()> {
+async fn unassigned_projects_fail_closed_in_private_and_widget_routes(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     member(&user, "north", "owner").await?;
     let project = Project::factory().create().await?;
@@ -70,7 +70,22 @@ async fn unassigned_legacy_projects_fail_closed_without_breaking_the_widget(app:
         .form([("status", "resolved")])
         .await
         .assert_not_found();
-    app.get(format!("/embed/{}", project.id)).await.assert_ok();
+    app.get(format!("/embed/{}", project.id)).await.assert_not_found();
+    app.post(format!("/api/feedback/{}", project.id))
+        .header("origin", "https://customer.example")
+        .json(json!({ "message": "Must not enter an unassigned project" }))
+        .await
+        .assert_status(403)
+        .assert_header_missing("access-control-allow-origin");
+    app.post(format!("/api/widget-presence/{}", project.id))
+        .header("origin", "https://customer.example")
+        .await
+        .assert_status(403);
+    app.assert_database_missing(
+        "feedbacks",
+        json!({ "message": "Must not enter an unassigned project" }),
+    )
+    .await;
     Ok(())
 }
 
@@ -296,5 +311,61 @@ async fn explicit_workspace_selection_keeps_each_tab_scoped_and_hides_nonmembers
         .form([("name", "Not allowed"), ("origin", "https://south.example")])
         .await
         .assert_not_found();
+    Ok(())
+}
+
+#[laravel::test]
+async fn public_widget_writes_follow_the_saved_project_and_origin(app: Application) -> laravel::Result<()> {
+    let north = app::testing::legacy_project().await?;
+    let user = User::factory().create().await?;
+    let south_id = member(&user, "south", "owner").await?;
+    let south = create!(Project {
+        name: "South website",
+        workspace_id: Some(south_id)
+    })
+    .await?;
+    let north_origin = create!(ProjectOrigin {
+        project_id: north.id,
+        origin: "https://north.example"
+    })
+    .await?;
+    let south_origin = create!(ProjectOrigin {
+        project_id: south.id,
+        origin: "https://south.example"
+    })
+    .await?;
+
+    app.post(format!("/api/feedback/{}", south.id))
+        .header("origin", "https://north.example")
+        .json(json!({ "message": "Wrong origin", "workspace_id": south_id }))
+        .await
+        .assert_status(403)
+        .assert_header_missing("access-control-allow-origin");
+    app.post(format!("/api/feedback/{}", north.id))
+        .header("origin", "https://north.example")
+        .json(json!({ "message": "Saved to the authorized project", "workspace_id": south_id }))
+        .await
+        .assert_created();
+    app.post(format!("/api/widget-presence/{}", north.id))
+        .header("origin", "https://north.example")
+        .await
+        .assert_no_content();
+    app.assert_database_has(
+        "feedbacks",
+        json!({ "project_id": north.id, "message": "Saved to the authorized project" }),
+    )
+    .await;
+    app.assert_database_missing("feedbacks", json!({ "project_id": south.id }))
+        .await;
+    app.assert_database_missing(
+        "project_origins",
+        json!({ "id": north_origin.id, "last_seen_at": null }),
+    )
+    .await;
+    app.assert_database_has(
+        "project_origins",
+        json!({ "id": south_origin.id, "last_seen_at": null }),
+    )
+    .await;
     Ok(())
 }

@@ -122,3 +122,26 @@ dashboard opens the picker, and ambiguous direct project access is denied.
 There are still no invitation routes. Anonymous widget and worker tenant
 context, production database enforcement, and actual onboarding remain
 independent rollout gates.
+
+## Phase 2c: scope anonymous writes and queued replies
+
+```mermaid
+flowchart LR
+    W[Widget project ID and exact Origin] --> A[Assigned project and saved origin]
+    A --> T[Recheck the binding inside the write transaction]
+    T --> F[Insert feedback or record presence for that project]
+    U[Authorized private reply] --> J[Reply ID plus workspace ID]
+    J --> C[Claim reply through feedback and project ownership]
+    C --> M[Recheck recipient and consent before provider I/O]
+    M --> S[Record delivery only on the same scoped claim]
+```
+
+The public loader and embed URLs remain stable. Unassigned projects do not
+accept new writes, and the embed returns 404. The widget never takes workspace
+identity from the visitor payload. The worker does not claim or send replies
+whose ownership chain disagrees with the job. Pre-change jobs that lack a
+workspace ID are restricted to the reserved legacy workspace; drain or
+inspect the backlog before onboarding workspaces. When promoting, replace
+old workers before onboarding another workspace: old binaries still lack
+the new scope check. This phase adds no database migration or RLS, no change
+to registration, and no new invitation endpoints.

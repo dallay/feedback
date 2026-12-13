@@ -718,6 +718,9 @@ async fn repeated_request_recovers_dispatch_for_an_existing_queued_reply(app: Ap
     app.assert_database_has("feedback_replies", json!({ "id": reply.id, "status": "queued" }))
         .await;
     queue.assert_pushed_times::<app::jobs::SendFeedbackReply>(1);
+    queue.assert_pushed_where::<app::jobs::SendFeedbackReply>(|job| {
+        job.feedback_reply_id == reply.id && job.workspace_id == project.workspace_id
+    });
     mail.assert_not_sent::<laravel::mail::Message>();
 
     Ok(())

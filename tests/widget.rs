@@ -1,11 +1,11 @@
-use app::models::{Project, ProjectOrigin};
+use app::models::ProjectOrigin;
 use laravel::http::Method;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
 #[laravel::test]
 async fn widget_allows_framing_only_from_saved_origins(app: Application) -> laravel::Result<()> {
-    let project = Project::factory().create().await?;
+    let project = app::testing::legacy_project().await?;
     create!(ProjectOrigin {
         project_id: project.id,
         origin: "https://customer.example",
@@ -25,7 +25,7 @@ async fn widget_allows_framing_only_from_saved_origins(app: Application) -> lara
 
 #[laravel::test]
 async fn widget_with_no_allowed_origins_cannot_be_framed(app: Application) -> laravel::Result<()> {
-    let project = Project::factory().create().await?;
+    let project = app::testing::legacy_project().await?;
 
     app.get(format!("/embed/{}", project.id))
         .await
@@ -38,7 +38,7 @@ async fn widget_with_no_allowed_origins_cannot_be_framed(app: Application) -> la
 
 #[laravel::test]
 async fn widget_exposes_saved_appearance_without_changing_csp(app: Application) -> laravel::Result<()> {
-    let mut project = Project::factory().create().await?;
+    let mut project = app::testing::legacy_project().await?;
     let button_label_en = Some("Send feedback".to_owned());
     let button_label_es = Some("Enviar comentarios".to_owned());
     let button_background_color = Some("#112233".to_owned());
@@ -92,7 +92,7 @@ async fn widget_exposes_saved_appearance_without_changing_csp(app: Application) 
 
 #[laravel::test]
 async fn widget_exposes_null_appearance_for_existing_projects(app: Application) -> laravel::Result<()> {
-    let project = Project::factory().create().await?;
+    let project = app::testing::legacy_project().await?;
 
     app.get(format!("/embed/{}", project.id))
         .await
@@ -107,7 +107,7 @@ async fn widget_exposes_null_appearance_for_existing_projects(app: Application) 
 
 #[laravel::test]
 async fn preflight_returns_cors_only_for_an_exact_allowed_origin(app: Application) -> laravel::Result<()> {
-    let project = Project::factory().create().await?;
+    let project = app::testing::legacy_project().await?;
     create!(ProjectOrigin {
         project_id: project.id,
         origin: "https://customer.example",
@@ -141,7 +141,7 @@ async fn preflight_returns_cors_only_for_an_exact_allowed_origin(app: Applicatio
 
 #[laravel::test]
 async fn widget_presence_records_only_an_exact_allowed_origin(app: Application) -> laravel::Result<()> {
-    let project = Project::factory().create().await?;
+    let project = app::testing::legacy_project().await?;
     let origin = create!(ProjectOrigin {
         project_id: project.id,
         origin: "https://customer.example",
@@ -171,7 +171,7 @@ async fn widget_presence_records_only_an_exact_allowed_origin(app: Application) 
 
 #[laravel::test]
 async fn widget_presence_has_a_rate_limit_separate_from_feedback_submissions(app: Application) -> laravel::Result<()> {
-    let project = Project::factory().create().await?;
+    let project = app::testing::legacy_project().await?;
     let origin = "https://customer.example";
     create!(ProjectOrigin {
         project_id: project.id,
