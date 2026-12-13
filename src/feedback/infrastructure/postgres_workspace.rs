@@ -12,27 +12,44 @@ pub(crate) async fn transaction<T>(
     workspace_id: u64,
     operation: impl AsyncFnOnce() -> laravel::Result<T>,
 ) -> laravel::Result<T> {
-    db::transaction(async |tx| {
-        if tx.driver() != Driver::Postgres {
-            return operation().await;
-        }
+    db::transaction(async move |tx| with_workspace(tx, workspace_id, operation).await).await
+}
 
-        let workspace = workspace_id.to_string();
-        let previous = tx
-            .query(CURRENT_WORKSPACE)
-            .scalar::<String>()
-            .await?
-            .ok_or_else(|| laravel::abort(500))?;
-        if !previous.is_empty() && previous != workspace {
-            return Err(laravel::abort(500));
-        }
-
-        set_local_workspace(tx, &workspace).await?;
-        let result = operation().await?;
-        set_local_workspace(tx, &previous).await?;
-        Ok(result)
+/// Bind the workspace from scratch on each database retry, not before opening the transaction.
+pub(crate) async fn transaction_with_attempts<T>(
+    attempts: u32,
+    workspace_id: u64,
+    operation: impl AsyncFnOnce() -> laravel::Result<T> + Clone,
+) -> laravel::Result<T> {
+    db::transaction_with_attempts(attempts, async move |tx| {
+        with_workspace(tx, workspace_id, operation).await
     })
     .await
+}
+
+async fn with_workspace<T>(
+    tx: &mut Transaction<'_>,
+    workspace_id: u64,
+    operation: impl AsyncFnOnce() -> laravel::Result<T>,
+) -> laravel::Result<T> {
+    if tx.driver() != Driver::Postgres {
+        return operation().await;
+    }
+
+    let workspace = workspace_id.to_string();
+    let previous = tx
+        .query(CURRENT_WORKSPACE)
+        .scalar::<String>()
+        .await?
+        .ok_or_else(|| laravel::abort(500))?;
+    if !previous.is_empty() && previous != workspace {
+        return Err(laravel::abort(500));
+    }
+
+    set_local_workspace(tx, &workspace).await?;
+    let result = operation().await?;
+    set_local_workspace(tx, &previous).await?;
+    Ok(result)
 }
 
 async fn set_local_workspace(tx: &mut Transaction<'_>, value: &str) -> laravel::Result<()> {

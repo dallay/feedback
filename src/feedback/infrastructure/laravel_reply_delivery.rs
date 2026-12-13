@@ -5,6 +5,7 @@ use laravel::mail::{self, Message};
 use laravel::model::update;
 use laravel::time::{Dates, Timestamp, ToSpan};
 
+use super::postgres_workspace;
 use crate::feedback::application::deliver_reply::{
     Claim, ReplyDeliveryOutcome, ReplyDeliveryStore, ReplyTransport, ReplyTransportError, ReplyTransportFuture,
     deliver_reply,
@@ -56,7 +57,7 @@ impl ReplyDeliveryStore for LaravelReplyStore {
             None => crate::services::workspaces::legacy_workspace_id().await?,
         };
         let lease_expired_before = laravel::now().minus(5.minutes()).timestamp();
-        db::transaction_with_attempts(3, async |_| {
+        postgres_workspace::transaction_with_attempts(3, workspace_id, async || {
             let Some(mut reply) = reply_in_workspace(reply_id, workspace_id).await? else {
                 return Ok(Claim::Complete);
             };
@@ -124,7 +125,7 @@ impl ReplyDeliveryStore for LaravelReplyStore {
         lease: ScopedLease,
         delivery: Result<Option<String>, ReplyTransportError>,
     ) -> laravel::Result<()> {
-        db::transaction(async |_| {
+        postgres_workspace::transaction(lease.workspace_id, async || {
             let Some(mut current) = reply_in_workspace(lease.reply_id, lease.workspace_id).await? else {
                 return Ok(());
             };
