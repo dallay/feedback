@@ -118,6 +118,36 @@ function startLoader(fetcher: (...args: unknown[]) => Promise<unknown>, options:
     };
 }
 
+function createAppearanceContext() {
+    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
+    const { container, iframe, button } = loader;
+    assert.ok(container);
+    assert.ok(iframe);
+    assert.ok(button);
+
+    return { loader, container, iframe, button };
+}
+
+function createWidgetContext() {
+    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
+    const { iframe, button } = loader;
+    assert.ok(iframe);
+    assert.ok(button);
+
+    return { loader, iframe, button };
+}
+
+async function applyAppearance(loader: ReturnType<typeof startLoader>, appearance: Record<string, unknown>) {
+    const iframe = loader.iframe;
+    assert.ok(iframe);
+
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: { type: 'feedback:appearance', appearance },
+    });
+}
+
 void test('initializes the iframe only at the application origin', () => {
     const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
     const iframe = loader.iframe;
@@ -305,32 +335,19 @@ void test('keeps the feedback panel hidden until opened and hides it again when 
 });
 
 void test('applies saved appearance from the expected iframe and application origin', async () => {
-    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
-    const container = loader.container;
-    const iframe = loader.iframe;
-    const button = loader.button;
-    assert.ok(container);
-    assert.ok(iframe);
-    assert.ok(button);
+    const { loader, container, iframe, button } = createAppearanceContext();
 
-    await loader.onMessage?.({
-        source: iframe.contentWindow,
-        origin: applicationOrigin,
-        data: {
-            type: 'feedback:appearance',
-            appearance: {
-                button_label_en: 'Tell us',
-                button_label_es: 'Cuéntanos',
-                button_background_color: '#112233',
-                button_text_color: '#ffffff',
-                button_radius: '8',
-                button_position: 'top-left',
-                panel_background_color: '#eeeeee',
-                panel_text_color: '#101010',
-                panel_accent_color: '#ff5500',
-                panel_width: 420,
-            },
-        },
+    await applyAppearance(loader, {
+        button_label_en: 'Tell us',
+        button_label_es: 'Cuéntanos',
+        button_background_color: '#112233',
+        button_text_color: '#ffffff',
+        button_radius: '8',
+        button_position: 'top-left',
+        panel_background_color: '#eeeeee',
+        panel_text_color: '#101010',
+        panel_accent_color: '#ff5500',
+        panel_width: 420,
     });
 
     assert.equal(button.textContent, 'Tell us');
@@ -422,51 +439,30 @@ void test('rejects unsafe values and renders appearance labels as plain text', a
 });
 
 void test('ignores each invalid style while applying the other valid appearance fields', async () => {
-    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
-    const container = loader.container;
-    const iframe = loader.iframe;
-    const button = loader.button;
-    assert.ok(container);
-    assert.ok(iframe);
-    assert.ok(button);
+    const { loader, container, iframe, button } = createAppearanceContext();
 
-    await loader.onMessage?.({
-        source: iframe.contentWindow,
-        origin: applicationOrigin,
-        data: {
-            type: 'feedback:appearance',
-            appearance: {
-                button_label_en: 'Original label',
-                button_label_es: null,
-                button_background_color: '#112233',
-                button_text_color: '#ffffff',
-                button_radius: '8',
-                button_position: 'top-left',
-                panel_background_color: '#eeeeee',
-                panel_text_color: null,
-                panel_accent_color: null,
-                panel_width: 420,
-            },
-        },
-    });
-    await loader.onMessage?.({
-        source: iframe.contentWindow,
-        origin: applicationOrigin,
-        data: {
-            type: 'feedback:appearance',
-            appearance: {
-                button_label_en: 'Updated label',
-                button_label_es: null,
-                button_background_color: 'url(https://attacker.example/a)',
-                button_text_color: '#010203',
-                button_radius: '30',
-                button_position: 'center',
-                panel_background_color: 'red',
-                panel_text_color: null,
-                panel_accent_color: null,
-                panel_width: 999,
-            },
-        },
+    const initialAppearance = {
+        button_label_en: 'Original label',
+        button_label_es: null,
+        button_background_color: '#112233',
+        button_text_color: '#ffffff',
+        button_radius: '8',
+        button_position: 'top-left',
+        panel_background_color: '#eeeeee',
+        panel_text_color: null,
+        panel_accent_color: null,
+        panel_width: 420,
+    };
+    await applyAppearance(loader, initialAppearance);
+    await applyAppearance(loader, {
+        ...initialAppearance,
+        button_label_en: 'Updated label',
+        button_background_color: 'url(https://attacker.example/a)',
+        button_text_color: '#010203',
+        button_radius: '30',
+        button_position: 'center',
+        panel_background_color: 'red',
+        panel_width: 999,
     });
 
     assert.equal(button.textContent, 'Updated label');
@@ -516,11 +512,7 @@ void test('submits the selected category from the app iframe through the host pa
 });
 
 void test('keeps the feedback panel open after a successful submission', async () => {
-    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
-    const iframe = loader.iframe;
-    const button = loader.button;
-    assert.ok(iframe);
-    assert.ok(button);
+    const { loader, iframe, button } = createWidgetContext();
 
     button.listeners.get('click')?.(undefined);
     assert.equal(iframe.hidden, false);
@@ -537,9 +529,7 @@ void test('keeps the feedback panel open after a successful submission', async (
 });
 
 void test('opens the widget from the landing page trigger event', () => {
-    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
-    const iframe = loader.iframe;
-    const button = loader.button;
+    const { loader, iframe, button } = createWidgetContext();
     const trigger = {
         isConnected: true,
         focusCount: 0,
@@ -547,9 +537,6 @@ void test('opens the widget from the landing page trigger event', () => {
             this.focusCount += 1;
         },
     };
-    assert.ok(iframe);
-    assert.ok(button);
-
     loader.onOpen?.({ detail: { trigger } });
 
     assert.equal(iframe.hidden, false);
@@ -570,11 +557,7 @@ void test('opens the widget from the landing page trigger event', () => {
 });
 
 void test('closes on a valid widget close request and restores focus to the trigger', async () => {
-    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
-    const iframe = loader.iframe;
-    const button = loader.button;
-    assert.ok(iframe);
-    assert.ok(button);
+    const { loader, iframe, button } = createWidgetContext();
 
     button.listeners.get('click')?.(undefined);
     assert.equal(iframe.hidden, false);
