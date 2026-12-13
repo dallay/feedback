@@ -7,8 +7,10 @@ The standalone Astro marketing preview is in [landing/](landing/README.md). It i
 ## Requirements
 
 - Rust 1.99 or later.
-- Node.js 24 and npm.
+- Node.js 24 and pnpm 12.26.0, pinned in `packageManager`.
 - PostgreSQL for application runtime.
+
+The app and `landing/` are separate pnpm projects. Each keeps its own `pnpm-workspace.yaml` and `pnpm-lock.yaml`; install from the matching project directory.
 
 ## Local setup
 
@@ -32,8 +34,9 @@ The standalone Astro marketing preview is in [landing/](landing/README.md). It i
 5. Install frontend dependencies and start the application, queue worker, and Vite development server:
 
    ```sh
-   npm install
-   npm run dev
+   corepack enable
+   pnpm install --frozen-lockfile
+   pnpm dev
    ```
 
 ## Respuestas por email
@@ -54,17 +57,19 @@ MAIL_FROM_NAME="Feedback"
 QUEUE_CONNECTION=database
 ```
 
-Mantén el worker de cola activo para que envíe las respuestas y actualice su estado. `npm run dev` inicia el worker junto con la aplicación y Vite; para ejecutarlo por separado, usa `npm run dev:queue`.
+Mantén el worker de cola activo para que envíe las respuestas y actualice su estado. `pnpm dev` inicia el worker junto con la aplicación y Vite; para ejecutarlo por separado, usa `pnpm run dev:queue`.
 
 ## Development tools
 
-Install `just` separately, then run `just setup` to install npm dependencies and the configured Lefthook Git hooks. Lefthook normally installs hooks through its npm package lifecycle; `just setup` also calls `npm run hooks:install` for environments where npm lifecycle scripts are disabled.
+Install `just` separately, then run `just setup` to install the pinned pnpm dependencies and configure the Lefthook Git hooks. Lefthook's approved install script sets up hooks locally; `just setup` also calls `pnpm run hooks:install` explicitly.
+
+Renovate tracks both pnpm lockfiles and the exact `packageManager` pin. Routine dependency updates retain the three-day release-age policy; vulnerability alerts remain immediate.
 
 Run `just --list` to see the available recipes. Common commands include `just dev`, `just demo`, `just format-check`, `just frontend-check`, `just test`, and `just build`. `just test` runs the SQLite-backed Rust suite followed by the frontend tests; `just clippy` and `just types` run Clippy and the TypeScript/Vue type check.
 
-The pre-commit hook checks Rust formatting and runs Vite Plus checks on staged frontend files only. The pre-push hook runs the SQLite backend tests, frontend tests, and type check. Run either hook manually with `npx lefthook run pre-commit` or `npx lefthook run pre-push`.
+The pre-commit hook checks Rust formatting and compilation, runs Vite Plus checks on staged app files, and runs Biome only on staged files in `landing/`. The pre-push hook runs Clippy, the SQLite backend tests, frontend tests, and type checks. Run either hook manually with `pnpm exec lefthook run pre-commit` or `pnpm exec lefthook run pre-push`.
 
-The generated shadcn-vue components are checked in. To generate or add a component, run the CLI on demand (for example, `npx --yes shadcn-vue@2.9.0 add <component>`); it is not installed for normal builds or CI.
+The generated shadcn-vue components are checked in. To generate or add a component, run the CLI on demand (for example, `pnpm dlx shadcn-vue@2.9.0 add <component>`); it is not installed for normal builds or CI.
 
 ## Embed a project
 
@@ -98,7 +103,7 @@ Use the gallery in `demo/index.html` to open five standalone English websites an
 1. From the project root, start the demo server:
 
    ```sh
-   npm run demo
+   pnpm run demo
    ```
 
    The server selects an available port starting at `8080`. Use the URL it prints under `Available on` in the following steps.
@@ -114,7 +119,7 @@ Use the gallery in `demo/index.html` to open five standalone English websites an
 3. In each of the five demo pages (`demo/marea.html`, `demo/shop.html`, `demo/portfolio.html`, `demo/studio.html`, and `demo/fieldnotes.html`), replace `data-project-id="1"` with your project's numeric ID. Set each script's `src` to your application's `APP_URL`; the `.env.example` default is `http://localhost:8000`.
 4. Open the URL printed by the server (for example, `http://127.0.0.1:8080/`) in your browser and choose a demo. All five pages share this origin, so add it to the allowed origins once. Click the feedback button, submit a test message, then confirm it appears in the project's dashboard.
 
-Do not open a demo directly as a `file://` URL. The browser will not treat that as the allowed HTTP origin, so the widget will not load. The loader URL (`APP_URL`) and the demo's allowed origin are different values: the loader points to the Feedback application, while the allowed origin is the URL printed by `npm run demo`.
+Do not open a demo directly as a `file://` URL. The browser will not treat that as the allowed HTTP origin, so the widget will not load. The loader URL (`APP_URL`) and the demo's allowed origin are different values: the loader points to the Feedback application, while the allowed origin is the URL printed by `pnpm run demo`.
 
 ## Verification
 
@@ -122,9 +127,9 @@ The test application reads `DB_CONNECTION` and `DATABASE_URL` from the shell or 
 
 ```sh
 DB_CONNECTION=sqlite DATABASE_URL='sqlite://storage/app/test.sqlite?mode=rwc' cargo test --features laravel-rust/database-sqlite
-npm test
-npm run types:check
-npm run build
+pnpm test
+pnpm run types:check
+pnpm run build
 ```
 
 To run the Rust suite against PostgreSQL, set `DB_CONNECTION=postgres` and `DATABASE_URL` to a disposable test database URL. The PostgreSQL user needs permission to create databases; `refresh_database()` creates isolated numbered databases for tests.
@@ -135,12 +140,12 @@ The Rust suite covers owner access, project and origin management, CORS and fram
 
 GitHub Actions runs on pull requests and pushes to `main`. The workflow tests the release helpers with simulated GitHub and registry responses, then runs Rust formatting and lint checks, lint and formatting for the Playwright test/configuration, the project-wide Vue type check, frontend tests and build, the Rust suite against a temporary PostgreSQL service, and a Playwright smoke test. A separate job also builds the production container and checks that `/up` and `/login` return HTTP 200. Playwright submits feedback from an allowed website origin, verifies the entry in the signed-in owner inbox, and confirms that a different origin cannot submit. The test account and messages are synthetic; Playwright traces are uploaded only when the workflow fails.
 
-CI installs npm dependencies with lifecycle scripts disabled and runs local binaries from `node_modules/.bin`. It generates LCOV reports for Rust and frontend tests and uploads them to Codecov with separate `backend` and `frontend` flags. A separate upload job uses GitHub Actions OIDC only for pushes and pull requests from this repository; fork pull requests do not receive OIDC permissions. Codecov coverage statuses are informational until the project has an established baseline. SonarCloud continues to use the repository's existing automatic analysis; a CI scanner is not added because SonarCloud does not support running both analysis modes at once, and automatic analysis does not import coverage reports.
+Both CI workflows install with the exact pnpm version and frozen lockfile, cache the pnpm store, run `pnpm audit --audit-level high`, and upload a CycloneDX SBOM generated from the matching lockfile. High and critical findings fail CI; lower-severity findings remain visible, and Renovate continues to alert immediately at every severity. Only reviewed dependency build scripts are allowed. The app workflow runs Playwright through `pnpm exec` and generates LCOV reports for Rust and frontend tests for Codecov. A separate upload job uses GitHub Actions OIDC only for pushes and pull requests from this repository; fork pull requests do not receive OIDC permissions. Codecov coverage statuses are informational until the project has an established baseline. SonarCloud continues to use the repository's existing automatic analysis; a CI scanner is not added because SonarCloud does not support running both analysis modes at once, and automatic analysis does not import coverage reports.
 
 To run the browser smoke test locally, use a disposable PostgreSQL database. The example creates a synthetic owner, project, and allowed origin in the selected database:
 
 ```sh
-npm ci
+pnpm install --frozen-lockfile
 export APP_ENV=testing
 export APP_KEY='base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
 export APP_URL=http://127.0.0.1:8000
@@ -152,9 +157,9 @@ export CACHE_STORE=memory
 export QUEUE_CONNECTION=sync
 cargo run -- migrate
 export E2E_PROJECT_ID="$(cargo run --quiet -- ci:seed-widget)"
-npm run build
-./node_modules/.bin/playwright install chromium
-npm run test:e2e
+pnpm run build
+pnpm exec playwright install chromium
+pnpm run test:e2e
 ```
 
 The Playwright configuration starts the app and loopback-only host pages on ports `4173` and `4174`; only `4173` is allowed for the project. The selected database must be disposable because the seed command adds an owner and project.

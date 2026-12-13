@@ -2,28 +2,28 @@
 default:
     @just --list
 
-# Install npm dependencies and install Lefthook Git hooks.
+# Install pnpm dependencies and configure Lefthook Git hooks.
 setup:
-    npm install
-    npm run hooks:install
+    pnpm install --frozen-lockfile
+    pnpm run hooks:install
 
 # Run the application, queue worker, and Vite development server.
 dev:
-    npm run dev
+    pnpm run dev
 
 # Run individual development processes.
 dev-server:
-    npm run dev:server
+    pnpm run dev:server
 
 dev-queue:
-    npm run dev:queue
+    pnpm run dev:queue
 
 dev-vite:
-    npm run dev:vite
+    pnpm run dev:vite
 
 # Serve the sample feedback widget page.
 demo:
-    npm run demo
+    pnpm run demo
 
 # Format and check Rust code.
 format:
@@ -40,10 +40,10 @@ clippy:
 
 # Run frontend checks, tests, and type checking.
 frontend-check:
-    npm run check
+    pnpm run check
 
 types:
-    npm run types:check
+    pnpm run types:check
 
 test: test-backend test-frontend
 
@@ -52,7 +52,7 @@ test-backend:
     DB_CONNECTION=sqlite DATABASE_URL='sqlite://storage/app/test.sqlite?mode=rwc' cargo test --features laravel-rust/database-sqlite
 
 test-frontend:
-    npm test
+    pnpm test
 
 build:
-    npm run build
+    pnpm run build

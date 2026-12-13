@@ -1,8 +1,9 @@
 {
+    "name": "feedback",
     "private": true,
     "type": "module",
     "scripts": {
-        "dev": "concurrently --kill-others --names server,queue,vite --prefix-colors blue,green,magenta \"npm run dev:server\" \"npm run dev:queue\" \"npm run dev:vite\"",
+        "dev": "concurrently --kill-others --names server,queue,vite --prefix-colors blue,green,magenta \"pnpm run dev:server\" \"pnpm run dev:queue\" \"pnpm run dev:vite\"",
         "demo": "http-server demo -a 127.0.0.1 -c-1",
         "dev:server": "nodemon --watch src --watch database/migrations --watch database/schema --watch Cargo.toml --watch Cargo.lock --watch .env --ext rs,sql,toml,lock,env --delay 300ms --signal SIGTERM --exec \"cargo run\"",
         "dev:queue": "nodemon --watch src --watch database/migrations --watch database/schema --watch Cargo.toml --watch Cargo.lock --watch .env --ext rs,sql,toml,lock,env --delay 300ms --signal SIGTERM --exec \"cargo run --quiet -- queue:work\"",
@@ -48,10 +49,8 @@
         "vite-plus": "1.10.0",
         "vue-tsc": "~3.3.14"
     },
-    "overrides": {
-        "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000"
-    },
     "engines": {
         "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
-    }
+    },
+    "packageManager": "pnpm@12.26.0"
 }
