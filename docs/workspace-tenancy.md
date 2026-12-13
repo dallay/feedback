@@ -321,3 +321,23 @@ tenant-aware constraints and a staging rehearsal (including database-backed
 cache/session/queue paths). The worker has not been proven under its
 restricted role by this test. No production policies or invitations are
 enabled.
+
+## Phase 4a: inactive invitation core
+
+The invitation use cases and persistence adapter are available for testing,
+but nothing calls them from HTTP, the CLI, or a worker. There is no signup,
+email, link-sharing endpoint, or production switch in this phase.
+
+A workspace owner can issue a member invitation in the application use case.
+The adapter rechecks the owner membership and stores only a SHA-256 digest
+of the 256-bit bearer token, expires it after 24 hours, and does not store a
+user-selected role. Redemption currently supports existing authenticated,
+verified users only. The adapter checks the invited address, consumes the
+invitation and inserts membership in one transaction. Duplicate redemption
+cannot grant a second membership or lower an existing role.
+
+Before exposing any route, add default-off configuration, owner-facing
+management including revocation, guarded link handling, and onboarding for
+new recipients that proves mailbox ownership without enabling sign-up.
+Exercise issuance, redemption and rollback with the intended staging roles
+and persistent queue before a production pilot.
