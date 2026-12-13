@@ -341,3 +341,27 @@ management including revocation, guarded link handling, and onboarding for
 new recipients that proves mailbox ownership without enabling sign-up.
 Exercise issuance, redemption and rollback with the intended staging roles
 and persistent queue before a production pilot.
+
+## Phase 4b: inactive mailbox enrollment and revocation
+
+There are still no invitation routes or transports. A workspace owner can
+revoke an unused invitation by ID; the transaction rechecks ownership of
+that workspace. Revocation and consumption are mutually exclusive on the
+same row. Earlier invitations are existing-account-only: they cannot create
+or verify an account.
+
+New-account enrollment accepts only an explicit mailbox-only invitation.
+The future delivery adapter must send its bearer token solely to the saved
+invitee address and never return it to the issuing owner, logs or UI.
+The transaction uses that stored address, never an address from the form.
+It creates a verified account with a Laravel-hashed password, consumes the
+invitation, and inserts one member role in the same transaction. An existing
+account must authenticate separately; enrollment cannot replace its password
+or change verification. Any failed membership write leaves no account or
+consumed invitation. Synthetic tests exercise both acceptance paths and
+revocation without real mail.
+
+Next: add a server-side delivery adapter and route/UI entry points behind an
+explicit flag off by default. Keep the token out of request URLs and logs,
+throttle the POST, and exercise the complete flow in an isolated staging
+environment before deciding whether to enable the pilot.
