@@ -89,6 +89,17 @@ void test('returns localized navigation and field-error messages', () => {
     );
 });
 
+void test('returns the webhook endpoint validation message in both locales', () => {
+    assert.equal(
+        translateFieldError('webhookEndpoint', 'en'),
+        'Enter an HTTPS endpoint on port 443 without credentials, a query, or a fragment.',
+    );
+    assert.equal(
+        translateFieldError('webhookEndpoint', 'es'),
+        'Escribe un endpoint HTTPS en el puerto 443, sin credenciales, parámetros ni fragmentos.',
+    );
+});
+
 void test('returns localized owner onboarding messages', () => {
     assert.equal(translate('auth.welcome', 'en'), 'Sign in to Margindrop');
     assert.equal(translate('auth.welcome', 'es'), 'Accede a Margindrop');

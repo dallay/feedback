@@ -102,6 +102,30 @@ export interface FeedbackStatusEvent {
     updated_at: string;
 }
 
+export type WebhookDeliveryStatus = 'queued' | 'delivered' | 'failed';
+
+export interface ProjectWebhook {
+    id: number;
+    project_id: number;
+    endpoint_url: string;
+    active: boolean;
+}
+
+export interface WebhookDelivery {
+    id: number;
+    project_id: number;
+    feedback_id: number;
+    event_type: 'feedback.submitted' | 'feedback.status_changed';
+    category: FeedbackCategory | null;
+    previous_status: FeedbackStatus | null;
+    status: FeedbackStatus;
+    delivery_status: WebhookDeliveryStatus;
+    attempts: number;
+    failure_detail: string | null;
+    created_at: string;
+    delivered_at: string | null;
+}
+
 export interface Project extends WidgetAppearance {
     id: number;
     name: string;

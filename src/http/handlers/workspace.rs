@@ -123,6 +123,10 @@ impl PrivateWorkspace {
         }
     }
 
+    pub(super) fn is_owner(&self) -> bool {
+        self.role == "owner"
+    }
+
     /// Run workspace data access on a transaction bound to this verified membership.
     pub(super) async fn transaction<T>(
         &self,
