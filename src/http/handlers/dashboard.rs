@@ -39,27 +39,32 @@ pub(crate) async fn show(
         .search
         .map(|search| search.trim().to_owned())
         .filter(|search| !search.is_empty());
-    let mut query = Feedback::query()
-        .filter(Feedback::project_id.is_in(workspace.project_ids()))
-        .order_by(Feedback::created_at.desc())
-        .order_by(Feedback::id.desc());
+    let paginator = workspace
+        .transaction(async || {
+            let mut query = Feedback::query()
+                .filter(Feedback::project_id.is_in(workspace.project_ids()))
+                .order_by(Feedback::created_at.desc())
+                .order_by(Feedback::id.desc());
 
-    if selected_status != "all" {
-        let status = selected_status.as_str();
-        query = query.filter(Feedback::status.eq(status));
-    }
+            if selected_status != "all" {
+                let status = selected_status.as_str();
+                query = query.filter(Feedback::status.eq(status));
+            }
 
-    if let Some(search) = selected_search.as_deref() {
-        query = query.filter(Feedback::message.contains(search) | Feedback::email.contains(search));
-    }
+            if let Some(search) = selected_search.as_deref() {
+                query = query.filter(Feedback::message.contains(search) | Feedback::email.contains(search));
+            }
 
-    match selected_category.as_str() {
-        "all" => {}
-        "uncategorized" => query = query.filter(Feedback::category.is_null()),
-        category => query = query.filter(Feedback::category.eq(Some(category.to_owned()))),
-    }
+            match selected_category.as_str() {
+                "all" => {}
+                "uncategorized" => query = query.filter(Feedback::category.is_null()),
+                category => query = query.filter(Feedback::category.eq(Some(category.to_owned()))),
+            }
 
-    let paginator = query.paginate(INBOX_PAGE_SIZE).await?.with_query_string();
+            query.paginate(INBOX_PAGE_SIZE).await
+        })
+        .await?
+        .with_query_string();
     let pagination = json!({
         "currentPage": paginator.current_page(),
         "lastPage": paginator.last_page(),

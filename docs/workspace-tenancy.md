@@ -239,3 +239,17 @@ then checks the binding in both claim and finalization and that the fake
 provider was called once without a workspace context. This phase does not
 change job envelopes or activate policies. Private routes and public bootstrap
 queries still need their own restricted-role rehearsal.
+
+## Phase 3e: transaction-local workspace for private inbox reads
+
+The inbox page and feedback details first resolve membership for the signed-in
+user and selected workspace. Their database reads run inside that workspace's
+PostgreSQL transaction, including pagination totals and the detail timeline.
+The existing project and feedback filters remain in place. Rendering happens
+after the transaction, and no workspace is accepted from a request body.
+
+The PostgreSQL integration test uses test-only views that hide feedback and
+notes without a matching context. It checks ordered requests for two workspaces,
+the inbox total, notes, continued 404s for cross-workspace IDs and context
+cleanup between requests. No views, roles or policies are deployed. Private
+writes, remaining project reads and bootstrap lookups are separate work.
