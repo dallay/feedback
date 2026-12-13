@@ -6,7 +6,7 @@ use serde_json::json;
 use url::Url;
 
 use super::workspace::{OriginParams, PrivateWorkspace, ProjectParams, WorkspaceParams};
-use crate::models::{Feedback, Project, ProjectOrigin, User};
+use crate::models::{Feedback, Project, ProjectOrigin, ProjectWebhook, User, WebhookDelivery};
 
 const INBOX_PAGE_SIZE: u64 = 25;
 
@@ -188,6 +188,7 @@ pub(crate) async fn show(
     Authenticated(user): Authenticated<User>,
     Params(params): Params<ProjectParams>,
     Query(filter): Query<ProjectFeedbackFilter>,
+    request: Request,
 ) -> laravel::Result<Page> {
     let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
     workspace.share(params.workspace.as_deref())?;
@@ -250,6 +251,58 @@ pub(crate) async fn show(
         "nextUrl": paginator.next_page_url(),
     });
     let messages = paginator.into_items();
+    let can_manage_webhooks = workspace.is_owner();
+    let (webhook, webhook_deliveries) = if can_manage_webhooks {
+        let workspace_id = workspace.owner_workspace_id()?;
+        workspace
+            .transaction(async || {
+                let webhook = ProjectWebhook::first_where(
+                    ProjectWebhook::project_id.eq(params.project_id)
+                        & ProjectWebhook::workspace_id.eq(Some(workspace_id)),
+                )
+                .await?;
+                let deliveries = WebhookDelivery::query()
+                    .filter(
+                        WebhookDelivery::workspace_id.eq(Some(workspace_id))
+                            & WebhookDelivery::project_id.eq(params.project_id),
+                    )
+                    .order_by(WebhookDelivery::created_at.desc())
+                    .limit(10)
+                    .get()
+                    .await?;
+                let deliveries = deliveries
+                    .into_iter()
+                    .map(|delivery| {
+                        json!({
+                            "id": delivery.id,
+                            "project_id": delivery.project_id,
+                            "feedback_id": delivery.feedback_id,
+                            "event_type": delivery.event_type,
+                            "category": delivery.category,
+                            "previous_status": delivery.previous_status,
+                            "status": delivery.status,
+                            "delivery_status": delivery.delivery_status,
+                            "attempts": delivery.attempts,
+                            "failure_detail": delivery.failure_detail,
+                            "created_at": delivery.created_at,
+                            "delivered_at": delivery.delivered_at,
+                        })
+                    })
+                    .collect::<Vec<_>>();
+                Ok((webhook, deliveries))
+            })
+            .await?
+    } else {
+        (None, Vec::new())
+    };
+    let webhook_secret = can_manage_webhooks
+        .then(|| {
+            request
+                .session()
+                .ok()
+                .and_then(|session| session.get::<String>("webhook_secret"))
+        })
+        .flatten();
 
     Ok(inertia::render(
         "Projects/Show",
@@ -262,6 +315,10 @@ pub(crate) async fn show(
             selectedStatus => selected_status,
             selectedCategory => selected_category,
             selectedSearch => selected_search.as_deref().unwrap_or(""),
+            canManageWebhooks => can_manage_webhooks,
+            webhook,
+            webhookDeliveries => webhook_deliveries,
+            webhookSecret => webhook_secret,
         },
     ))
 }

@@ -2,7 +2,7 @@ use laravel::auth::Authenticate;
 use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
-use crate::http::handlers::{auth, dashboard, feedback, invitations, projects, welcome, widget, workspace};
+use crate::http::handlers::{auth, dashboard, feedback, invitations, projects, webhooks, welcome, widget, workspace};
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
@@ -44,6 +44,13 @@ fn private_routes(route: &mut Router) {
     route.post("/projects", projects::store);
     route.post("/projects/{project_id}/origins", projects::store_origin);
     route.patch("/projects/{project_id}/appearance", projects::update_appearance);
+    route.post("/projects/{project_id}/webhooks", webhooks::store);
+    route.post("/projects/{project_id}/webhooks/rotate-secret", webhooks::rotate_secret);
+    route.delete("/projects/{project_id}/webhooks", webhooks::disable);
+    route.post(
+        "/projects/{project_id}/webhooks/deliveries/{delivery_id}/retry",
+        webhooks::retry_delivery,
+    );
     route.delete("/projects/{project_id}/origins/{origin_id}", projects::destroy_origin);
     route.get("/projects/{project_id}/feedback/{feedback_id}", feedback::show);
     route.post(
