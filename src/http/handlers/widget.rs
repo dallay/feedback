@@ -1,4 +1,3 @@
-use laravel::db;
 use laravel::http::{IntoResponse, Json, NoContent, Request, Response, StatusCode};
 use laravel::inertia::{self, props};
 use laravel::model::{create, update};
@@ -6,6 +5,7 @@ use laravel::routing::Params;
 use laravel::validation::ValidRequest;
 use serde_json::json;
 
+use crate::feedback::infrastructure::postgres_workspace;
 use crate::models::{Feedback, Project, ProjectOrigin};
 use crate::services::widget_scope::WidgetScope;
 
@@ -71,7 +71,7 @@ pub async fn loader() -> Response {
 pub async fn record_presence(Params(project_id): Params<u64>, request: Request) -> laravel::Result<NoContent> {
     let scope = WidgetScope::from_request(&request, project_id)?;
     let origin = request.header("origin").ok_or_else(|| laravel::abort(403))?;
-    db::transaction(async |_| {
+    postgres_workspace::transaction(scope.workspace_id, async || {
         scope.lock(origin).await?;
         let mut project_origin = ProjectOrigin::find_or_fail(scope.origin_id).await?;
         update!(project_origin {
@@ -104,7 +104,7 @@ pub async fn submit(Params(project_id): Params<u64>, input: ValidRequest<SubmitF
     } else {
         None
     };
-    db::transaction(async |_| {
+    postgres_workspace::transaction(scope.workspace_id, async || {
         scope.lock(origin).await?;
         create!(Feedback {
             project_id: scope.project_id,

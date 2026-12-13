@@ -199,3 +199,27 @@ workspace or enable invitation links on the basis of this expansion.
 The SQL rehearsal now starts with the application-owned columns and separately
 exercises the stricter backfill, constraints and policies. Neither this PR nor
 the rehearsal schedules a production migration or changes the owner tour.
+
+## Phase 3c: transaction-local workspace for widget writes
+
+Feedback submission and presence updates now use the workspace from the
+server-verified origin mapping. The PostgreSQL adapter sets
+`app.workspace_id` on the same connection as the origin recheck and write.
+Successful nested scopes restore the previous context, failed scopes roll
+back, and a nested scope cannot change the active workspace. SQLite uses
+the same transaction without a PostgreSQL setting.
+
+```mermaid
+flowchart LR
+    O[Resolve exact saved widget origin] --> T[Begin transaction]
+    T --> W[Bind verified workspace to PostgreSQL transaction]
+    W --> L[Lock and recheck saved origin]
+    L --> D[Insert feedback or record presence]
+    D --> R[Restore context and commit]
+```
+
+This does not activate row-level security or grant privileges. Public embed
+and origin lookup, private routes and the reply worker still need restricted
+bootstrap or transaction wiring before enabling database policies. After a
+full writer rollout, reconcile legacy rows and rehearse composite constraints
+separately. No changes to invitations, queue payloads or the owner tour.

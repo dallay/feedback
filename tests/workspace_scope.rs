@@ -335,6 +335,49 @@ async fn public_widget_writes_follow_the_saved_project_and_origin(app: Applicati
     })
     .await?;
 
+    if db::default_connection()?.driver() == db::Driver::Postgres {
+        let connection = db::default_connection()?;
+        connection
+            .query(
+                r"
+            CREATE FUNCTION check_widget_workspace_context() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                IF NULLIF(current_setting('app.workspace_id', true), '')
+                    IS DISTINCT FROM (SELECT workspace_id::text FROM projects WHERE id = NEW.project_id)
+                THEN
+                    RAISE EXCEPTION 'widget write used the wrong transaction workspace';
+                END IF;
+                IF TG_TABLE_NAME = 'feedbacks' THEN
+                    IF NEW.message = 'Synthetic rollback' THEN
+                        RAISE EXCEPTION 'synthetic rollback after checking the workspace';
+                    END IF;
+                END IF;
+                RETURN NEW;
+            END $$;
+        ",
+            )
+            .statement()
+            .await?;
+        connection
+            .query(
+                "
+            CREATE TRIGGER check_widget_feedback_context BEFORE INSERT ON feedbacks
+            FOR EACH ROW EXECUTE FUNCTION check_widget_workspace_context();
+        ",
+            )
+            .statement()
+            .await?;
+        connection
+            .query(
+                "
+            CREATE TRIGGER check_widget_presence_context BEFORE UPDATE ON project_origins
+            FOR EACH ROW EXECUTE FUNCTION check_widget_workspace_context();
+        ",
+            )
+            .statement()
+            .await?;
+    }
+
     app.post(format!("/api/feedback/{}", south.id))
         .header("origin", "https://north.example")
         .json(json!({ "message": "Wrong origin", "workspace_id": south_id }))
@@ -367,5 +410,38 @@ async fn public_widget_writes_follow_the_saved_project_and_origin(app: Applicati
         json!({ "id": south_origin.id, "last_seen_at": null }),
     )
     .await;
+    if db::default_connection()?.driver() == db::Driver::Postgres {
+        assert_no_postgres_workspace().await?;
+        app.post(format!("/api/feedback/{}", north.id))
+            .header("origin", "https://north.example")
+            .json(json!({ "message": "Synthetic rollback" }))
+            .await
+            .assert_status(500);
+        app.assert_database_missing("feedbacks", json!({ "message": "Synthetic rollback" }))
+            .await;
+        assert_no_postgres_workspace().await?;
+    }
+    app.post(format!("/api/feedback/{}", south.id))
+        .header("origin", "https://south.example")
+        .json(json!({ "message": "South report", "workspace_id": north.workspace_id }))
+        .await
+        .assert_created();
+    app.post(format!("/api/widget-presence/{}", south.id))
+        .header("origin", "https://south.example")
+        .await
+        .assert_no_content();
+    if db::default_connection()?.driver() == db::Driver::Postgres {
+        assert_no_postgres_workspace().await?;
+    }
+    Ok(())
+}
+
+async fn assert_no_postgres_workspace() -> laravel::Result<()> {
+    let workspace = db::default_connection()?
+        .query("SELECT coalesce(current_setting('app.workspace_id', true), '')")
+        .use_write_connection()
+        .scalar::<String>()
+        .await?;
+    assert_eq!(workspace.as_deref(), Some(""));
     Ok(())
 }
