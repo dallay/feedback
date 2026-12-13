@@ -5,7 +5,7 @@ use laravel::testing::prelude::*;
 const ALLOWED_ORIGIN: &str = "https://customer.example";
 
 async fn project_with_allowed_origin() -> laravel::Result<Project> {
-    let project = Project::factory().create().await?;
+    let project = app::testing::legacy_project().await?;
     create!(ProjectOrigin {
         project_id: project.id,
         origin: ALLOWED_ORIGIN,

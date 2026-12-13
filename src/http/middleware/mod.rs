@@ -6,7 +6,7 @@ use laravel::http::{
 use laravel::rate_limit::{self, Limit};
 use serde_json::json;
 
-use crate::models::ProjectOrigin;
+use crate::services::widget_scope::WidgetScope;
 
 pub use handle_inertia_requests::HandleInertiaRequests;
 
@@ -18,7 +18,7 @@ pub async fn example_middleware(request: Request, next: Next) -> Response {
 pub struct FeedbackOrigin;
 
 impl Middleware for FeedbackOrigin {
-    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+    async fn handle(&self, mut request: Request, next: Next) -> laravel::Result<Response> {
         let project_id = request
             .path()
             .rsplit('/')
@@ -30,14 +30,10 @@ impl Middleware for FeedbackOrigin {
         let Some(origin) = request.header("origin").map(str::to_owned) else {
             return Ok(Json(json!({ "error": "Origin not allowed." })).with_status(StatusCode::FORBIDDEN));
         };
-        let origins = ProjectOrigin::query()
-            .filter(ProjectOrigin::project_id.eq(project_id))
-            .get()
-            .await?;
-
-        if !origins.iter().any(|allowed| allowed.origin == origin) {
+        let Some(scope) = WidgetScope::resolve(project_id, &origin).await? else {
             return Ok(Json(json!({ "error": "Origin not allowed." })).with_status(StatusCode::FORBIDDEN));
-        }
+        };
+        let workspace_id = scope.workspace_id;
 
         if request.method() == Method::OPTIONS {
             if request.header("access-control-request-method") != Some("POST") {
@@ -57,13 +53,13 @@ impl Middleware for FeedbackOrigin {
         let is_widget_presence = request.path().starts_with("/api/widget-presence/");
         let (key, limit, error_message) = if is_widget_presence {
             (
-                format!("widget-presence:{project_id}:{origin}"),
+                format!("widget-presence:{workspace_id}:{project_id}:{origin}"),
                 60,
                 "Too many widget checks.",
             )
         } else {
             (
-                format!("feedback:{project_id}:{}", request.ip()),
+                format!("feedback:{workspace_id}:{project_id}:{}", request.ip()),
                 5,
                 "Too many submissions.",
             )
@@ -76,6 +72,7 @@ impl Middleware for FeedbackOrigin {
                 .with_header("vary", "Origin"));
         }
 
+        request.extensions_mut().insert(scope);
         Ok(next
             .run(request)
             .await

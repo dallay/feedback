@@ -110,6 +110,13 @@ jobs:
             - name: Run Rust tests and collect coverage on PostgreSQL
               run: cargo llvm-cov --all-targets --lcov --output-path coverage/rust.lcov
 
+            - name: Rehearse PostgreSQL workspace isolation
+              env:
+                  # Unusable endpoints prove the launcher ignores inherited split-database settings.
+                  DB_READ_HOSTS: 127.0.0.1:1
+                  DB_WRITE_URL: postgres://unused@127.0.0.1:1/unused
+              run: bash scripts/test-postgres-workspace-isolation.sh
+
             - name: Apply migrations for browser smoke test
               run: cargo run -- migrate
 
