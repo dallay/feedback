@@ -204,16 +204,13 @@ pub async fn submit(Params(project_id): Params<u64>, input: ValidRequest<SubmitF
                 )
                 .await?;
             let webhook_delivery_id = u64::try_from(delivery_id).map_err(|_| laravel::abort(500))?;
-            return Ok(Some(SendWebhookDelivery {
-                webhook_delivery_id,
-                workspace_id: Some(scope.workspace_id),
-            }));
+            return Ok(Some(SendWebhookDelivery::new(webhook_delivery_id, scope.workspace_id)));
         }
         Ok(None)
     })
     .await?;
     if let Some(job) = delivery_job {
-        job.dispatch().await?;
+        job.dispatch_recoverably().await;
     }
 
     Ok(Json(json!({ "message": "Feedback received." })).with_status(StatusCode::CREATED))

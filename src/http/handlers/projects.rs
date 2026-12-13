@@ -5,6 +5,7 @@ use laravel::prelude::*;
 use serde_json::json;
 use url::Url;
 
+use super::webhooks::WebhookSecretFlash;
 use super::workspace::{OriginParams, PrivateWorkspace, ProjectParams, WorkspaceParams};
 use crate::models::{Feedback, Project, ProjectOrigin, ProjectWebhook, User, WebhookDelivery};
 
@@ -15,6 +16,7 @@ pub struct ProjectFeedbackFilter {
     status: Option<String>,
     category: Option<String>,
     search: Option<String>,
+    deliveries: Option<String>,
 }
 
 #[laravel::input]
@@ -252,7 +254,8 @@ pub(crate) async fn show(
     });
     let messages = paginator.into_items();
     let can_manage_webhooks = workspace.is_owner();
-    let (webhook, webhook_deliveries) = if can_manage_webhooks {
+    let show_failed = can_manage_webhooks && filter.deliveries.as_deref() == Some("failed");
+    let (webhook, webhook_deliveries, webhook_history) = if can_manage_webhooks {
         let workspace_id = workspace.owner_workspace_id()?;
         workspace
             .transaction(async || {
@@ -261,15 +264,28 @@ pub(crate) async fn show(
                         & ProjectWebhook::workspace_id.eq(Some(workspace_id)),
                 )
                 .await?;
-                let deliveries = WebhookDelivery::query()
+                let query = WebhookDelivery::query()
                     .filter(
                         WebhookDelivery::workspace_id.eq(Some(workspace_id))
                             & WebhookDelivery::project_id.eq(params.project_id),
                     )
                     .order_by(WebhookDelivery::created_at.desc())
-                    .limit(10)
-                    .get()
-                    .await?;
+                    .order_by(WebhookDelivery::id.desc());
+                let (deliveries, history) = if show_failed {
+                    let page = query
+                        .filter(WebhookDelivery::delivery_status.eq("failed"))
+                        .paginate(10)
+                        .page_name("delivery_page")
+                        .await?
+                        .with_query_string();
+                    let links = json!({
+                        "previousUrl": page.previous_page_url(),
+                        "nextUrl": page.next_page_url(),
+                    });
+                    (page.into_items(), Some(links))
+                } else {
+                    (query.limit(10).get().await?, None)
+                };
                 let deliveries = deliveries
                     .into_iter()
                     .map(|delivery| {
@@ -289,22 +305,23 @@ pub(crate) async fn show(
                         })
                     })
                     .collect::<Vec<_>>();
-                Ok((webhook, deliveries))
+                Ok((webhook, deliveries, history))
             })
             .await?
     } else {
-        (None, Vec::new())
+        (None, Vec::new(), None)
     };
     let webhook_secret = can_manage_webhooks
         .then(|| {
             request
                 .session()
                 .ok()
-                .and_then(|session| session.get::<String>("webhook_secret"))
+                .and_then(|session| session.pull::<WebhookSecretFlash>("webhook_secret"))
         })
-        .flatten();
+        .flatten()
+        .filter(|flash| flash.project_id == params.project_id);
 
-    Ok(inertia::render(
+    let page = inertia::render(
         "Projects/Show",
         props! {
             project,
@@ -318,9 +335,15 @@ pub(crate) async fn show(
             canManageWebhooks => can_manage_webhooks,
             webhook,
             webhookDeliveries => webhook_deliveries,
-            webhookSecret => webhook_secret,
+            webhookHistory => webhook_history,
         },
-    ))
+    );
+    Ok(match webhook_secret {
+        Some(flash) => page
+            .flash("webhookSecret", flash.secret)
+            .with_header("cache-control", "no-store"),
+        None => page,
+    })
 }
 
 pub(crate) async fn store_origin(

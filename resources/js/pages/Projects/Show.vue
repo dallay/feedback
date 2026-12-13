@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { Link, router, useForm } from '@inertiajs/vue3';
+import { computed, ref, watch } from 'vue';
+import { Link, router, useForm, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
 import FeedbackList from '@/components/FeedbackList.vue';
 import WidgetAppearanceEditor from '@/components/WidgetAppearanceEditor.vue';
@@ -41,8 +41,18 @@ const props = defineProps<{
     canManageWebhooks: boolean;
     webhook: ProjectWebhook | null;
     webhookDeliveries: WebhookDelivery[];
-    webhookSecret: string | null;
+    webhookHistory: Pick<FeedbackPagination, 'previousUrl' | 'nextUrl'> | null;
 }>();
+
+const page = usePage();
+const webhookSecret = ref<string | null>(null);
+watch(
+    () => page.flash.webhookSecret,
+    (secret) => {
+        webhookSecret.value = typeof secret === 'string' ? secret : null;
+    },
+    { immediate: true },
+);
 
 const originForm = useForm({ origin: '' });
 const webhookForm = useForm({ endpoint_url: props.webhook?.endpoint_url ?? '' });
@@ -167,12 +177,12 @@ function retryWebhookDelivery(deliveryId: number): void {
 }
 
 async function copyWebhookSecret(): Promise<void> {
-    if (!props.webhookSecret) {
+    if (!webhookSecret.value) {
         return;
     }
 
     try {
-        await navigator.clipboard.writeText(props.webhookSecret);
+        await navigator.clipboard.writeText(webhookSecret.value);
         copyMessageKey.value = 'projectShow.webhookCopySecretSuccess';
     } catch {
         copyMessageKey.value = 'projectShow.webhookCopySecretFailed';
@@ -388,7 +398,7 @@ function refreshStatus(): void {
                 </CardHeader>
                 <CardContent class="flex flex-col gap-6">
                     <section
-                        v-if="props.webhookSecret"
+                        v-if="webhookSecret"
                         aria-labelledby="webhook-secret-title"
                         class="flex flex-col gap-3 rounded-lg border p-4"
                     >
@@ -398,7 +408,7 @@ function refreshStatus(): void {
                             </h3>
                             <p class="text-sm text-muted-foreground">{{ t('projectShow.webhookSecretHelp') }}</p>
                         </div>
-                        <code class="break-all rounded bg-muted p-3 text-sm">{{ props.webhookSecret }}</code>
+                        <code class="break-all rounded bg-muted p-3 text-sm">{{ webhookSecret }}</code>
                         <div class="flex flex-wrap items-center gap-3">
                             <Button variant="outline" @click="copyWebhookSecret">{{
                                 t('projectShow.webhookCopySecret')
@@ -481,9 +491,34 @@ function refreshStatus(): void {
                     </form>
 
                     <section aria-labelledby="webhook-deliveries-title" class="flex flex-col gap-3">
-                        <h3 id="webhook-deliveries-title" class="font-semibold">
-                            {{ t('projectShow.webhookDeliveriesTitle') }}
-                        </h3>
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 id="webhook-deliveries-title" class="font-semibold">
+                                {{
+                                    t(
+                                        props.webhookHistory
+                                            ? 'projectShow.webhookFailedTitle'
+                                            : 'projectShow.webhookDeliveriesTitle',
+                                    )
+                                }}
+                            </h3>
+                            <Link
+                                class="text-sm underline"
+                                :href="
+                                    workspacePath(
+                                        `/projects/${props.project.id}${props.webhookHistory ? '' : '?deliveries=failed'}`,
+                                    )
+                                "
+                                preserve-scroll
+                            >
+                                {{
+                                    t(
+                                        props.webhookHistory
+                                            ? 'projectShow.webhookDeliveriesTitle'
+                                            : 'projectShow.webhookFailedTitle',
+                                    )
+                                }}
+                            </Link>
+                        </div>
                         <p v-if="props.webhookDeliveries.length === 0" class="text-sm text-muted-foreground">
                             {{ t('projectShow.webhookDeliveriesEmpty') }}
                         </p>
@@ -522,6 +557,24 @@ function refreshStatus(): void {
                                 </Button>
                             </li>
                         </ul>
+                        <div v-if="props.webhookHistory" class="flex gap-4 text-sm">
+                            <Link
+                                v-if="props.webhookHistory.previousUrl"
+                                :href="props.webhookHistory.previousUrl"
+                                class="underline"
+                                preserve-scroll
+                            >
+                                {{ t('projectShow.webhookPrevious') }}
+                            </Link>
+                            <Link
+                                v-if="props.webhookHistory.nextUrl"
+                                :href="props.webhookHistory.nextUrl"
+                                class="underline"
+                                preserve-scroll
+                            >
+                                {{ t('projectShow.webhookNext') }}
+                            </Link>
+                        </div>
                     </section>
                 </CardContent>
             </Card>

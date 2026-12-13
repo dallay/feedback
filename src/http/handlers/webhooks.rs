@@ -2,7 +2,13 @@ use laravel::auth::Authenticated;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::session::Session;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+
+#[derive(Deserialize, Serialize)]
+pub(super) struct WebhookSecretFlash {
+    pub project_id: u64,
+    pub secret: String,
+}
 
 use super::workspace::{PrivateWorkspace, ProjectParams};
 use crate::jobs::SendWebhookDelivery;
@@ -69,7 +75,13 @@ pub(crate) async fn store(
 
     let redirect = Redirect::to(workspace.project_url(params.workspace.as_deref(), params.project_id));
     if let Some(secret) = secret {
-        session.flash("webhook_secret", &secret);
+        session.flash(
+            "webhook_secret",
+            WebhookSecretFlash {
+                project_id: params.project_id,
+                secret,
+            },
+        );
     } else {
         session.flash("status", "Webhook endpoint updated.");
     }
@@ -104,7 +116,13 @@ pub(crate) async fn rotate_secret(
         })
         .await?;
 
-    session.flash("webhook_secret", &secret);
+    session.flash(
+        "webhook_secret",
+        WebhookSecretFlash {
+            project_id: params.project_id,
+            secret,
+        },
+    );
     Ok(Redirect::to(
         workspace.project_url(params.workspace.as_deref(), params.project_id),
     ))
@@ -145,12 +163,15 @@ pub(crate) async fn retry_delivery(
     let delivery_id = workspace
         .transaction(async || {
             workspace.project(params.project_id).await?;
-            let Some(mut delivery) = WebhookDelivery::first_where(
-                WebhookDelivery::id.eq(params.delivery_id)
-                    & WebhookDelivery::project_id.eq(params.project_id)
-                    & WebhookDelivery::workspace_id.eq(Some(workspace_id)),
-            )
-            .await?
+            let Some(mut delivery) = WebhookDelivery::query()
+                .filter(
+                    WebhookDelivery::id.eq(params.delivery_id)
+                        & WebhookDelivery::project_id.eq(params.project_id)
+                        & WebhookDelivery::workspace_id.eq(Some(workspace_id)),
+                )
+                .lock_for_update()
+                .first()
+                .await?
             else {
                 return Err(laravel::abort(404));
             };
@@ -170,6 +191,8 @@ pub(crate) async fn retry_delivery(
             update!(delivery {
                 delivery_status: "queued",
                 attempts: 0,
+                // Invalidate the prior job before reserving a new dispatch after commit.
+                dispatch_generation: -delivery.dispatch_generation.max(1),
                 failure_detail: None,
                 delivery_started_at: None,
                 delivered_at: None,
@@ -179,12 +202,9 @@ pub(crate) async fn retry_delivery(
         })
         .await?;
 
-    SendWebhookDelivery {
-        webhook_delivery_id: delivery_id,
-        workspace_id: Some(workspace_id),
-    }
-    .dispatch()
-    .await?;
+    SendWebhookDelivery::new(delivery_id, workspace_id)
+        .dispatch_recoverably()
+        .await;
     Ok(Redirect::to(
         workspace.project_url(params.workspace.as_deref(), params.project_id),
     ))

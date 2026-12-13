@@ -146,6 +146,9 @@ const pairedMessages = {
     'projectShow.webhookCopySecretSuccess': ['Signing key copied.', 'Clave de firma copiada.'],
     'projectShow.webhookCopySecretFailed': ['Could not copy the key.', 'No se pudo copiar la clave.'],
     'projectShow.webhookDeliveriesTitle': ['Recent deliveries', 'Entregas recientes'],
+    'projectShow.webhookFailedTitle': ['Failed deliveries', 'Entregas fallidas'],
+    'projectShow.webhookPrevious': ['Previous deliveries', 'Entregas anteriores'],
+    'projectShow.webhookNext': ['Next deliveries', 'Entregas siguientes'],
     'projectShow.webhookDeliveriesEmpty': [
         'No webhook events have been sent yet.',
         'Todavía no se enviaron eventos webhook.',

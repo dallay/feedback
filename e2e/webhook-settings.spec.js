@@ -1,11 +1,6 @@
 import { expect, test } from '@playwright/test';
 
 const appUrl = process.env.APP_URL ?? 'http://127.0.0.1:8000';
-const projectId = process.env.E2E_PROJECT_ID;
-
-if (!projectId) {
-    throw new Error('E2E_PROJECT_ID must be set by the synthetic database seed.');
-}
 
 test('owner can configure a signed webhook and view its signing key only once', async ({ page }) => {
     await page.addInitScript(() => window.localStorage.setItem('feedback.locale', 'en'));
@@ -18,7 +13,11 @@ test('owner can configure a signed webhook and view its signing key only once', 
     if (await closeTour.isVisible()) {
         await closeTour.click();
     }
-    await page.goto(`${appUrl}/projects/${projectId}`);
+    await page.goto(`${appUrl}/projects`);
+    await page.getByLabel('Project name').fill('Webhook settings test');
+    await page.getByLabel('Website origin').fill('https://customer.example');
+    await page.getByRole('button', { name: 'Create project' }).click();
+    await expect(page).toHaveURL(/\/projects\/\d+$/);
 
     await expect(page.getByRole('heading', { name: 'Signed webhook' })).toBeVisible();
     await page.getByLabel('HTTPS endpoint URL').fill('https://hooks.example.test/events');
@@ -33,6 +32,21 @@ test('owner can configure a signed webhook and view its signing key only once', 
     await expect(signingKey).not.toHaveText(firstKey);
     const rotatedKey = (await signingKey.textContent())?.trim();
     expect(rotatedKey).not.toBe(firstKey);
+
+    await page.getByRole('link', { name: 'Failed deliveries' }).click();
+    await expect(page).toHaveURL(/deliveries=failed$/);
+    await expect(signingKey).toBeHidden();
+    let projectRequests = 0;
+    page.on('request', (request) => {
+        if (/\/projects\/\d+$/.test(request.url())) {
+            projectRequests++;
+        }
+    });
+    await page.goBack();
+    await expect(page).toHaveURL(/\/projects\/\d+$/);
+    await expect(signingKey).toBeHidden();
+
+    expect(projectRequests).toBe(0);
 
     await page.reload();
     await expect(signingKey).toBeHidden();
