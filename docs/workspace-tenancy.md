@@ -281,3 +281,23 @@ The PostgreSQL integration test uses write guards and read-only rehearsal
 views to verify the real HTTP paths and context cleanup. No policies or
 rehearsal views are deployed. The public widget bootstrap and the restricted
 runtime-role rehearsal remain separate work.
+
+## Phase 3h: private HTTP rehearsal with PostgreSQL RLS
+
+The PostgreSQL run of `projects_and_paginated_inbox_only_show_the_members_workspace`
+now uses real row-level policies on the six tenant tables. The test creates a
+non-login, non-owner role with no bypass privileges and switches to it on
+Laravel's rollback-only test connection. SQLite still runs the same HTTP
+scenarios without RLS. This replaces test views that hid unscoped rows but did
+not exercise a restricted role.
+
+The test checks that unscoped queries see no tenant rows, each workspace can
+browse its own projects, inbox, grouped detail and notes, private note writes
+persist with the authorized workspace, and attempts across workspaces receive
+404. It also checks the effective role and verifies the absence of residual
+workspace context on the same connection. The SQL rehearsal continues to
+cover composite keys, malformed context and direct database denial separately.
+
+This is not a production role or policy migration. Widget bootstrap, a full
+worker and widget run with restricted roles, legacy-data reconciliation, and
+an isolated staging rehearsal remain prerequisites to production enforcement.
