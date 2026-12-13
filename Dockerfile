@@ -4,13 +4,14 @@ FROM node:24-bookworm AS frontend-build
 
 WORKDIR /app
 
-COPY package.json package-lock.json ./
-RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN --mount=type=cache,target=/pnpm/store corepack enable \
+    && CI=true pnpm install --frozen-lockfile --store-dir=/pnpm/store
 
 COPY resources ./resources
 COPY public ./public
 COPY vite.config.ts tsconfig.json ./
-RUN npm run build
+RUN pnpm run build
 
 FROM rust:1.99-bookworm AS rust-build
 

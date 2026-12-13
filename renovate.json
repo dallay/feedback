@@ -34,6 +34,13 @@
             "matchPackageNames": ["!laravel-rust"]
         },
         {
+            "description": "Review pinned pnpm version upgrades together",
+            "matchManagers": ["npm"],
+            "matchDepTypes": ["packageManager"],
+            "matchPackageNames": ["pnpm"],
+            "groupName": "pnpm package manager"
+        },
+        {
             "description": "Keep Vue and Inertia peers together for routine updates",
             "matchManagers": ["npm"],
             "matchPackageNames": [

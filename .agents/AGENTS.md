@@ -34,13 +34,16 @@ cp .env.example .env
 cargo run -- key:generate
 cargo run -- migrate                  # migrations are Rust files, not SQL
 cargo run -- owner:provision          # interactive; refuses if a user already exists
-npm install && npm run dev            # server + queue worker + Vite together
+corepack enable
+pnpm install --frozen-lockfile
+pnpm dev                              # server + queue worker + Vite together
 ```
 
-- `npm run dev:server` / `dev:queue` / `dev:vite` run individually (`queue:work` for the queue).
-- `npm run demo` serves `demo/index.html` at `127.0.0.1:8080` (first free port ≥ 8080).
-- Full verification order: backend tests → `npm test` → `npm run types:check` → `npm run build`.
-- `npm run check` runs the vite-plus formatter, linter, and type-aware checks configured in `vite.config.ts` (`denyWarnings`); `npm run check:fix` applies fixes. Use `vp`-based scripts; do not reintroduce plain `vite`.
+- Root and `landing/` are independent pnpm projects with separate `pnpm-lock.yaml` files. Both pin `pnpm@12.26.0` in `packageManager`.
+- `pnpm run dev:server` / `dev:queue` / `dev:vite` run individually (`queue:work` for the queue).
+- `pnpm run demo` serves `demo/index.html` at `127.0.0.1:8080` (first free port ≥ 8080).
+- Full verification order: backend tests → `pnpm test` → `pnpm run types:check` → `pnpm run build`.
+- `pnpm run check` runs the vite-plus formatter, linter, and type-aware checks configured in `vite.config.ts` (`denyWarnings`); `pnpm run check:fix` applies fixes. Use `vp`-based scripts; do not reintroduce plain `vite`.
 
 ### Backend tests (SQLite, no Postgres needed)
 
@@ -58,7 +61,7 @@ DB_CONNECTION=sqlite DATABASE_URL='sqlite://storage/app/test.sqlite?mode=rwc' \
 ### Frontend tests
 
 ```sh
-npm test                                    # node --test resources/js/widget/*.test.ts
+pnpm test                                   # node --test resources/js/widget/*.test.ts
 node --test resources/js/widget/relay.test.ts
 ```
 
@@ -81,12 +84,12 @@ The loader tests execute `public/feedback-loader.js` in a `node:vm` fake DOM, so
 
 ## Gotchas
 
-- Editing `public/feedback-loader.js` does **not** restart the dev server: nodemon watches `src`, `database/{migrations,schema}`, `Cargo.toml`, `Cargo.lock`, and `.env` only, and the Rust binary embeds the loader at compile time. Restart the backend (`npm run dev:server`/`cargo run`) after loader edits.
+- Editing `public/feedback-loader.js` does **not** restart the dev server: nodemon watches `src`, `database/{migrations,schema}`, `Cargo.toml`, `Cargo.lock`, and `.env` only, and the Rust binary embeds the loader at compile time. Restart the backend (`pnpm run dev:server`/`cargo run`) after loader edits.
 - `public/build/` and `public/hot` are Vite output/dev markers (gitignored); never edit them by hand.
 - Runtime requires PostgreSQL (`DB_CONNECTION=postgres`); SQLite is only for the documented test run. `storage/` and `target/` are generated and gitignored.
 - `AGENTS.md`, `CLAUDE.md`, and `GEMINI.md` at the root are symlinks managed by agentsync; edit `.agents/AGENTS.md`, not the symlinks.
 - Historical RPI plans live in `.agents/rpi/plan/tasks/`; keep new task documents there for substantial non-SDD work.
-- Requirements: Rust 1.99 (edition 2024), Node 22.18+/24.11+ (README recommends 24).
+- Requirements: Rust 1.99 (edition 2024), Node 22.18+/24.11+ (README recommends 24), pnpm 12.26.0.
 
 ## Testing
 

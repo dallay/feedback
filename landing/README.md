@@ -5,11 +5,12 @@ repository, backend, and runtime configuration are unchanged.
 
 Run with Node 24 (22.23.4 minimum):
 
-    npm ci --ignore-scripts --prefix landing
-    npm run lint --prefix landing
-    npm run check --prefix landing
-    npm run build --prefix landing
-    npm run dev --prefix landing
+    cd landing
+    pnpm install --frozen-lockfile
+    pnpm run lint
+    pnpm run check
+    pnpm run build
+    pnpm run dev
 
 The portable static output lives in landing/dist. The sample uses synthetic data and DOM state
 only. It does not call the widget endpoint, persist feedback, or require the Rust service.
@@ -30,9 +31,9 @@ guide. The embed shown in the landing is a template, not an installed widget.
 From the repository root, build the landing before running browser audits:
 
     cd landing
-    ./node_modules/.bin/playwright install chromium
-    npm run test:a11y
-    npm run test:lighthouse
+    pnpm exec playwright install chromium
+    pnpm run test:a11y
+    pnpm run test:lighthouse
 
 Biome checks formatting, CSS, scripts and Astro markup; `astro check` remains the type checker.
 Playwright runs axe (WCAG 2.1 A/AA tags) at 390 px and 1440 px, including after a sample note is
