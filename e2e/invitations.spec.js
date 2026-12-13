@@ -28,6 +28,11 @@ test('owner can see a pending invite and a recipient can join without putting th
     await page.getByRole('link', { name: 'Manage invitations' }).click();
     await expect(page.getByText('ci-invitee@example.com')).toBeVisible();
     await expect(page.getByText('Pending', { exact: true })).toBeVisible();
+    await page.getByLabel('Email').fill('ci-queued@example.com');
+    await page.getByRole('button', { name: 'Send invitation' }).click();
+    await expect(page.getByRole('status')).toHaveText('Invitation request queued.');
+    const queued = page.getByRole('listitem').filter({ hasText: 'ci-queued@example.com' });
+    await expect(queued).toContainText('Queued');
     await page.screenshot({ path: `${evidence}/after-owner.png` });
 
     const guest = await browser.newContext({ viewport: { width: 390, height: 844 } });
