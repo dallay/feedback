@@ -46,4 +46,12 @@ fn private_routes(route: &mut Router) {
         "/projects/{project_id}/feedback/{feedback_id}/status",
         feedback::update_status,
     );
+    route.post(
+        "/projects/{project_id}/feedback/{feedback_id}/duplicates",
+        feedback::link_duplicate,
+    );
+    route.delete(
+        "/projects/{project_id}/feedback/{feedback_id}/duplicates/{related_feedback_id}",
+        feedback::unlink_duplicate,
+    );
 }
