@@ -539,3 +539,96 @@ async fn assert_no_postgres_workspace() -> laravel::Result<()> {
     assert_eq!(workspace.as_deref(), Some(""));
     Ok(())
 }
+
+#[laravel::test]
+async fn public_widget_routes_work_under_restricted_postgres_role(app: Application) -> laravel::Result<()> {
+    let connection = db::default_connection()?;
+    if connection.driver() != db::Driver::Postgres {
+        return Ok(());
+    }
+
+    let north = app::testing::legacy_project().await?;
+    let user = User::factory().create().await?;
+    let south_id = member(&user, "widget-south", "owner").await?;
+    let south = create!(Project {
+        name: "South private project name",
+        workspace_id: Some(south_id)
+    })
+    .await?;
+    let north_origin = create!(ProjectOrigin {
+        project_id: north.id,
+        workspace_id: north.workspace_id,
+        origin: "https://north.example"
+    })
+    .await?;
+    let south_origin = create!(ProjectOrigin {
+        project_id: south.id,
+        workspace_id: south.workspace_id,
+        origin: "https://south.example"
+    })
+    .await?;
+
+    connection
+        .query(include_str!("fixtures/public_widget_role.sql"))
+        .unprepared()
+        .await?;
+    let active_role = connection.query("SELECT current_user::text").scalar::<String>().await?;
+    assert_eq!(active_role.as_deref(), Some("feedback_public_widget_test"));
+
+    app.get("/embed/0").await.assert_not_found();
+    for (project, allowed_origin, other_origin) in [
+        (&north, "https://north.example", "https://south.example"),
+        (&south, "https://south.example", "https://north.example"),
+    ] {
+        app.get(format!("/embed/{}", project.id))
+            .await
+            .assert_ok()
+            .assert_header("content-security-policy", &format!("frame-ancestors {allowed_origin}"))
+            .assert_dont_see("South private project name");
+        app.request(laravel::http::Method::OPTIONS, format!("/api/feedback/{}", project.id))
+            .header("origin", allowed_origin)
+            .header("access-control-request-method", "POST")
+            .await
+            .assert_no_content()
+            .assert_header("access-control-allow-origin", allowed_origin);
+        app.post(format!("/api/feedback/{}", project.id))
+            .header("origin", other_origin)
+            .json(json!({ "message": "Unauthorized" }))
+            .await
+            .assert_status(403)
+            .assert_header_missing("access-control-allow-origin");
+        app.post(format!("/api/feedback/{}", project.id))
+            .header("origin", allowed_origin)
+            .json(json!({ "message": "Authorized" }))
+            .await
+            .assert_created()
+            .assert_header("access-control-allow-origin", allowed_origin);
+        app.post(format!("/api/widget-presence/{}", project.id))
+            .header("origin", allowed_origin)
+            .await
+            .assert_no_content();
+        assert_no_postgres_workspace().await?;
+        let bootstrap = connection
+            .query("SELECT coalesce(current_setting('app.widget_project_id', true), '')")
+            .scalar::<String>()
+            .await?;
+        assert_eq!(bootstrap.as_deref(), Some(""));
+        for table in ["projects", "project_origins", "feedbacks"] {
+            assert_eq!(db::table(table).count().await?, 0, "unscoped read from {table}");
+        }
+    }
+
+    connection.query("RESET ROLE").unprepared().await?;
+    for (project, origin) in [(&north, &north_origin), (&south, &south_origin)] {
+        app.assert_database_has(
+            "feedbacks",
+            json!({ "project_id": project.id, "workspace_id": project.workspace_id, "message": "Authorized" }),
+        )
+        .await;
+        app.assert_database_missing("project_origins", json!({ "id": origin.id, "last_seen_at": null }))
+            .await;
+    }
+    app.assert_database_missing("feedbacks", json!({ "message": "Unauthorized" }))
+        .await;
+    Ok(())
+}
