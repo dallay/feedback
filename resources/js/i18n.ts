@@ -82,6 +82,18 @@ const pairedMessages = {
         'Use an exact HTTP or HTTPS origin. Do not include a path or trailing slash. www and non-www are different origins.',
         'Usa un origen HTTP o HTTPS exacto. No incluyas una ruta ni una barra final. www y el dominio sin www son orígenes distintos.',
     ],
+    'nav.skipToContent': ['Skip to content', 'Saltar al contenido'],
+    'feedback.tableTitle': ['Feedback messages', 'Comentarios recibidos'],
+    'feedback.table.date': ['Received', 'Recibido'],
+    'feedback.table.message': ['Message', 'Mensaje'],
+    'feedback.table.category': ['Category', 'Categoría'],
+    'feedback.table.status': ['Status', 'Estado'],
+    'feedback.table.project': ['Project', 'Proyecto'],
+    'feedback.table.actions': ['Actions', 'Acciones'],
+    'feedback.tableScrollHint': [
+        'Scroll horizontally to see all columns.',
+        'Desplázate horizontalmente para ver todas las columnas.',
+    ],
 } as const;
 
 const en = {
@@ -101,7 +113,7 @@ const en = {
     'auth.password': 'Password',
     'auth.signIn': 'Sign in',
     'auth.signingIn': 'Signing in…',
-    'nav.main': 'Main navigation',
+    'nav.main': 'Primary',
     'nav.inbox': 'Inbox',
     'nav.projects': 'Projects',
     'nav.signOut': 'Sign out',
@@ -261,7 +273,7 @@ const es: Record<CatalogKey, string> = {
     'auth.password': 'Contraseña',
     'auth.signIn': 'Iniciar sesión',
     'auth.signingIn': 'Iniciando sesión…',
-    'nav.main': 'Navegación principal',
+    'nav.main': 'Secciones principales',
     'nav.inbox': 'Bandeja de entrada',
     'nav.projects': 'Proyectos',
     'nav.signOut': 'Cerrar sesión',

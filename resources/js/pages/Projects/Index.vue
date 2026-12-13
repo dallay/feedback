@@ -122,7 +122,7 @@ function createProject(): void {
             <div v-else class="flex flex-col gap-4">
                 <Card v-for="project in props.projects" :key="project.id">
                     <CardHeader>
-                        <CardTitle>{{ project.name }}</CardTitle>
+                        <CardTitle class="break-words">{{ project.name }}</CardTitle>
                         <CardDescription>{{ t('feedback.project') }} {{ project.id }}</CardDescription>
                     </CardHeader>
                     <CardContent>
@@ -130,7 +130,12 @@ function createProject(): void {
                     </CardContent>
                     <CardFooter>
                         <Button as-child variant="outline">
-                            <Link :href="`/projects/${project.id}`">{{ t('projects.open') }}</Link>
+                            <Link
+                                :href="`/projects/${project.id}`"
+                                :aria-label="`${t('projects.open')}: ${project.name}`"
+                            >
+                                {{ t('projects.open') }}
+                            </Link>
                         </Button>
                     </CardFooter>
                 </Card>
