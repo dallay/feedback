@@ -3,6 +3,16 @@ import { ref } from 'vue';
 export type Locale = 'en' | 'es';
 export type LocaleStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
+const reproductionContextLabels = {
+    pagePath: ['Page path', 'Ruta de la página'],
+    pathOmitted: [
+        'Omitted because this route has dynamic segments.',
+        'Omitida porque esta ruta tiene segmentos dinámicos.',
+    ],
+    appVersion: ['App version', 'Versión de la aplicación'],
+    viewport: ['Approximate viewport', 'Tamaño aproximado de la ventana'],
+} as const;
+
 const pairedMessages = {
     'workspaces.title': ['Workspaces', 'Espacios de trabajo'],
     'workspaces.description': [
@@ -84,13 +94,10 @@ const pairedMessages = {
         'Copia este fragmento y agrégalo antes de la etiqueta de cierre body. Opcional: define data-app-version="2.4.1" y data-route-template="/projects/:projectId" en el script; las rutas dinámicas se omiten si no configuras una plantilla segura.',
     ],
     'feedback.reproductionContext': ['Reproduction context', 'Contexto de reproducción'],
-    'feedback.reproductionPagePath': ['Page path', 'Ruta de la página'],
-    'feedback.reproductionPathOmitted': [
-        'Omitted because this route has dynamic segments.',
-        'Omitida porque esta ruta tiene segmentos dinámicos.',
-    ],
-    'feedback.reproductionAppVersion': ['App version', 'Versión de la aplicación'],
-    'feedback.reproductionViewport': ['Approximate viewport', 'Tamaño aproximado de la ventana'],
+    'feedback.reproductionPagePath': reproductionContextLabels.pagePath,
+    'feedback.reproductionPathOmitted': reproductionContextLabels.pathOmitted,
+    'feedback.reproductionAppVersion': reproductionContextLabels.appVersion,
+    'feedback.reproductionViewport': reproductionContextLabels.viewport,
     'projectShow.verifyInstructions': [
         'Open each authorized website in a new tab. Then refresh the status to see when the widget last loaded.',
         'Abre cada sitio autorizado en una pestaña nueva. Luego actualiza el estado para ver cuándo cargó el widget por última vez.',
@@ -307,10 +314,10 @@ const en = {
     'widget.contextLoading': 'Loading context preview…',
     'widget.contextUnavailable': 'Context is unavailable. Turn this option off to submit without it.',
     'widget.contextPreview': 'Context preview',
-    'widget.contextPagePath': 'Page path',
-    'widget.contextPathOmitted': 'Omitted because this route has dynamic segments.',
-    'widget.contextAppVersion': 'App version',
-    'widget.contextViewport': 'Approximate viewport',
+    'widget.contextPagePath': reproductionContextLabels.pagePath[0],
+    'widget.contextPathOmitted': reproductionContextLabels.pathOmitted[0],
+    'widget.contextAppVersion': reproductionContextLabels.appVersion[0],
+    'widget.contextViewport': reproductionContextLabels.viewport[0],
     'widget.replyEmailRequired': 'Enter your email address to request a reply.',
     'widget.submitFailed': 'Submission failed',
     'widget.sending': 'Sending…',
@@ -480,10 +487,10 @@ const es: Record<CatalogKey, string> = {
     'widget.contextLoading': 'Cargando vista previa del contexto…',
     'widget.contextUnavailable': 'El contexto no está disponible. Desactiva esta opción para enviar el reporte sin él.',
     'widget.contextPreview': 'Vista previa del contexto',
-    'widget.contextPagePath': 'Ruta de la página',
-    'widget.contextPathOmitted': 'Omitida porque esta ruta tiene segmentos dinámicos.',
-    'widget.contextAppVersion': 'Versión de la aplicación',
-    'widget.contextViewport': 'Tamaño aproximado de la ventana',
+    'widget.contextPagePath': reproductionContextLabels.pagePath[1],
+    'widget.contextPathOmitted': reproductionContextLabels.pathOmitted[1],
+    'widget.contextAppVersion': reproductionContextLabels.appVersion[1],
+    'widget.contextViewport': reproductionContextLabels.viewport[1],
     'widget.replyEmailRequired': 'Escribe tu correo electrónico para solicitar una respuesta.',
     'widget.submitFailed': 'No se pudo enviar',
     'widget.sending': 'Enviando…',

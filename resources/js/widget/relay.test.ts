@@ -166,6 +166,20 @@ async function applyAppearance(loader: ReturnType<typeof startLoader>, appearanc
     });
 }
 
+async function requestContext(
+    loader: ReturnType<typeof startLoader>,
+    source: FakeElement['contentWindow'],
+    origin = applicationOrigin,
+): Promise<unknown> {
+    await loader.onMessage?.({
+        source,
+        origin,
+        data: { type: 'feedback:context-request' },
+    });
+
+    return source.messages.at(-1)?.data;
+}
+
 void test('initializes the iframe only at the application origin', () => {
     const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
     const iframe = loader.iframe;
@@ -540,13 +554,9 @@ void test('returns only sanitized context to a valid request from the app iframe
     const iframe = loader.iframe;
     assert.ok(iframe);
 
-    await loader.onMessage?.({
-        source: iframe.contentWindow,
-        origin: applicationOrigin,
-        data: { type: 'feedback:context-request' },
-    });
+    const response = await requestContext(loader, iframe.contentWindow);
 
-    assert.deepEqual(JSON.parse(JSON.stringify(iframe.contentWindow.messages.at(-1)?.data)), {
+    assert.deepEqual(JSON.parse(JSON.stringify(response)), {
         type: 'feedback:context',
         context: {
             page_path: '/account/:accountId/settings',
@@ -564,13 +574,7 @@ void test('shares an explicitly configured static path without the query, fragme
     const iframe = loader.iframe;
     assert.ok(iframe);
 
-    await loader.onMessage?.({
-        source: iframe.contentWindow,
-        origin: applicationOrigin,
-        data: { type: 'feedback:context-request' },
-    });
-
-    const response = iframe.contentWindow.messages.at(-1)?.data as { context?: unknown };
+    const response = (await requestContext(loader, iframe.contentWindow)) as { context?: unknown };
     assert.deepEqual(JSON.parse(JSON.stringify(response.context)), {
         page_path: '/support/articles',
         app_version: null,
@@ -586,13 +590,9 @@ void test('keeps only viewport context when no route template is configured for 
     const iframe = loader.iframe;
     assert.ok(iframe);
 
-    await loader.onMessage?.({
-        source: iframe.contentWindow,
-        origin: applicationOrigin,
-        data: { type: 'feedback:context-request' },
-    });
+    const response = await requestContext(loader, iframe.contentWindow);
 
-    assert.deepEqual(JSON.parse(JSON.stringify(iframe.contentWindow.messages.at(-1)?.data)), {
+    assert.deepEqual(JSON.parse(JSON.stringify(response)), {
         type: 'feedback:context',
         context: {
             page_path: null,
@@ -611,13 +611,7 @@ void test('omits unsafe configured paths and invalid app versions from the conte
     const iframe = loader.iframe;
     assert.ok(iframe);
 
-    await loader.onMessage?.({
-        source: iframe.contentWindow,
-        origin: applicationOrigin,
-        data: { type: 'feedback:context-request' },
-    });
-
-    const response = iframe.contentWindow.messages.at(-1)?.data as {
+    const response = (await requestContext(loader, iframe.contentWindow)) as {
         context?: { page_path?: string | null; app_version?: string | null };
     };
     assert.equal(response.context?.page_path, null);
@@ -629,16 +623,8 @@ void test('ignores context requests from another iframe or origin', async () => 
     const iframe = loader.iframe;
     assert.ok(iframe);
 
-    await loader.onMessage?.({
-        source: createElement('iframe').contentWindow,
-        origin: applicationOrigin,
-        data: { type: 'feedback:context-request' },
-    });
-    await loader.onMessage?.({
-        source: iframe.contentWindow,
-        origin: 'https://other.example',
-        data: { type: 'feedback:context-request' },
-    });
+    await requestContext(loader, createElement('iframe').contentWindow);
+    await requestContext(loader, iframe.contentWindow, 'https://other.example');
 
     assert.equal(iframe.contentWindow.messages.length, 0);
 });
