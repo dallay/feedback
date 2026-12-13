@@ -110,7 +110,11 @@ impl FeedbackReplyMailer {
             })
             .await?;
 
-            Ok(ClaimOutcome::Claimed(Box::new(reply)))
+            // Keep the persisted timestamp, which can have less precision than the application clock.
+            let claimed = reply_in_workspace(reply_id, workspace_id)
+                .await?
+                .ok_or_else(|| laravel::abort(404))?;
+            Ok(ClaimOutcome::Claimed(Box::new(claimed)))
         })
         .await?;
         let reply = match claim {

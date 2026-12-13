@@ -88,6 +88,12 @@ async fn create_feedback_reply(
 
 #[laravel::test]
 async fn reply_delivery_records_provider_success_and_is_idempotent(app: Application) -> laravel::Result<()> {
+    // PostgreSQL persists only microseconds, while the originating clock can carry nanoseconds.
+    app.travel_to(
+        "2026-12-13T14:00:00.123456789Z"
+            .parse::<laravel::time::Timestamp>()
+            .unwrap(),
+    );
     let project = app::testing::legacy_project().await?;
     let reply = create_feedback_reply(project.id, true, Some("visitor@example.com")).await?;
     let transport = Arc::new(StubReplyTransport::new(false));
