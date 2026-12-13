@@ -268,3 +268,16 @@ The PostgreSQL integration test uses test-only triggers to verify the
 context on the actual writes, including the status history and queued reply.
 The queue and mail are faked. No production policies, invitations,
 project-management routes or public APIs are changed here.
+
+## Phase 3g: transaction-local workspace for projects and allowed origins
+
+Private project list and detail queries use the transaction bound to the
+signed-in user's verified membership. Project creation with its initial
+origin, appearance changes, and adding or removing an origin use the same
+boundary and preserve the owner-only checks. Deleting an origin now looks it
+up by both origin ID and authorized project ID.
+
+The PostgreSQL integration test uses write guards and read-only rehearsal
+views to verify the real HTTP paths and context cleanup. No policies or
+rehearsal views are deployed. The public widget bootstrap and the restricted
+runtime-role rehearsal remain separate work.
