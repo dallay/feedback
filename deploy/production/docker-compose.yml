@@ -86,10 +86,10 @@ services:
 secrets:
   app_key:
     external: true
-    name: ${MARGINDROP_APP_KEY_SECRET:?Set the existing Swarm app key secret name}
+    name: ${MARGINDROP_APP_KEY_SECRET:?}
   db_password:
     external: true
-    name: ${MARGINDROP_DB_PASSWORD_SECRET:?Set the existing Swarm database secret name}
+    name: ${MARGINDROP_DB_PASSWORD_SECRET:?}
 networks:
   tailnet_private:
     driver: overlay
