@@ -75,6 +75,15 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Check demo privacy with analytics configured
+        if: github.event_name == 'pull_request'
+        env:
+          AHREFS_KEY: synthetic-test-site
+          AHREFS_VERIFICATION: synthetic-test-ownership
+        run: |
+          npm run build
+          npm run test:a11y -- --grep 'sample is keyboard-operable'
+
   deploy:
     name: Cloudflare Pages production
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.LANDING_PAGES_PROJECT != ''
