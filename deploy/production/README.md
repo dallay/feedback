@@ -44,30 +44,34 @@ docker stack config --compose-file deploy/production/docker-compose.yml
 actionlint .github/workflows/private-autodeploy.yml
 ```
 
-## Enable private autodeploy after verification
+## Promote a release to production
 
-- Rotate the service webhook before use if it has been copied to chat, screenshots, logs or
-  issues. Save the new full URL as the Actions secret `MARGINDROP_DEPLOYMENT_WEBHOOK_URL`.
-- Configure a dedicated Tailscale OAuth client for this repo with only auth-key issuance for a
-  dedicated ephemeral deploy tag. Its tailnet grant should reach only the Dokploy host and HTTPS
-  port. Do not expose Dokploy publicly or reuse a credential shared with another app.
-  Save `MARGINDROP_TAILSCALE_CLIENT_ID`, `MARGINDROP_TAILSCALE_OAUTH_SECRET` and
-  `MARGINDROP_TAILSCALE_TAGS` as Actions secrets.
-- Enable Auto Deploy for the GitHub-backed stack in Dokploy and leave Dokploy Watch Paths empty:
-  the Actions workflow filters the Compose path and sends a synthetic push with an empty commits
-  list. Do not configure a direct public GitHub webhook.
-- Set repository variable `MARGINDROP_AUTODEPLOY=true` only when the above setup has been verified.
-  Before that, both automatic and manual runs skip the deployment job.
-- Dispatch one run from `main` to verify the private webhook, then verify rollout separately in
-  Dokploy/Swarm. HTTP 2xx means accepted, not healthy.
-- For future releases, promote an existing GHCR version and its immutable manifest digest via
-  a reviewed change to this Compose file. Publishing a tag, pushing a landing change or merging
-  unrelated application code does not deploy to production. Roll back by restoring the previously
-  verified pin if the database schema remains compatible; never downgrade PostgreSQL in place.
+```text
+Release Please PR merge → stable tag → release CI and image smoke test
+    → registry publication and digest verification → signed Compose-only promotion PR
+    → human merge + successful main CI → private Dokploy webhook from Fénix
+```
+
+The release workflow never deploys or pushes to `main`. Its GitHub App opens at most one PR per
+version and changes only the shared web/worker image pin. It refuses to rewind the version or silently
+replace a digest for the same version. Compose-only changes are excluded from Release Please so merging
+a promotion does not create another application release. Existing releases are not automatically
+backfilled when this automation is first installed.
+
+The production service uses a local poller on Fénix, not the optional GitHub Actions → Tailscale
+runner. Keep `MARGINDROP_AUTODEPLOY` unset for this installation. The local poller checks the production
+Compose file on `main` every five minutes and waits for successful main CI on the same Compose.
+Dokploy stays on the private network; the scoped webhook credential is stored only on Fénix.
+
+After merge, distinguish webhook acceptance from a healthy rollout: check the latest check timestamp
+and whether a request remains pending, then verify Dokploy marked the rollout done, web 2/2 on distinct
+nodes, worker 1/1, the requested image digest on both app services, the unchanged database volume, and
+HTTP 200 on `/up`, `/login` and `/feedback-loader.js`. An ambiguous webhook outcome pauses further
+requests until an operator checks Dokploy; do not blindly retry. To roll back, restore the previous
+reviewed Compose pin after confirming database schema compatibility. Never downgrade PostgreSQL in place.
 
 References: [Dokploy Docker Compose](https://docs.dokploy.com/docs/core/docker-compose),
-[Dokploy Auto Deploy](https://docs.dokploy.com/docs/core/auto-deploy),
-[Tailscale GitHub Action](https://tailscale.com/docs/integrations/github/github-action).
+[Dokploy Auto Deploy](https://docs.dokploy.com/docs/core/auto-deploy).
 
 
 ## Transactional email

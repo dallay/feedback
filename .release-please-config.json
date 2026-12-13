@@ -4,6 +4,7 @@
         ".": {
             "release-type": "rust",
             "changelog-path": "CHANGELOG.md",
+            "exclude-paths": ["deploy/production/docker-compose.yml"],
             "bump-minor-pre-major": true,
             "bump-patch-for-minor-pre-major": false
         }
