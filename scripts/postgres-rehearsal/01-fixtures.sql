@@ -11,8 +11,6 @@ BEGIN
 END
 $guard$;
 
-\set queued_status 'queued'
-
 INSERT INTO public.workspaces (id, name, slug)
 VALUES (801, 'Rehearsal A', 'rehearsal-a'), (802, 'Rehearsal B', 'rehearsal-b');
 INSERT INTO public.projects (id, workspace_id, name) VALUES (811, 801, 'A'), (812, 802, 'B');
@@ -23,16 +21,21 @@ VALUES (831, 811, 'A', 'new'), (832, 812, 'B', 'new');
 INSERT INTO public.feedback_notes (id, feedback_id, body) VALUES (841, 831, 'A'), (842, 832, 'B');
 INSERT INTO public.feedback_status_events (id, feedback_id, previous_status, new_status)
 VALUES (851, 831, 'new', 'reviewing'), (852, 832, 'new', 'reviewing');
-INSERT INTO public.feedback_replies (id, feedback_id, idempotency_key, to_email, subject, body, status, delivery_attempts)
-VALUES (861, 831, 'a', 'a@example.test', 'A', 'A', :'queued_status', 0),
-       (862, 832, 'b', 'b@example.test', 'B', 'B', :'queued_status', 0);
 INSERT INTO public.project_webhooks (id, workspace_id, project_id, endpoint_url, secret_ciphertext, active)
 VALUES (871, 801, 811, 'https://a.example.test/events', 'ciphertext-a', true),
        (872, 802, 812, 'https://b.example.test/events', 'ciphertext-b', true);
-INSERT INTO public.webhook_deliveries
-    (id, project_webhook_id, workspace_id, project_id, feedback_id, event_type, category, status, delivery_status, attempts)
-VALUES (881, 871, 801, 811, 831, 'feedback.submitted', 'bug', 'new', :'queued_status', 0),
-       (882, 872, 802, 812, 832, 'feedback.submitted', 'bug', 'new', :'queued_status', 0);
+DO $queued_fixtures$
+DECLARE queued_status CONSTANT text := 'queued';
+BEGIN
+    INSERT INTO public.feedback_replies (id, feedback_id, idempotency_key, to_email, subject, body, status, delivery_attempts)
+    VALUES (861, 831, 'a', 'a@example.test', 'A', 'A', queued_status, 0),
+           (862, 832, 'b', 'b@example.test', 'B', 'B', queued_status, 0);
+    INSERT INTO public.webhook_deliveries
+        (id, project_webhook_id, workspace_id, project_id, feedback_id, event_type, category, status, delivery_status, attempts)
+    VALUES (881, 871, 801, 811, 831, 'feedback.submitted', 'bug', 'new', queued_status, 0),
+           (882, 872, 802, 812, 832, 'feedback.submitted', 'bug', 'new', queued_status, 0);
+END
+$queued_fixtures$;
 
 CREATE ROLE feedback_rls_rehearsal_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
 GRANT USAGE ON SCHEMA public TO feedback_rls_rehearsal_runtime;

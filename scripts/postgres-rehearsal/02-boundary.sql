@@ -10,15 +10,17 @@ DECLARE
     fk text;
     projects_table_name CONSTANT text := 'projects';
     project_webhooks_table_name CONSTANT text := 'project_webhooks';
+    project_id_column_name CONSTANT text := 'project_id';
+    feedbacks_table_name CONSTANT text := 'feedbacks';
 BEGIN
     -- Dependency order is significant: the parent must have its new workspace column already.
     FOR t, parent, fk IN VALUES
-        ('project_origins', projects_table_name, 'project_id'),
-        (project_webhooks_table_name, projects_table_name, 'project_id'),
-        ('feedbacks', projects_table_name, 'project_id'),
-        ('feedback_notes', 'feedbacks', 'feedback_id'),
-        ('feedback_status_events', 'feedbacks', 'feedback_id'),
-        ('feedback_replies', 'feedbacks', 'feedback_id'),
+        ('project_origins', projects_table_name, project_id_column_name),
+        (project_webhooks_table_name, projects_table_name, project_id_column_name),
+        (feedbacks_table_name, projects_table_name, project_id_column_name),
+        ('feedback_notes', feedbacks_table_name, 'feedback_id'),
+        ('feedback_status_events', feedbacks_table_name, 'feedback_id'),
+        ('feedback_replies', feedbacks_table_name, 'feedback_id'),
         ('webhook_deliveries', 'project_webhooks', 'project_webhook_id')
     LOOP
         EXECUTE format(
@@ -31,7 +33,7 @@ BEGIN
             t, fk, parent
         );
         EXECUTE format('CREATE INDEX ON public.%I (workspace_id, %I)', t, fk);
-        IF t = 'feedbacks' THEN
+        IF t = feedbacks_table_name THEN
             ALTER TABLE public.feedbacks ADD UNIQUE (workspace_id, id);
         END IF;
         IF t = project_webhooks_table_name THEN
@@ -47,7 +49,7 @@ BEGIN
     CREATE INDEX ON public.webhook_deliveries (workspace_id, feedback_id);
 
     FOREACH t IN ARRAY ARRAY[
-        projects_table_name, 'project_origins', 'feedbacks', 'feedback_notes', 'feedback_status_events', 'feedback_replies',
+        projects_table_name, 'project_origins', feedbacks_table_name, 'feedback_notes', 'feedback_status_events', 'feedback_replies',
         project_webhooks_table_name, 'webhook_deliveries'
     ]
     LOOP
