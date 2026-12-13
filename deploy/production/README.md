@@ -39,6 +39,7 @@ Local Stack syntax validation (sample names, no production access):
 MARGINDROP_STATEFUL_NODE=sample-manager \
 MARGINDROP_APP_KEY_SECRET=sample_app_key \
 MARGINDROP_DB_PASSWORD_SECRET=sample_db_password \
+MARGINDROP_RESEND_SECRET=sample_resend_key \
 docker stack config --compose-file deploy/production/docker-compose.yml
 actionlint .github/workflows/private-autodeploy.yml
 ```
@@ -67,3 +68,19 @@ actionlint .github/workflows/private-autodeploy.yml
 References: [Dokploy Docker Compose](https://docs.dokploy.com/docs/core/docker-compose),
 [Dokploy Auto Deploy](https://docs.dokploy.com/docs/core/auto-deploy),
 [Tailscale GitHub Action](https://tailscale.com/docs/integrations/github/github-action).
+
+
+## Transactional email
+
+The web tasks remain on the internal overlay with the log mailer. Only the queue worker
+uses Laravel Rust's Resend HTTPS transport and the additional egress overlay; no ports are published.
+Before merging the production Compose change:
+
+1. Verify the outbound sending subdomain in Resend and create a sending-only key scoped to that domain.
+2. Store the key as an external Swarm secret on the production manager. Set
+   `MARGINDROP_RESEND_SECRET` in the same Dokploy service to its **name**, never the key.
+3. Check that the reply queue has no unexpected pending records before enabling real delivery.
+4. After rollout verify both web tasks, the queue worker and the existing database volume. Send at
+   most one approved synthetic reply through the actual queue, then verify both provider delivery
+   and receipt. Provider acceptance alone is not delivery.
+5. Roll back by restoring the previous Compose revision. Never delete the database volume.
