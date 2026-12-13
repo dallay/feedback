@@ -110,3 +110,15 @@ widget writes and the reply worker, and PostgreSQL enforcement has been
 verified with the non-owner runtime role, do not onboard another workspace.
 Do not roll back to an old image that ignores tenant boundaries after a second
 workspace is onboarded.
+
+## Phase 2b: choose a workspace per tab
+
+The authenticated workspace picker lists only memberships. Explicit routes
+under `/w/{workspace}` authorize that membership on every private operation.
+Links and Inertia form actions stay in the selected path. Choosing a workspace
+in one tab does not write the session or change the selection in another.
+Older routes still work for users with one membership; an ambiguous legacy
+dashboard opens the picker, and ambiguous direct project access is denied.
+There are still no invitation routes. Anonymous widget and worker tenant
+context, production database enforcement, and actual onboarding remain
+independent rollout gates.

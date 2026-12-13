@@ -1,28 +1,109 @@
+use laravel::auth::Authenticated;
 use laravel::db::{self, Builder, FromRow, col};
+use laravel::inertia::{self, Page, props};
+use serde::{Deserialize, Serialize};
 
-use crate::models::Project;
+use crate::models::{Project, User};
 
-#[derive(FromRow)]
+#[derive(Deserialize)]
+pub(crate) struct WorkspaceParams {
+    pub(super) workspace: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ProjectParams {
+    pub(super) workspace: Option<String>,
+    pub(super) project_id: u64,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct OriginParams {
+    pub(super) workspace: Option<String>,
+    pub(super) project_id: u64,
+    pub(super) origin_id: u64,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct FeedbackParams {
+    pub(super) workspace: Option<String>,
+    pub(super) project_id: u64,
+    pub(super) feedback_id: u64,
+}
+
+#[derive(FromRow, Serialize)]
 pub(super) struct PrivateWorkspace {
+    #[serde(skip)]
     id: u64,
+    #[serde(skip)]
     role: String,
+    slug: String,
+    name: String,
+}
+
+pub(crate) async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+    let mut workspaces = PrivateWorkspace::memberships(user.id).get::<PrivateWorkspace>().await?;
+    workspaces.retain(|workspace| valid_slug(&workspace.slug));
+    Ok(inertia::render("Workspaces/Index", props! { workspaces }))
 }
 
 impl PrivateWorkspace {
-    /// Legacy URLs have no workspace segment. Resolve only a sole membership; never pick a tenant
-    /// on the user's behalf. An explicit workspace picker will be added before team onboarding.
-    pub(super) async fn for_user(user_id: u64) -> laravel::Result<Self> {
-        let memberships = db::table("workspace_memberships")
-            .select([col("workspace_id").alias("id"), col("role").alias("role")])
-            .filter(col("user_id").eq(user_id))
-            .limit(2)
-            .get::<Self>()
-            .await?;
-        let mut memberships = memberships.into_iter();
+    fn memberships(user_id: u64) -> Builder {
+        db::table("workspace_memberships")
+            .join(
+                "workspaces",
+                col("workspace_memberships.workspace_id").eq(col("workspaces.id")),
+            )
+            .select([
+                col("workspaces.id").alias("id"),
+                col("workspace_memberships.role").alias("role"),
+                col("workspaces.slug").alias("slug"),
+                col("workspaces.name").alias("name"),
+            ])
+            .filter(col("workspace_memberships.user_id").eq(user_id))
+            .order_by(col("workspaces.name").asc())
+            .order_by(col("workspaces.slug").asc())
+    }
+
+    pub(super) async fn has_multiple(user_id: u64) -> laravel::Result<bool> {
+        Ok(Self::memberships(user_id).limit(2).get::<Self>().await?.len() > 1)
+    }
+
+    /// The URL identifies a workspace, never grants membership. Legacy URLs are supported only
+    /// when a sole membership can be resolved without guessing.
+    pub(super) async fn for_request(user_id: u64, slug: Option<&str>) -> laravel::Result<Self> {
+        let query = Self::memberships(user_id);
+        if let Some(slug) = slug {
+            if !valid_slug(slug) {
+                return Err(laravel::abort(404));
+            }
+            return query
+                .filter(col("workspaces.slug").eq(slug))
+                .first::<Self>()
+                .await?
+                .ok_or_else(|| laravel::abort(404));
+        }
+
+        let mut memberships = query.limit(2).get::<Self>().await?.into_iter();
         match (memberships.next(), memberships.next()) {
             (Some(workspace), None) => Ok(workspace),
             _ => Err(laravel::abort(404)),
         }
+    }
+
+    fn base(&self, slug: Option<&str>) -> String {
+        if slug.is_some() {
+            format!("/w/{}", self.slug)
+        } else {
+            String::new()
+        }
+    }
+
+    pub(super) fn share(&self, slug: Option<&str>) -> laravel::Result<()> {
+        inertia::share("workspaceBase", self.base(slug))
+    }
+
+    pub(super) fn project_url(&self, slug: Option<&str>, project_id: u64) -> String {
+        format!("{}/projects/{project_id}", self.base(slug))
     }
 
     pub(super) fn owner_workspace_id(&self) -> laravel::Result<u64> {
@@ -44,4 +125,14 @@ impl PrivateWorkspace {
             .await?
             .ok_or_else(|| laravel::abort(404))
     }
+}
+
+fn valid_slug(slug: &str) -> bool {
+    !slug.is_empty()
+        && slug.len() <= 80
+        && !slug.starts_with('-')
+        && !slug.ends_with('-')
+        && slug
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }

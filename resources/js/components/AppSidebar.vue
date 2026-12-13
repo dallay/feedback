@@ -4,11 +4,19 @@ import { Link, usePage } from '@inertiajs/vue3';
 import { FolderKanban, Inbox } from '@lucide/vue';
 import BrandMark from '@/components/BrandMark.vue';
 import { t } from '@/i18n';
+import { useWorkspacePath } from '@/workspaces/paths';
+
+const workspacePath = useWorkspacePath();
 
 const page = usePage();
+const choosingWorkspace = computed(() => page.component === 'Workspaces/Index');
 
-const inboxIsActive = computed(() => page.url.startsWith('/dashboard') || page.url.includes('/feedback/'));
-const projectsAreActive = computed(() => page.url.startsWith('/projects') && !page.url.includes('/feedback/'));
+const inboxIsActive = computed(
+    () => page.url.startsWith(workspacePath('/dashboard')) || page.url.includes('/feedback/'),
+);
+const projectsAreActive = computed(
+    () => page.url.startsWith(workspacePath('/projects')) && !page.url.includes('/feedback/'),
+);
 </script>
 
 <template>
@@ -16,16 +24,16 @@ const projectsAreActive = computed(() => page.url.startsWith('/projects') && !pa
         class="flex flex-col gap-5 border-b bg-card px-4 py-4 md:sticky md:top-0 md:h-screen md:border-b-0 md:border-r md:px-5 md:py-6"
     >
         <Link
-            href="/dashboard"
+            :href="choosingWorkspace ? '/workspaces' : workspacePath('/dashboard')"
             class="w-fit shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4"
         >
             <BrandMark />
         </Link>
         <nav :aria-label="t('nav.main')">
-            <ul class="grid grid-cols-2 gap-2 md:flex md:flex-col">
+            <ul v-if="!choosingWorkspace" class="grid grid-cols-2 gap-2 md:flex md:flex-col">
                 <li>
                     <Link
-                        href="/dashboard"
+                        :href="workspacePath('/dashboard')"
                         :aria-current="inboxIsActive ? 'page' : undefined"
                         :class="[
                             'flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors',
@@ -40,7 +48,7 @@ const projectsAreActive = computed(() => page.url.startsWith('/projects') && !pa
                 </li>
                 <li>
                     <Link
-                        href="/projects"
+                        :href="workspacePath('/projects')"
                         :aria-current="projectsAreActive ? 'page' : undefined"
                         :class="[
                             'flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors',
@@ -54,6 +62,13 @@ const projectsAreActive = computed(() => page.url.startsWith('/projects') && !pa
                     </Link>
                 </li>
             </ul>
+            <Link
+                href="/workspaces"
+                class="mt-2 flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+                :aria-current="choosingWorkspace ? 'page' : undefined"
+            >
+                {{ t('workspaces.title') }}
+            </Link>
         </nav>
     </aside>
 </template>

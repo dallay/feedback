@@ -23,6 +23,9 @@ import {
 } from '@/types/feedback';
 import { formatDate, t, translateFieldError, type TranslationKey } from '@/i18n';
 import { isFeedbackCategoryFilter } from '@/widget/category';
+import { useWorkspacePath } from '@/workspaces/paths';
+
+const workspacePath = useWorkspacePath();
 
 const props = defineProps<{
     project: Project;
@@ -62,19 +65,19 @@ function updateOrigin(value: string | number): void {
 }
 
 function addOrigin(): void {
-    originForm.post(`/projects/${props.project.id}/origins`, {
+    originForm.post(workspacePath(`/projects/${props.project.id}/origins`), {
         preserveScroll: true,
         onSuccess: () => originForm.reset('origin'),
     });
 }
 
 function removeOrigin(originId: number): void {
-    router.delete(`/projects/${props.project.id}/origins/${originId}`, { preserveScroll: true });
+    router.delete(workspacePath(`/projects/${props.project.id}/origins/${originId}`), { preserveScroll: true });
 }
 
 function searchFeedback(): void {
     router.get(
-        `/projects/${props.project.id}`,
+        workspacePath(`/projects/${props.project.id}`),
         {
             status: selectedStatus.value,
             category: selectedCategory.value,
@@ -91,7 +94,7 @@ function filterStatus(value: unknown): void {
 
     selectedStatus.value = value;
     router.get(
-        `/projects/${props.project.id}`,
+        workspacePath(`/projects/${props.project.id}`),
         { status: value, category: selectedCategory.value, search: search.value.trim() || undefined },
         { preserveState: true, preserveScroll: true, replace: true },
     );
@@ -104,7 +107,7 @@ function filterCategory(value: unknown): void {
 
     selectedCategory.value = value;
     router.get(
-        `/projects/${props.project.id}`,
+        workspacePath(`/projects/${props.project.id}`),
         { status: selectedStatus.value, category: value, search: search.value.trim() || undefined },
         { preserveState: true, preserveScroll: true, replace: true },
     );
@@ -151,7 +154,7 @@ function refreshStatus(): void {
     <AppLayout :title="props.project.name" :description="t('projectShow.description')">
         <div class="flex flex-col gap-6">
             <Button as-child variant="ghost" class="w-fit px-0">
-                <Link href="/projects">{{ t('projectShow.back') }}</Link>
+                <Link :href="workspacePath('/projects')">{{ t('projectShow.back') }}</Link>
             </Button>
 
             <Card>
