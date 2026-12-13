@@ -31,6 +31,14 @@ pub(crate) struct FeedbackParams {
     pub(super) feedback_id: u64,
 }
 
+#[derive(Deserialize)]
+pub(crate) struct DuplicateFeedbackParams {
+    pub(super) workspace: Option<String>,
+    pub(super) project_id: u64,
+    pub(super) feedback_id: u64,
+    pub(super) related_feedback_id: u64,
+}
+
 #[derive(FromRow, Serialize)]
 pub(super) struct PrivateWorkspace {
     #[serde(skip)]
@@ -121,6 +129,14 @@ impl PrivateWorkspace {
         operation: impl AsyncFnOnce() -> laravel::Result<T>,
     ) -> laravel::Result<T> {
         postgres_workspace::transaction(self.id, operation).await
+    }
+
+    pub(super) async fn transaction_with_attempts<T>(
+        &self,
+        attempts: u32,
+        operation: impl AsyncFnOnce() -> laravel::Result<T> + Clone,
+    ) -> laravel::Result<T> {
+        postgres_workspace::transaction_with_attempts(attempts, self.id, operation).await
     }
 
     pub(super) fn project_ids(&self) -> Builder {

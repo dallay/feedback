@@ -119,6 +119,22 @@ async fn projects_and_paginated_inbox_only_show_the_members_workspace(app: Appli
         status: "new",
     })
     .await?;
+    let north_related = create!(Feedback {
+        project_id: north_project.id,
+        workspace_id: Some(north_id),
+        canonical_feedback_id: Some(north_note.id),
+        message: "Related north report",
+        status: "new",
+    })
+    .await?;
+    let south_related = create!(Feedback {
+        project_id: south_project.id,
+        workspace_id: Some(south_id),
+        canonical_feedback_id: Some(south_note.id),
+        message: "Related south report",
+        status: "new",
+    })
+    .await?;
 
     for (feedback_id, workspace_id) in [(north_note.id, north_id), (south_note.id, south_id)] {
         create!(FeedbackNote {
@@ -163,9 +179,23 @@ async fn projects_and_paginated_inbox_only_show_the_members_workspace(app: Appli
             .await?;
     }
 
-    for (user, project_id, feedback_id, other_project, other_feedback) in [
-        (&north, north_project.id, north_note.id, south_project.id, south_note.id),
-        (&south, south_project.id, south_note.id, north_project.id, north_note.id),
+    for (user, project_id, feedback_id, related_feedback_id, other_project, other_feedback) in [
+        (
+            &north,
+            north_project.id,
+            north_note.id,
+            north_related.id,
+            south_project.id,
+            south_note.id,
+        ),
+        (
+            &south,
+            south_project.id,
+            south_note.id,
+            south_related.id,
+            north_project.id,
+            north_note.id,
+        ),
     ] {
         app.get("/projects")
             .acting_as(user)
@@ -185,6 +215,8 @@ async fn projects_and_paginated_inbox_only_show_the_members_workspace(app: Appli
             .await
             .assert_inertia()
             .equals("feedback.id", feedback_id)
+            .equals("duplicateCount", 2)
+            .equals("relatedFeedback.0.id", related_feedback_id)
             .equals("notes.0.body", "Existing workspace note")
             .missing("notes.1");
         if postgres {
