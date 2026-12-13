@@ -52,7 +52,19 @@ pub(super) struct PrivateWorkspace {
 pub(crate) async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     let mut workspaces = PrivateWorkspace::memberships(user.id).get::<PrivateWorkspace>().await?;
     workspaces.retain(|workspace| valid_slug(&workspace.slug));
-    Ok(inertia::render("Workspaces/Index", props! { workspaces }))
+    let invitation_workspaces = if crate::config::invitations::enabled() {
+        workspaces
+            .iter()
+            .filter(|workspace| workspace.role == "owner")
+            .map(|workspace| workspace.slug.as_str())
+            .collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
+    Ok(inertia::render(
+        "Workspaces/Index",
+        props! { workspaces, invitationWorkspaces => invitation_workspaces },
+    ))
 }
 
 impl PrivateWorkspace {

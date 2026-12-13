@@ -1,0 +1,123 @@
+<script setup lang="ts">
+import { Link, router } from '@inertiajs/vue3';
+import { ref } from 'vue';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import AppLayout from '@/layouts/AppLayout.vue';
+import { t } from '@/i18n';
+import { invitationRequest } from '@/invitations/client';
+
+const props = defineProps<{
+    invitations: {
+        id: number;
+        email: string;
+        expiresAt: string;
+        state: 'accepted' | 'expired' | 'pending' | 'revoked';
+    }[];
+    endpoint: string;
+    csrfToken: string;
+}>();
+const email = ref('');
+const busy = ref(false);
+const failed = ref(false);
+const status = ref('');
+const rows = ref(props.invitations.map((invite) => ({ ...invite })));
+
+const states = {
+    accepted: 'invitations.stateAccepted',
+    expired: 'invitations.stateExpired',
+    pending: 'invitations.statePending',
+    revoked: 'invitations.stateRevoked',
+} as const;
+
+async function issue(): Promise<void> {
+    if (busy.value) return;
+    busy.value = true;
+    failed.value = false;
+    status.value = '';
+    try {
+        const response = await invitationRequest(props.endpoint, 'POST', props.csrfToken, { email: email.value });
+        if (!response.ok) {
+            failed.value = true;
+            return;
+        }
+        status.value = t('invitations.sent');
+        // The list is server-owned; refresh without putting contact data in a URL.
+        email.value = '';
+        // Inertia's router refresh preserves status and picks up the persisted ID.
+        router.reload({
+            only: ['invitations'],
+            onSuccess: (page) => {
+                const invites = page.props.invitations as typeof props.invitations;
+                rows.value = invites.map((invite) => ({ ...invite }));
+            },
+        });
+    } catch {
+        failed.value = true;
+    } finally {
+        busy.value = false;
+    }
+}
+
+async function revoke(id: number): Promise<void> {
+    if (busy.value) return;
+    busy.value = true;
+    failed.value = false;
+    status.value = '';
+    try {
+        const response = await invitationRequest(`${props.endpoint}/${id}`, 'DELETE', props.csrfToken);
+        if (!response.ok) {
+            failed.value = true;
+            return;
+        }
+        rows.value = rows.value.map((row) => (row.id === id ? { ...row, state: 'revoked' } : row));
+        status.value = t('invitations.revoked');
+    } catch {
+        failed.value = true;
+    } finally {
+        busy.value = false;
+    }
+}
+</script>
+
+<template>
+    <AppLayout :title="t('invitations.manage')" :description="t('invitations.manageDescription')">
+        <div class="mx-auto grid w-full max-w-3xl gap-6">
+            <Link href="/workspaces" class="w-fit text-sm font-medium underline">{{ t('workspaces.title') }}</Link>
+            <form
+                class="grid gap-4 rounded-lg border bg-card p-5 sm:grid-cols-[1fr_auto] sm:items-end"
+                @submit.prevent="issue"
+            >
+                <label class="grid gap-2 text-sm font-medium">
+                    {{ t('auth.email') }}
+                    <Input v-model="email" name="email" type="email" maxlength="254" required />
+                </label>
+                <Button type="submit" :disabled="busy">{{ t('invitations.send') }}</Button>
+            </form>
+            <output v-if="status" class="block text-sm text-muted-foreground">{{ status }}</output>
+            <p v-if="failed" role="alert" class="text-sm text-destructive">{{ t('invitations.managementFailed') }}</p>
+            <p v-if="rows.length === 0" class="rounded-lg border bg-card p-5 text-sm text-muted-foreground">
+                {{ t('invitations.empty') }}
+            </p>
+            <ul v-else class="divide-y rounded-lg border bg-card">
+                <li
+                    v-for="invite in rows"
+                    :key="invite.id"
+                    class="flex flex-wrap items-center justify-between gap-3 p-4"
+                >
+                    <span class="min-w-0 break-all text-sm font-medium">{{ invite.email }}</span>
+                    <span class="text-sm text-muted-foreground">{{ t(states[invite.state]) }}</span>
+                    <Button
+                        v-if="invite.state === 'pending'"
+                        type="button"
+                        variant="outline"
+                        :disabled="busy"
+                        @click="revoke(invite.id)"
+                    >
+                        {{ t('invitations.revoke') }}
+                    </Button>
+                </li>
+            </ul>
+        </div>
+    </AppLayout>
+</template>
