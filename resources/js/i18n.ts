@@ -14,6 +14,40 @@ const reproductionContextLabels = {
 } as const;
 
 const pairedMessages = {
+    'invitations.acceptTitle': ['Join a workspace', 'Únete a un espacio'],
+    'invitations.acceptDescription': [
+        'Accept the invitation to join your team on Margindrop.',
+        'Acepta la invitación para unirte a tu equipo en Margindrop.',
+    ],
+    'invitations.reopen': ['Open the link from your invitation email.', 'Abre el enlace del correo de invitación.'],
+    'invitations.name': ['Your name', 'Tu nombre'],
+    'invitations.linkFailed': [
+        'This link could not be accepted. If you already have an account, sign in and reopen the email.',
+        'No se pudo aceptar este enlace. Si ya tienes cuenta, inicia sesión y vuelve a abrir el correo.',
+    ],
+    'invitations.join': ['Accept invitation', 'Aceptar invitación'],
+    'invitations.existing': ['Already have an account?', '¿Ya tienes cuenta?'],
+    'invitations.manage': ['Manage invitations', 'Gestionar invitaciones'],
+    'invitations.manageDescription': [
+        'Invite members by email. Each link can be used once within 24 hours.',
+        'Invita por correo. Cada enlace se puede usar una vez en 24 horas.',
+    ],
+    'invitations.send': ['Send invitation', 'Enviar invitación'],
+    'invitations.sent': [
+        'Invitation accepted by the email provider.',
+        'El proveedor aceptó el envío de la invitación.',
+    ],
+    'invitations.revoked': ['Invitation revoked.', 'Invitación revocada.'],
+    'invitations.managementFailed': [
+        'The invitation could not be updated. Check the email address or try again.',
+        'No se pudo actualizar la invitación. Comprueba el correo o inténtalo de nuevo.',
+    ],
+    'invitations.empty': ['No invitations yet.', 'Todavía no hay invitaciones.'],
+    'invitations.stateAccepted': ['Accepted', 'Aceptada'],
+    'invitations.stateExpired': ['Expired', 'Caducada'],
+    'invitations.statePending': ['Pending', 'Pendiente'],
+    'invitations.stateRevoked': ['Revoked', 'Revocada'],
+    'invitations.revoke': ['Revoke', 'Revocar'],
     'workspaces.title': ['Workspaces', 'Espacios de trabajo'],
     'workspaces.description': [
         'Choose a workspace to open its projects and inbox.',

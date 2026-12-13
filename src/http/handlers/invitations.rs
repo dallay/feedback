@@ -1,0 +1,194 @@
+use laravel::auth::{Auth, Authenticated};
+use laravel::db::{self, FromRow, col};
+use laravel::http::{IntoResponse, Json, Middleware, Next, Request, Response, StatusCode};
+use laravel::inertia::{self, props};
+use laravel::routing::Params;
+use laravel::time::Timestamp;
+use serde::Deserialize;
+
+use super::workspace::{PrivateWorkspace, WorkspaceParams};
+use crate::config::invitations;
+use crate::models::User;
+use crate::workspace_invitations::{application, domain::InviteAddress, laravel_adapter, mailbox};
+
+pub(crate) struct InvitationsEnabled;
+
+impl Middleware for InvitationsEnabled {
+    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+        if !invitations::enabled() {
+            return Err(laravel::abort(404));
+        }
+        Ok(private(next.run(request).await))
+    }
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub(crate) struct InviteInput {
+    email: String,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub(crate) struct RedemptionInput {
+    token: String,
+    name: Option<String>,
+    password: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct RevokeParams {
+    workspace: String,
+    invitation_id: u64,
+}
+
+#[derive(FromRow)]
+struct InvitationSummary {
+    id: u64,
+    email: String,
+    expires_at: Timestamp,
+    accepted_at: Option<Timestamp>,
+    revoked_at: Option<Timestamp>,
+}
+
+pub(crate) async fn index(
+    Authenticated(owner): Authenticated<User>,
+    Params(params): Params<WorkspaceParams>,
+) -> laravel::Result<Response> {
+    let slug = params.workspace.as_deref().ok_or_else(|| laravel::abort(404))?;
+    let workspace = PrivateWorkspace::for_request(owner.id, Some(slug)).await?;
+    let workspace_id = workspace.owner_workspace_id()?;
+    workspace.share(Some(slug))?;
+    let list = db::table("workspace_invitations")
+        .select([
+            col("id"),
+            col("email"),
+            col("expires_at"),
+            col("accepted_at"),
+            col("revoked_at"),
+        ])
+        .filter(col("workspace_id").eq(workspace_id))
+        .order_by(col("id").desc())
+        .limit(50)
+        .get::<InvitationSummary>()
+        .await?;
+    let now = laravel::now().timestamp();
+    let invitations = list.into_iter().map(|invite| {
+        let state = if invite.accepted_at.is_some() {
+            "accepted"
+        } else if invite.revoked_at.is_some() {
+            "revoked"
+        } else if invite.expires_at <= now {
+            "expired"
+        } else {
+            "pending"
+        };
+        // The digest and raw token are never part of management responses.
+        serde_json::json!({ "id": invite.id, "email": invite.email, "expiresAt": invite.expires_at.to_string(), "state": state })
+    }).collect::<Vec<_>>();
+    Ok(inertia::render(
+        "Workspaces/Invitations",
+        props! {
+            invitations,
+            endpoint => format!("/w/{}/invitations", params.workspace.unwrap_or_default()),
+            csrfToken => laravel::session::csrf_token()?,
+        },
+    )
+    .into_response())
+}
+
+pub(crate) async fn store(
+    Authenticated(owner): Authenticated<User>,
+    Params(params): Params<WorkspaceParams>,
+    Json(form): Json<InviteInput>,
+) -> laravel::Result<Response> {
+    let workspace_id = owner_workspace(owner.id, params.workspace.as_deref()).await?;
+    let Some(address) = InviteAddress::parse(&form.email) else {
+        return Ok(error(StatusCode::UNPROCESSABLE_ENTITY, "invalid-email"));
+    };
+    let Some(token) = application::prepare_mailbox_invitation(
+        &laravel_adapter::LaravelInvitationStore,
+        &laravel_adapter::OsInvitationTokens,
+        owner.id,
+        workspace_id,
+        address.as_str(),
+    )
+    .await?
+    else {
+        return Err(laravel::abort(404));
+    };
+    let link = mailbox::invitation_url(&laravel::config().app.url, &token);
+    let delivered = match link {
+        Some(link) => mailbox::deliver(&address, link).await,
+        None => false,
+    };
+    if !delivered {
+        laravel_adapter::cancel_delivery(workspace_id, &token.digest()).await?;
+        return Ok(error(StatusCode::SERVICE_UNAVAILABLE, "delivery-unavailable"));
+    }
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+pub(crate) async fn revoke(
+    Authenticated(owner): Authenticated<User>,
+    Params(params): Params<RevokeParams>,
+) -> laravel::Result<Response> {
+    let workspace_id = owner_workspace(owner.id, Some(&params.workspace)).await?;
+    if !application::revoke(
+        &laravel_adapter::LaravelInvitationStore,
+        owner.id,
+        workspace_id,
+        params.invitation_id,
+    )
+    .await?
+    {
+        return Err(laravel::abort(404));
+    }
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+pub(crate) async fn show_accept(auth: Auth<User>) -> laravel::Result<Response> {
+    // The browser never sends the fragment on this read-only request.
+    Ok(inertia::render(
+        "Auth/AcceptInvitation",
+        props! {
+            authenticated => auth.user().await?.is_some(),
+            csrfToken => laravel::session::csrf_token()?,
+        },
+    )
+    .into_response())
+}
+
+pub(crate) async fn redeem(auth: Auth<User>, Json(form): Json<RedemptionInput>) -> laravel::Result<Response> {
+    let store = laravel_adapter::LaravelInvitationStore;
+    let user = auth.user().await?;
+    let result = if let Some(user) = &user {
+        application::accept(&store, user.id, form.token).await?
+    } else {
+        let (Some(name), Some(password)) = (form.name, form.password) else {
+            return Ok(error(StatusCode::UNPROCESSABLE_ENTITY, "invitation-unavailable"));
+        };
+        application::enroll(&store, form.token, &name, &password).await?
+    };
+    if result.is_none() {
+        return Ok(error(StatusCode::UNPROCESSABLE_ENTITY, "invitation-unavailable"));
+    }
+    Ok(Json(serde_json::json!({ "next": if user.is_some() { "/workspaces" } else { "/login" } })).into_response())
+}
+
+async fn owner_workspace(user_id: u64, slug: Option<&str>) -> laravel::Result<u64> {
+    if slug.is_none() {
+        return Err(laravel::abort(404));
+    }
+    PrivateWorkspace::for_request(user_id, slug).await?.owner_workspace_id()
+}
+
+fn error(status: StatusCode, code: &'static str) -> Response {
+    Json(serde_json::json!({ "code": code })).with_status(status)
+}
+
+fn private(response: Response) -> Response {
+    response
+        .with_header("cache-control", "no-store")
+        .with_header("referrer-policy", "no-referrer")
+}

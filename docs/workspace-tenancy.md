@@ -365,3 +365,35 @@ Next: add a server-side delivery adapter and route/UI entry points behind an
 explicit flag off by default. Keep the token out of request URLs and logs,
 throttle the POST, and exercise the complete flow in an isolated staging
 environment before deciding whether to enable the pilot.
+
+## Phase 4c: guarded browser and delivery flow
+
+All invitation routes return not found while `WORKSPACE_INVITATIONS_ENABLED`
+is false (the default). Owner management is scoped to the explicit workspace:
+create an invitation, view up to 50 recent invitations and revoke an unused
+one. The membership check is repeated for mutations. The owner never
+receives the token from the app. A successful response means the named mail
+provider accepted the message, not that it reached the inbox.
+
+The server builds the link from the configured HTTPS `APP_URL`, never the
+request's host. Resend is selected by name, never the default log/failover
+mailer. The server stores only the digest. Provider errors and timeouts are
+not retried automatically: an unconsumed token is revoked and the owner
+can issue another if needed. The public GET is read-only. The recipient
+screen reads the fragment into memory and removes it from the address bar,
+then sends it in a CSRF-protected same-origin POST. Invitation pages use
+`Cache-Control: no-store` and `Referrer-Policy: no-referrer`. Existing
+users sign in and reopen the same email; email-only links may instead
+create a new member as described above. There is still no public signup
+without an invitation.
+
+For staging, first configure a restricted test sender and named Resend
+credential in the staging web service and disable click tracking so the
+provider does not rewrite the bearer URL. Keep the production flag false;
+the deployment manifest does not grant mail credentials to the production
+web service. HTTP tests fake mail and verify the link and recipient.
+Playwright uses a debug-only test seed so it checks the real screens and
+the real enrollment transaction without touching a provider. CI attaches
+default-off, owner and mobile recipient screenshots to the invitation
+evidence artifact. A staging smoke with the real provider, production-like
+roles, queue, and rollback is still required before onboarding anyone.

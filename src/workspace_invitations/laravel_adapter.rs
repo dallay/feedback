@@ -230,3 +230,15 @@ async fn add_member(workspace_id: u64, user_id: u64, now: Timestamp) -> laravel:
         .await?;
     Ok(())
 }
+
+/// Invalidate a possibly delivered token after a provider failure, without logging its value.
+pub(crate) async fn cancel_delivery(workspace_id: u64, digest: &str) -> laravel::Result<()> {
+    let now = laravel::now().timestamp();
+    unused_invitations()
+        .filter(col("workspace_id").eq(workspace_id))
+        .filter(col("token_digest").eq(digest))
+        .filter(col("mailbox_only").eq(true))
+        .update(values! { revoked_at: now, updated_at: now })
+        .await?;
+    Ok(())
+}
