@@ -17,7 +17,6 @@ BEGIN
         ('feedback_status_events', 'feedbacks', 'feedback_id'),
         ('feedback_replies', 'feedbacks', 'feedback_id')
     LOOP
-        EXECUTE format('ALTER TABLE public.%I ADD COLUMN workspace_id bigint', t);
         EXECUTE format(
             'UPDATE public.%I AS child SET workspace_id = parent.workspace_id FROM public.%I AS parent WHERE child.%I = parent.id',
             t, parent, fk

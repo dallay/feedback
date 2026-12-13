@@ -108,6 +108,7 @@ pub async fn submit(Params(project_id): Params<u64>, input: ValidRequest<SubmitF
         scope.lock(origin).await?;
         create!(Feedback {
             project_id: scope.project_id,
+            workspace_id: Some(scope.workspace_id),
             message: &form.message,
             category: form.category,
             email: form.email.filter(|email| !email.is_empty()),

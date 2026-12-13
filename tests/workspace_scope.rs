@@ -352,7 +352,7 @@ async fn public_widget_writes_follow_the_saved_project_and_origin(app: Applicati
         .assert_no_content();
     app.assert_database_has(
         "feedbacks",
-        json!({ "project_id": north.id, "message": "Saved to the authorized project" }),
+        json!({ "project_id": north.id, "workspace_id": north.workspace_id, "message": "Saved to the authorized project" }),
     )
     .await;
     app.assert_database_missing("feedbacks", json!({ "project_id": south.id }))

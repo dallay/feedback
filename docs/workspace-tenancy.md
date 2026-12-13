@@ -176,3 +176,26 @@ Pre-context widget and worker lookups need a tightly constrained locator;
 do not give the app role unscoped reads of tenant tables. Prove legacy
 bootstrap, migration/backup and app paths with the restricted runtime role
 before deciding how and when to activate policies. No onboarding yet.
+
+## Phase 3b: expand stored ownership without enforcing policies
+
+The application migration adds nullable workspace ownership to widget
+origins, feedback, notes, status history and replies. It inherits ownership
+from the project and then from the feedback row in one migration. Existing
+IDs, referential links, queued reply states and public widget URLs stay
+unchanged. Unassigned data remains unassigned; do not guess an owner.
+
+Current writers now copy the authorized workspace from the selected project
+or from the widget's transaction-checked mapping, never from input. An old
+process can still write an unlabeled descendant during an upgrade, so this is a
+schema expansion, not full database isolation. Keep existing application
+scopes. After upgrading all writers, rehearse a final backfill, require zero
+unassigned rows (or explicit reconciliation), add composite constraints,
+and test transaction-local context across authorized HTTP routes and workers
+with the restricted runtime role before activating RLS. Reusing the existing
+widget/worker locator has to be tested under that role. Do not onboard another
+workspace or enable invitation links on the basis of this expansion.
+
+The SQL rehearsal now starts with the application-owned columns and separately
+exercises the stricter backfill, constraints and policies. Neither this PR nor
+the rehearsal schedules a production migration or changes the owner tour.

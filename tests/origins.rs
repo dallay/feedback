@@ -19,6 +19,7 @@ async fn owner_can_allow_an_exact_website_origin(app: Application) -> laravel::R
         "project_origins",
         json!({
             "project_id": project.id,
+            "workspace_id": project.workspace_id,
             "origin": "https://customer.example",
         }),
     )

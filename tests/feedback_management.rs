@@ -394,7 +394,7 @@ async fn owner_can_add_a_private_note_to_feedback(app: Application) -> laravel::
 
     app.assert_database_has(
         "feedback_notes",
-        json!({ "feedback_id": feedback.id, "body": "Confirmed with the reporter." }),
+        json!({ "feedback_id": feedback.id, "workspace_id": project.workspace_id, "body": "Confirmed with the reporter." }),
     )
     .await;
 
@@ -442,12 +442,12 @@ async fn owner_can_track_feedback_status_changes_in_the_private_timeline(app: Ap
     app.assert_database_count("feedback_status_events", 2).await;
     app.assert_database_has(
         "feedback_status_events",
-        json!({ "feedback_id": feedback.id, "previous_status": "new", "new_status": "in progress" }),
+        json!({ "feedback_id": feedback.id, "workspace_id": project.workspace_id, "previous_status": "new", "new_status": "in progress" }),
     )
     .await;
     app.assert_database_has(
         "feedback_status_events",
-        json!({ "feedback_id": feedback.id, "previous_status": "in progress", "new_status": "resolved" }),
+        json!({ "feedback_id": feedback.id, "workspace_id": project.workspace_id, "previous_status": "in progress", "new_status": "resolved" }),
     )
     .await;
 
@@ -674,6 +674,7 @@ async fn repeated_reply_requests_with_the_same_key_create_one_reply(app: Applica
         json!({
             "feedback_id": feedback.id,
             "idempotency_key": "reply-request-idempotent",
+            "workspace_id": project.workspace_id,
             "body": "Thanks for sharing this.",
             "status": "queued",
         }),
