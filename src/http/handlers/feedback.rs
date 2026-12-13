@@ -46,26 +46,31 @@ pub(crate) async fn show(
     Params(params): Params<FeedbackParams>,
 ) -> laravel::Result<Page> {
     let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
-    let project = workspace.project(params.project_id).await?;
     workspace.share(params.workspace.as_deref())?;
-    let feedback = feedback_in_project(params.project_id, params.feedback_id).await?;
-    let notes = FeedbackNote::query()
-        .filter(FeedbackNote::feedback_id.eq(feedback.id))
-        .order_by(FeedbackNote::created_at.asc())
-        .order_by(FeedbackNote::id.asc())
-        .get()
-        .await?;
-    let status_events = FeedbackStatusEvent::query()
-        .filter(FeedbackStatusEvent::feedback_id.eq(feedback.id))
-        .order_by(FeedbackStatusEvent::created_at.asc())
-        .order_by(FeedbackStatusEvent::id.asc())
-        .get()
-        .await?;
-    let replies = FeedbackReply::query()
-        .filter(FeedbackReply::feedback_id.eq(feedback.id))
-        .order_by(FeedbackReply::created_at.desc())
-        .order_by(FeedbackReply::id.desc())
-        .get()
+    let (project, feedback, notes, status_events, replies) = workspace
+        .transaction(async || {
+            let project = workspace.project(params.project_id).await?;
+            let feedback = feedback_in_project(params.project_id, params.feedback_id).await?;
+            let notes = FeedbackNote::query()
+                .filter(FeedbackNote::feedback_id.eq(feedback.id))
+                .order_by(FeedbackNote::created_at.asc())
+                .order_by(FeedbackNote::id.asc())
+                .get()
+                .await?;
+            let status_events = FeedbackStatusEvent::query()
+                .filter(FeedbackStatusEvent::feedback_id.eq(feedback.id))
+                .order_by(FeedbackStatusEvent::created_at.asc())
+                .order_by(FeedbackStatusEvent::id.asc())
+                .get()
+                .await?;
+            let replies = FeedbackReply::query()
+                .filter(FeedbackReply::feedback_id.eq(feedback.id))
+                .order_by(FeedbackReply::created_at.desc())
+                .order_by(FeedbackReply::id.desc())
+                .get()
+                .await?;
+            Ok((project, feedback, notes, status_events, replies))
+        })
         .await?;
     let can_reply =
         feedback.reply_consent_at.is_some() && feedback.email.as_deref().is_some_and(|email| !email.trim().is_empty());

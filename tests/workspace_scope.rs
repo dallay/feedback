@@ -1,4 +1,4 @@
-use app::models::{Feedback, Project, ProjectOrigin, User};
+use app::models::{Feedback, FeedbackNote, Project, ProjectOrigin, User};
 use laravel::db::{self, values};
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -107,16 +107,61 @@ async fn projects_and_paginated_inbox_only_show_the_members_workspace(app: Appli
     .await?;
     let north_note = create!(Feedback {
         project_id: north_project.id,
+        workspace_id: Some(north_id),
         message: "Same search term, north",
         status: "new",
     })
     .await?;
     let south_note = create!(Feedback {
         project_id: south_project.id,
+        workspace_id: Some(south_id),
         message: "Same search term, south",
         status: "new",
     })
     .await?;
+
+    for (feedback_id, workspace_id) in [(north_note.id, north_id), (south_note.id, south_id)] {
+        create!(FeedbackNote {
+            feedback_id,
+            workspace_id: Some(workspace_id),
+            body: "Existing workspace note",
+        })
+        .await?;
+    }
+
+    // A test-only view hides feedback when a query has no transaction workspace.
+    let connection = db::default_connection()?;
+    let postgres = connection.driver() == db::Driver::Postgres;
+    if postgres {
+        connection
+            .query("ALTER TABLE feedbacks RENAME TO workspace_feedback_fixture")
+            .statement()
+            .await?;
+        connection
+            .query(
+                "
+            CREATE VIEW feedbacks AS
+            SELECT fixture.* FROM workspace_feedback_fixture fixture
+            WHERE fixture.workspace_id::text = NULLIF(current_setting('app.workspace_id', true), '')
+        ",
+            )
+            .statement()
+            .await?;
+        connection
+            .query("ALTER TABLE feedback_notes RENAME TO workspace_notes_fixture")
+            .statement()
+            .await?;
+        connection
+            .query(
+                "
+            CREATE VIEW feedback_notes AS
+            SELECT fixture.* FROM workspace_notes_fixture fixture
+            WHERE fixture.workspace_id::text = NULLIF(current_setting('app.workspace_id', true), '')
+        ",
+            )
+            .statement()
+            .await?;
+    }
 
     for (user, project_id, feedback_id, other_project, other_feedback) in [
         (&north, north_project.id, north_note.id, south_project.id, south_note.id),
@@ -135,6 +180,16 @@ async fn projects_and_paginated_inbox_only_show_the_members_workspace(app: Appli
             .equals("messages.0.id", feedback_id)
             .equals("pagination.total", 1)
             .missing("messages.1");
+        app.get(format!("/projects/{project_id}/feedback/{feedback_id}"))
+            .acting_as(user)
+            .await
+            .assert_inertia()
+            .equals("feedback.id", feedback_id)
+            .equals("notes.0.body", "Existing workspace note")
+            .missing("notes.1");
+        if postgres {
+            assert_no_postgres_workspace().await?;
+        }
         app.get(format!("/projects/{other_project}"))
             .acting_as(user)
             .await
@@ -157,7 +212,13 @@ async fn projects_and_paginated_inbox_only_show_the_members_workspace(app: Appli
 
     app.assert_database_missing("project_origins", json!({ "origin": "https://not-added.example" }))
         .await;
-    app.assert_database_missing("feedback_notes", json!({ "body": "not added" }))
+    // Check the underlying fixture, not the view that hides rows without a scope.
+    let notes_table = if postgres {
+        "workspace_notes_fixture"
+    } else {
+        "feedback_notes"
+    };
+    app.assert_database_missing(notes_table, json!({ "body": "not added" }))
         .await;
     Ok(())
 }
