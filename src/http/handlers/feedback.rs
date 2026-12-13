@@ -114,10 +114,11 @@ pub(crate) async fn store_reply(
     Params(params): Params<FeedbackParams>,
     Valid(form): Valid<StoreFeedbackReply>,
 ) -> laravel::Result<Redirect> {
-    PrivateWorkspace::for_request(user.id, params.workspace.as_deref())
+    let project = PrivateWorkspace::for_request(user.id, params.workspace.as_deref())
         .await?
         .project(params.project_id)
         .await?;
+    let workspace_id = project.workspace_id.ok_or_else(|| laravel::abort(404))?;
     let feedback = feedback_in_project(params.project_id, params.feedback_id).await?;
     if feedback.reply_consent_at.is_none() {
         laravel::validation::invalid!(email => "This visitor did not opt in to an email reply.");
@@ -150,6 +151,7 @@ pub(crate) async fn store_reply(
         if reply.status == "queued" {
             SendFeedbackReply {
                 feedback_reply_id: reply.id,
+                workspace_id: Some(workspace_id),
             }
             .dispatch()
             .await?;
@@ -171,6 +173,7 @@ pub(crate) async fn store_reply(
 
     SendFeedbackReply {
         feedback_reply_id: reply.id,
+        workspace_id: Some(workspace_id),
     }
     .dispatch()
     .await?;

@@ -1,11 +1,13 @@
+use laravel::db;
 use laravel::http::{IntoResponse, Json, NoContent, Request, Response, StatusCode};
 use laravel::inertia::{self, props};
 use laravel::model::{create, update};
-use laravel::prelude::*;
 use laravel::routing::Params;
+use laravel::validation::ValidRequest;
 use serde_json::json;
 
 use crate::models::{Feedback, Project, ProjectOrigin};
+use crate::services::widget_scope::WidgetScope;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -19,7 +21,9 @@ pub struct SubmitFeedback {
 }
 
 pub async fn embed(Params(project_id): Params<u64>) -> laravel::Result<Response> {
-    let project = Project::find_or_fail(project_id).await?;
+    let project = Project::first_where(Project::id.eq(project_id) & Project::workspace_id.is_not_null())
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
     let origins = ProjectOrigin::query()
         .filter(ProjectOrigin::project_id.eq(project.id))
         .order_by(ProjectOrigin::origin.asc())
@@ -65,27 +69,24 @@ pub async fn loader() -> Response {
 }
 
 pub async fn record_presence(Params(project_id): Params<u64>, request: Request) -> laravel::Result<NoContent> {
-    let Some(origin) = request.header("origin").map(str::to_owned) else {
-        return Err(laravel::abort(403));
-    };
-    let Some(mut project_origin) = ProjectOrigin::first_where(
-        ProjectOrigin::project_id.eq(project_id) & ProjectOrigin::origin.eq(origin.as_str()),
-    )
-    .await?
-    else {
-        return Err(laravel::abort(403));
-    };
-
-    let last_seen_at = laravel::now();
-    update!(project_origin {
-        last_seen_at: &last_seen_at
+    let scope = WidgetScope::from_request(&request, project_id)?;
+    let origin = request.header("origin").ok_or_else(|| laravel::abort(403))?;
+    db::transaction(async |_| {
+        scope.lock(origin).await?;
+        let mut project_origin = ProjectOrigin::find_or_fail(scope.origin_id).await?;
+        update!(project_origin {
+            last_seen_at: laravel::now()
+        })
+        .await?;
+        Ok(NoContent)
     })
-    .await?;
-
-    Ok(NoContent)
+    .await
 }
 
-pub async fn submit(Params(project_id): Params<u64>, Valid(form): Valid<SubmitFeedback>) -> laravel::Result<Response> {
+pub async fn submit(Params(project_id): Params<u64>, input: ValidRequest<SubmitFeedback>) -> laravel::Result<Response> {
+    let (form, request) = input.into_parts();
+    let scope = WidgetScope::from_request(&request, project_id)?;
+    let origin = request.header("origin").ok_or_else(|| laravel::abort(403))?;
     if form
         .category
         .as_deref()
@@ -98,19 +99,23 @@ pub async fn submit(Params(project_id): Params<u64>, Valid(form): Valid<SubmitFe
         laravel::validation::invalid!(email => "Provide a valid email address to request a reply.");
     }
 
-    Project::find_or_fail(project_id).await?;
     let reply_consent_at = if form.reply_consent == Some(true) {
         Some(laravel::now())
     } else {
         None
     };
-    create!(Feedback {
-        project_id,
-        message: &form.message,
-        category: form.category,
-        email: form.email.filter(|email| !email.is_empty()),
-        reply_consent_at,
-        status: "new",
+    db::transaction(async |_| {
+        scope.lock(origin).await?;
+        create!(Feedback {
+            project_id: scope.project_id,
+            message: &form.message,
+            category: form.category,
+            email: form.email.filter(|email| !email.is_empty()),
+            reply_consent_at,
+            status: "new",
+        })
+        .await?;
+        Ok(())
     })
     .await?;
 
