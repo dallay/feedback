@@ -122,7 +122,7 @@ function createProject(): void {
             <div v-else class="flex flex-col gap-4">
                 <Card v-for="project in props.projects" :key="project.id">
                     <CardHeader>
-                        <CardTitle class="break-words">{{ project.name }}</CardTitle>
+                        <CardTitle class="wrap-anywhere">{{ project.name }}</CardTitle>
                         <CardDescription>{{ t('feedback.project') }} {{ project.id }}</CardDescription>
                     </CardHeader>
                     <CardContent>
