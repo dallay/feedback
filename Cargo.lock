@@ -1328,10 +1328,14 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 name = "feedback"
 version = "0.3.0"
 dependencies = [
+ "email_address",
+ "getrandom 0.4.4",
+ "hex",
  "laravel-rust",
  "mimalloc",
  "serde",
  "serde_json",
+ "sha2",
  "thiserror",
  "tokio",
  "tracing",
