@@ -83,6 +83,7 @@ pub(crate) async fn store(
         .await?;
         create!(ProjectOrigin {
             project_id: project.id,
+            workspace_id: Some(workspace_id),
             origin: &origin,
         })
         .await?;
@@ -255,7 +256,7 @@ pub(crate) async fn store_origin(
     Valid(form): Valid<StoreOrigin>,
 ) -> laravel::Result<Redirect> {
     let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
-    workspace.owner_workspace_id()?;
+    let workspace_id = workspace.owner_workspace_id()?;
     let project = workspace.project(params.project_id).await?;
     let Some(origin) = exact_http_origin(&form.origin) else {
         laravel::validation::invalid!(origin => "Enter an exact HTTP or HTTPS origin without a path.");
@@ -269,6 +270,7 @@ pub(crate) async fn store_origin(
     if existing.is_none() {
         create!(ProjectOrigin {
             project_id: project.id,
+            workspace_id: Some(workspace_id),
             origin: &origin,
         })
         .await?;

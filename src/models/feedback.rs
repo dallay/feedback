@@ -5,6 +5,8 @@ use laravel::time::Timestamp;
 pub struct Feedback {
     pub id: u64,
     pub project_id: u64,
+    #[serde(skip)]
+    pub workspace_id: Option<u64>,
     pub message: String,
     pub category: Option<String>,
     pub email: Option<String>,

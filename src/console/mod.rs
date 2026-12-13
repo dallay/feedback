@@ -27,13 +27,15 @@ mod ci_seed {
             })
             .await?;
             grant_legacy_owner(user.id).await?;
+            let workspace_id = legacy_workspace_id().await?;
             let project = create!(Project {
                 name: "CI widget smoke test",
-                workspace_id: Some(legacy_workspace_id().await?),
+                workspace_id: Some(workspace_id),
             })
             .await?;
             create!(ProjectOrigin {
                 project_id: project.id,
+                workspace_id: Some(workspace_id),
                 origin: "http://127.0.0.1:4173",
             })
             .await?;

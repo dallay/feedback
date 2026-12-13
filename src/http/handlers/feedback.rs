@@ -90,10 +90,11 @@ pub(crate) async fn store_note(
     Params(params): Params<FeedbackParams>,
     Valid(form): Valid<StoreFeedbackNote>,
 ) -> laravel::Result<Redirect> {
-    PrivateWorkspace::for_request(user.id, params.workspace.as_deref())
+    let project = PrivateWorkspace::for_request(user.id, params.workspace.as_deref())
         .await?
         .project(params.project_id)
         .await?;
+    let workspace_id = project.workspace_id.ok_or_else(|| laravel::abort(404))?;
     let feedback = feedback_in_project(params.project_id, params.feedback_id).await?;
     let body = form.body.trim();
     if body.is_empty() {
@@ -102,6 +103,7 @@ pub(crate) async fn store_note(
 
     create!(FeedbackNote {
         feedback_id: feedback.id,
+        workspace_id: Some(workspace_id),
         body,
     })
     .await?;
@@ -162,6 +164,7 @@ pub(crate) async fn store_reply(
 
     let reply = create!(FeedbackReply {
         feedback_id: feedback.id,
+        workspace_id: Some(workspace_id),
         idempotency_key,
         to_email: recipient,
         subject: feedback_reply_subject(&feedback.message),
@@ -215,10 +218,11 @@ pub(crate) async fn update_status(
         laravel::validation::invalid!(status => "Choose new, in progress, or resolved.");
     }
 
-    PrivateWorkspace::for_request(user.id, params.workspace.as_deref())
+    let project = PrivateWorkspace::for_request(user.id, params.workspace.as_deref())
         .await?
         .project(params.project_id)
         .await?;
+    let workspace_id = project.workspace_id.ok_or_else(|| laravel::abort(404))?;
     let feedback = feedback_in_project(params.project_id, params.feedback_id).await?;
     db::transaction_with_attempts(3, async |_| {
         let mut feedback = Feedback::query()
@@ -236,6 +240,7 @@ pub(crate) async fn update_status(
             update!(feedback { status: &form.status }).await?;
             create!(FeedbackStatusEvent {
                 feedback_id: feedback.id,
+                workspace_id: Some(workspace_id),
                 previous_status: &previous_status,
                 new_status: &form.status,
             })
