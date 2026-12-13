@@ -154,7 +154,7 @@ function refreshStatus(): void {
                 <Link href="/projects">{{ t('projectShow.back') }}</Link>
             </Button>
 
-            <Card>
+            <Card data-tour="project-setup">
                 <CardHeader>
                     <h2 class="text-base leading-snug font-medium cn-font-heading">
                         {{ t('projectShow.setupTitle') }}

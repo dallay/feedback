@@ -36,7 +36,11 @@ function createProject(): void {
 
 <template>
     <AppLayout :title="t('projects.title')" :description="t('projects.description')">
-        <section id="create-project" class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,0.8fr)]">
+        <section
+            id="create-project"
+            data-tour="projects-list"
+            class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,0.8fr)]"
+        >
             <Card>
                 <CardHeader>
                     <CardTitle>{{ t('projects.createTitle') }}</CardTitle>

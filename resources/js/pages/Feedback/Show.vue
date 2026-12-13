@@ -174,7 +174,7 @@ function categoryLabel(category: FeedbackCategory | null): string {
                 <Link :href="`/projects/${props.feedback.project_id}`">{{ t('feedback.backToProject') }}</Link>
             </Button>
 
-            <Card>
+            <Card data-tour="feedback-detail">
                 <CardHeader class="gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div class="flex flex-col gap-1">
                         <CardTitle class="break-all">{{ props.feedback.email || t('feedback.anonymous') }}</CardTitle>
