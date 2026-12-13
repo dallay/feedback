@@ -177,8 +177,8 @@ function categoryLabel(category: FeedbackCategory | null): string {
             <Card>
                 <CardHeader class="gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div class="flex flex-col gap-1">
-                        <CardTitle>{{ props.feedback.email || t('feedback.anonymous') }}</CardTitle>
-                        <CardDescription>
+                        <CardTitle class="break-all">{{ props.feedback.email || t('feedback.anonymous') }}</CardTitle>
+                        <CardDescription class="wrap-anywhere">
                             {{ props.projectName }} · {{ formatDate(props.feedback.created_at) }}
                         </CardDescription>
                     </div>

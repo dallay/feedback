@@ -309,60 +309,58 @@ function refreshStatus(): void {
 
             <WidgetAppearanceEditor :project="props.project" />
 
-            <section class="grid gap-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-                <section class="flex flex-col gap-4">
-                    <div class="flex flex-col gap-3">
-                        <h2 class="text-lg font-medium">{{ t('projectShow.feedback') }}</h2>
-                        <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-                            <ToggleGroup
-                                type="single"
-                                variant="outline"
-                                size="sm"
-                                :model-value="selectedStatus"
-                                :aria-label="t('dashboard.filterStatus')"
-                                @update:model-value="filterStatus"
-                            >
-                                <ToggleGroupItem value="all">{{ t('status.all') }}</ToggleGroupItem>
-                                <ToggleGroupItem :value="FEEDBACK_STATUS.New">{{ t('status.new') }}</ToggleGroupItem>
-                                <ToggleGroupItem :value="FEEDBACK_STATUS.InProgress">{{
-                                    t('status.inProgress')
-                                }}</ToggleGroupItem>
-                                <ToggleGroupItem :value="FEEDBACK_STATUS.Resolved">{{
-                                    t('status.resolved')
-                                }}</ToggleGroupItem>
-                            </ToggleGroup>
-                            <Select :model-value="selectedCategory" @update:model-value="filterCategory">
-                                <SelectTrigger class="w-full sm:w-48" :aria-label="t('dashboard.filterCategory')">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectGroup>
-                                        <SelectItem value="all">{{ t('category.all') }}</SelectItem>
-                                        <SelectItem
-                                            v-for="category in FEEDBACK_CATEGORY_VALUES"
-                                            :key="category"
-                                            :value="category"
-                                        >
-                                            {{ t(`category.${category}`) }}
-                                        </SelectItem>
-                                        <SelectItem value="uncategorized">{{ t('category.uncategorized') }}</SelectItem>
-                                    </SelectGroup>
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        <form class="flex gap-2" @submit.prevent="searchFeedback">
-                            <Input
-                                v-model="search"
-                                type="search"
-                                maxlength="200"
-                                :aria-label="t('dashboard.searchLabel')"
-                                :placeholder="t('dashboard.searchPlaceholder')"
-                            />
-                            <Button type="submit" variant="outline">{{ t('dashboard.search') }}</Button>
-                        </form>
+            <section class="flex flex-col gap-4">
+                <div class="flex flex-col gap-3">
+                    <h2 class="text-lg font-medium">{{ t('projectShow.feedback') }}</h2>
+                    <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+                        <ToggleGroup
+                            type="single"
+                            variant="outline"
+                            size="sm"
+                            :model-value="selectedStatus"
+                            :aria-label="t('dashboard.filterStatus')"
+                            @update:model-value="filterStatus"
+                        >
+                            <ToggleGroupItem value="all">{{ t('status.all') }}</ToggleGroupItem>
+                            <ToggleGroupItem :value="FEEDBACK_STATUS.New">{{ t('status.new') }}</ToggleGroupItem>
+                            <ToggleGroupItem :value="FEEDBACK_STATUS.InProgress">{{
+                                t('status.inProgress')
+                            }}</ToggleGroupItem>
+                            <ToggleGroupItem :value="FEEDBACK_STATUS.Resolved">{{
+                                t('status.resolved')
+                            }}</ToggleGroupItem>
+                        </ToggleGroup>
+                        <Select :model-value="selectedCategory" @update:model-value="filterCategory">
+                            <SelectTrigger class="w-full sm:w-48" :aria-label="t('dashboard.filterCategory')">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectGroup>
+                                    <SelectItem value="all">{{ t('category.all') }}</SelectItem>
+                                    <SelectItem
+                                        v-for="category in FEEDBACK_CATEGORY_VALUES"
+                                        :key="category"
+                                        :value="category"
+                                    >
+                                        {{ t(`category.${category}`) }}
+                                    </SelectItem>
+                                    <SelectItem value="uncategorized">{{ t('category.uncategorized') }}</SelectItem>
+                                </SelectGroup>
+                            </SelectContent>
+                        </Select>
                     </div>
-                    <FeedbackList :messages="props.messages" :pagination="props.pagination" />
-                </section>
+                    <form class="flex gap-2" @submit.prevent="searchFeedback">
+                        <Input
+                            v-model="search"
+                            type="search"
+                            maxlength="200"
+                            :aria-label="t('dashboard.searchLabel')"
+                            :placeholder="t('dashboard.searchPlaceholder')"
+                        />
+                        <Button type="submit" variant="outline">{{ t('dashboard.search') }}</Button>
+                    </form>
+                </div>
+                <FeedbackList :messages="props.messages" :pagination="props.pagination" />
             </section>
         </div>
     </AppLayout>
