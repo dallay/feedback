@@ -7,9 +7,9 @@ The CLI includes an MCP server that lets AI assistants search, browse, view, and
 ## Setup
 
 ```bash
-npx shadcn-vue@latest mcp                         # start the MCP server (stdio)
-npx shadcn-vue@latest mcp init                    # prompt for the client and write its config
-npx shadcn-vue@latest mcp init --client claude    # claude | cursor | vscode | codex | opencode
+pnpm dlx shadcn-vue@latest mcp                         # start the MCP server (stdio)
+pnpm dlx shadcn-vue@latest mcp init                    # prompt for the client and write its config
+pnpm dlx shadcn-vue@latest mcp init --client claude    # claude | cursor | vscode | codex | opencode
 ```
 
 `mcp init` also installs `shadcn-vue` as a devDependency of the project. For Codex it prints the TOML snippet to add to `~/.codex/config.toml` manually.
@@ -30,7 +30,7 @@ Editor config files:
 
 The server is named `shadcnVue` (config key `shadcnVue`; `shadcn_vue` in Codex's TOML). Clients prefix the tool names below with the server name — in Claude Code they appear as `mcp__shadcnVue__<tool>`, e.g. `mcp__shadcnVue__search_items_in_registries`.
 
-> **Tip:** MCP tools handle registry operations (search, view, install). For project configuration (aliases, framework, Tailwind version), use `npx shadcn-vue@latest info` — there is no MCP equivalent.
+> **Tip:** MCP tools handle registry operations (search, view, install). For project configuration (aliases, framework, Tailwind version), use `pnpm dlx shadcn-vue@latest info` — there is no MCP equivalent.
 
 ### `get_project_registries`
 

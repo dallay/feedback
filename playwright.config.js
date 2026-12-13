@@ -29,13 +29,13 @@ export default defineConfig({
             },
         },
         {
-            command: './node_modules/.bin/http-server e2e/host -a 127.0.0.1 -p 4173 -c-1',
+            command: 'pnpm exec http-server e2e/host -a 127.0.0.1 -p 4173 -c-1',
             url: 'http://127.0.0.1:4173/',
             reuseExistingServer: !isCi,
             timeout: 30_000,
         },
         {
-            command: './node_modules/.bin/http-server e2e/host -a 127.0.0.1 -p 4174 -c-1',
+            command: 'pnpm exec http-server e2e/host -a 127.0.0.1 -p 4174 -c-1',
             url: 'http://127.0.0.1:4174/',
             reuseExistingServer: !isCi,
             timeout: 30_000,

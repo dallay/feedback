@@ -57,11 +57,12 @@ jobs:
                   bash scripts/release-workflow-tests.sh
                   python3 scripts/test-production-promotion.py
 
-            - name: Set up Node.js
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+            - name: Set up Node.js and pnpm
+              uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
               with:
-                  node-version: 24
-                  cache: npm
+                  runtime: node@24
+                  cache: true
+                  install: false
 
             - name: Set up Rust
               uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
@@ -75,25 +76,28 @@ jobs:
               run: cargo fmt --all -- --check
 
             - name: Install frontend dependencies
-              run: npm ci --ignore-scripts
+              run: pnpm install --frozen-lockfile
+
+            - name: Audit frontend dependencies
+              run: pnpm audit --audit-level high
 
             - name: Lint frontend and widget loader
-              run: npm run lint:frontend
+              run: pnpm run lint:frontend
 
             - name: Lint Playwright test
-              run: ./node_modules/.bin/vp lint e2e/widget-smoke.spec.js playwright.config.js --type-aware --deny-warnings
+              run: pnpm exec vp lint e2e/widget-smoke.spec.js playwright.config.js --type-aware --deny-warnings
 
             - name: Check frontend and E2E formatting
-              run: npm run format:frontend
+              run: pnpm run format:frontend
 
             - name: Run frontend tests and collect coverage
-              run: npm run test:coverage
+              run: pnpm run test:coverage
 
             - name: Check frontend types
-              run: npm run types:check
+              run: pnpm run types:check
 
             - name: Build frontend
-              run: npm run build
+              run: pnpm run build
 
             - name: Run Rust lint checks
               run: cargo clippy --all-targets -- -D warnings
@@ -115,10 +119,21 @@ jobs:
                   printf 'E2E_PROJECT_ID=%s\n' "$project_id" >> "$GITHUB_ENV"
 
             - name: Install Playwright Chromium
-              run: ./node_modules/.bin/playwright install --with-deps chromium
+              run: pnpm exec playwright install --with-deps chromium
 
             - name: Run cross-origin widget smoke test
-              run: npm run test:e2e
+              run: pnpm run test:e2e
+
+            - name: Generate frontend dependency SBOM
+              run: pnpm sbom --sbom-format cyclonedx --lockfile-only --out feedback-frontend.cdx.json
+
+            - name: Save frontend dependency SBOM
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: feedback-frontend-sbom-${{ github.run_id }}
+                  path: feedback-frontend.cdx.json
+                  if-no-files-found: error
+                  retention-days: 7
 
             - name: Save coverage reports
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

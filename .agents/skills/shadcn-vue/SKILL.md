@@ -2,26 +2,26 @@
 name: shadcn-vue
 description: Manages shadcn-vue components and projects — adding, searching, fixing, debugging, styling, and composing UI. Provides project context, component docs, and usage examples. Applies when working with shadcn-vue, component registries, presets, --preset codes, or any project with a components.json file. Also triggers for "shadcn-vue init", "create an app with --preset", or "switch to --preset".
 user-invocable: false
-allowed-tools: Bash(npx shadcn-vue@latest *), Bash(pnpm dlx shadcn-vue@latest *), Bash(bunx --bun shadcn-vue@latest *)
+allowed-tools: Bash(pnpm dlx shadcn-vue@latest *)
 ---
 
 # shadcn-vue
 
 A framework for building ui, components and design systems. Components are added as source code to the user's project via the CLI.
 
-> **IMPORTANT:** Run all CLI commands using the project's package runner: `npx shadcn-vue@latest`, `pnpm dlx shadcn-vue@latest`, or `bunx --bun shadcn-vue@latest` — based on the project's `packageManager`. Examples below use `npx shadcn-vue@latest` but substitute the correct runner for the project.
+> **IMPORTANT:** Run all shadcn-vue CLI commands with `pnpm dlx shadcn-vue@latest` in this repository.
 
 ## Current Project Context
 
 ```json
-!`npx shadcn-vue@latest info --json`
+!`pnpm dlx shadcn-vue@latest info --json`
 ```
 
-The JSON above has two keys: `project` (detected framework, Tailwind setup, package manager) and `config` (the resolved `components.json`). It does not list installed components — list the `config.resolvedPaths.ui` directory for that. Use `npx shadcn-vue@latest docs <component>` to get the documentation URL for any component.
+The JSON above has two keys: `project` (detected framework, Tailwind setup, package manager) and `config` (the resolved `components.json`). It does not list installed components — list the `config.resolvedPaths.ui` directory for that. Use `pnpm dlx shadcn-vue@latest docs <component>` to get the documentation URL for any component.
 
 ## Principles
 
-1. **Use existing components first.** Use `npx shadcn-vue@latest search` to check registries before writing custom UI. Check community registries too.
+1. **Use existing components first.** Use `pnpm dlx shadcn-vue@latest search` to check registries before writing custom UI. Check community registries too.
 2. **Compose, don't reinvent.** Settings page = Tabs + Card + form controls. Dashboard = Sidebar + Card + Chart + Table.
 3. **Use built-in variants before custom styles.** `variant="outline"`, `size="sm"`, etc.
 4. **Use semantic colors.** `bg-primary`, `text-muted-foreground` — never raw values like `bg-blue-500`.
@@ -77,7 +77,7 @@ These rules are **always enforced**. Each links to a file with Incorrect/Correct
 
 ### CLI
 
-- **Apply preset codes directly with the CLI.** Use `npx shadcn-vue@latest apply <code>` for existing projects, or `npx shadcn-vue@latest init --preset <code>` when initializing.
+- **Apply preset codes directly with the CLI.** Use `pnpm dlx shadcn-vue@latest apply <code>` for existing projects, or `pnpm dlx shadcn-vue@latest init --preset <code>` when initializing.
 
 ## Key Patterns
 
@@ -156,34 +156,34 @@ The injected project context contains these key fields:
 - **`config.iconLibrary`** → determines icon imports. Use `@lucide/vue` for `lucide`, `@tabler/icons-vue` for `tabler`, etc. Never assume `@lucide/vue`.
 - **`config.resolvedPaths`** → exact file-system destinations for components, ui, utils, lib, composables, etc.
 - **`project.framework.name`** → routing and file conventions (`vite`, `nuxt3`, `nuxt4`, `astro`, `laravel`, `inertia`, `manual`).
-- **`project.packageManager`** → use this for any non-shadcn-vue dependency installs (e.g. `pnpm add date-fns` vs `npm install date-fns`).
+- **`project.packageManager`** → use this for any non-shadcn-vue dependency installs (e.g. `pnpm add date-fns`).
 
 See [cli.md — `info` command](./cli.md) for the full field reference.
 
 ## Component Docs, Examples, and Usage
 
-Run `npx shadcn-vue@latest docs <component>` to get the documentation URL for each component (`https://shadcn-vue.com/docs/components/<name>`). Fetch the URL to get the actual content, including examples and the API reference.
+Run `pnpm dlx shadcn-vue@latest docs <component>` to get the documentation URL for each component (`https://shadcn-vue.com/docs/components/<name>`). Fetch the URL to get the actual content, including examples and the API reference.
 
 ```bash
-npx shadcn-vue@latest docs button dialog select
+pnpm dlx shadcn-vue@latest docs button dialog select
 ```
 
-**When creating, fixing, debugging, or using a component, always run `npx shadcn-vue@latest docs` and fetch the URLs first.** This ensures you're working with the correct API and usage patterns rather than guessing.
+**When creating, fixing, debugging, or using a component, always run `pnpm dlx shadcn-vue@latest docs` and fetch the URLs first.** This ensures you're working with the correct API and usage patterns rather than guessing.
 
 ## Workflow
 
-1. **Get project context** — already injected above. Run `npx shadcn-vue@latest info` again if you need to refresh.
+1. **Get project context** — already injected above. Run `pnpm dlx shadcn-vue@latest info` again if you need to refresh.
 2. **Check installed components first** — before running `add`, list the `config.resolvedPaths.ui` directory (each component is a folder, e.g. `button/`). Don't import components that haven't been added, and don't re-add ones already installed.
-3. **Find components** — `npx shadcn-vue@latest search`.
-4. **Get docs and examples** — run `npx shadcn-vue@latest docs <component>` to get the URL, then fetch it. Use `npx shadcn-vue@latest view` to browse registry items you haven't installed. To compare installed components with the registry, use `npx shadcn-vue@latest diff`.
-5. **Install or update** — `npx shadcn-vue@latest add`. When updating existing components, run `diff` first (see [Updating Components](#updating-components) below).
-6. **Fix imports in third-party components** — After adding components from community registries, check the added non-UI files for hardcoded import paths like `@/components/ui/...`. These won't match the project's actual aliases. Use `npx shadcn-vue@latest info` to get the correct `ui` alias (e.g. `@workspace/ui/components`) and rewrite the imports accordingly. The CLI rewrites imports for its own UI files, but third-party registry components may use default paths that don't match the project.
+3. **Find components** — `pnpm dlx shadcn-vue@latest search`.
+4. **Get docs and examples** — run `pnpm dlx shadcn-vue@latest docs <component>` to get the URL, then fetch it. Use `pnpm dlx shadcn-vue@latest view` to browse registry items you haven't installed. To compare installed components with the registry, use `pnpm dlx shadcn-vue@latest diff`.
+5. **Install or update** — `pnpm dlx shadcn-vue@latest add`. When updating existing components, run `diff` first (see [Updating Components](#updating-components) below).
+6. **Fix imports in third-party components** — After adding components from community registries, check the added non-UI files for hardcoded import paths like `@/components/ui/...`. These won't match the project's actual aliases. Use `pnpm dlx shadcn-vue@latest info` to get the correct `ui` alias (e.g. `@workspace/ui/components`) and rewrite the imports accordingly. The CLI rewrites imports for its own UI files, but third-party registry components may use default paths that don't match the project.
 7. **Review added components** — After adding a component or block from any registry, **always read the added files and verify they are correct**. Check for missing sub-components (e.g. `SelectItem` without `SelectGroup`), missing imports, incorrect composition, or violations of the [Critical Rules](#critical-rules). Also replace any icon imports with the project's `iconLibrary` from the project context (e.g. if the registry item uses `@lucide/vue` but the project uses `hugeicons`, swap the imports and icon names accordingly). Fix all issues before moving on.
 8. **Registry must be explicit** — When the user asks to add a block or component, **do not guess the registry**. If no registry is specified (e.g. user says "add a login block" without specifying `@shadcn`, etc.), ask which registry to use. Never default to a registry on behalf of the user.
 9. **Switching presets** — Ask the user first: **overwrite**, **merge**, or **skip**?
-   - **Overwrite**: `npx shadcn-vue@latest apply <code>`. Overwrites detected components, fonts, and CSS variables.
-   - **Merge**: `npx shadcn-vue@latest init --preset <code> --force` (updates `components.json` and CSS only — `init` never touches existing components), then [smart merge](#updating-components) each installed component against the new style.
-   - **Skip**: `npx shadcn-vue@latest init --preset <code> --force`. Only updates config and CSS, leaves components as-is.
+   - **Overwrite**: `pnpm dlx shadcn-vue@latest apply <code>`. Overwrites detected components, fonts, and CSS variables.
+   - **Merge**: `pnpm dlx shadcn-vue@latest init --preset <code> --force` (updates `components.json` and CSS only — `init` never touches existing components), then [smart merge](#updating-components) each installed component against the new style.
+   - **Skip**: `pnpm dlx shadcn-vue@latest init --preset <code> --force`. Only updates config and CSS, leaves components as-is.
    - **Important**: Always run preset commands inside the user's project directory. `apply` only works in an existing project with a `components.json` file and keeps the base from the current `style`.
 
 ## Updating Components
@@ -192,46 +192,46 @@ When the user asks to update a component from upstream while keeping their local
 
 > `add --dry-run`, `add --diff` and `add --view` are **not supported** in shadcn-vue — they print a warning and exit with code 1. Use the `diff` command instead.
 
-1. Run `npx shadcn-vue@latest diff` to list installed components that differ from the registry, and the files affected.
-2. For each component, run `npx shadcn-vue@latest diff <component>` to see the line diff between the registry version (for the project's current `style`) and the local file.
+1. Run `pnpm dlx shadcn-vue@latest diff` to list installed components that differ from the registry, and the files affected.
+2. For each component, run `pnpm dlx shadcn-vue@latest diff <component>` to see the line diff between the registry version (for the project's current `style`) and the local file.
 3. Decide per file based on the diff:
-   - No local changes → safe to overwrite with `npx shadcn-vue@latest add <component> --overwrite`.
+   - No local changes → safe to overwrite with `pnpm dlx shadcn-vue@latest add <component> --overwrite`.
    - Has local changes → read the local file, analyze the diff, and apply upstream updates by hand while preserving local modifications.
    - User says "just update everything" → use `--overwrite`, but confirm first.
 4. **Never use `--overwrite` without the user's explicit approval.**
 
-`diff` only covers components from the default shadcn-vue registry. For items from other registries, use `npx shadcn-vue@latest view <item>` and compare the file contents manually.
+`diff` only covers components from the default shadcn-vue registry. For items from other registries, use `pnpm dlx shadcn-vue@latest view <item>` and compare the file contents manually.
 
 ## Quick Reference
 
 ```bash
 # Create a new project (run in an empty directory — no package.json).
-npx shadcn-vue@latest init --name my-app --preset nova --template nuxt
-npx shadcn-vue@latest init --name my-app --preset a2r6bw --template vite
+pnpm dlx shadcn-vue@latest init --name my-app --preset nova --template nuxt
+pnpm dlx shadcn-vue@latest init --name my-app --preset a2r6bw --template vite
 
 # Initialize an existing project (directory has a package.json).
-npx shadcn-vue@latest init --preset nova
-npx shadcn-vue@latest init --defaults  # shortcut: --template=nuxt --preset=nova --base=reka
+pnpm dlx shadcn-vue@latest init --preset nova
+pnpm dlx shadcn-vue@latest init --defaults  # shortcut: --template=nuxt --preset=nova --base=reka
 
 # Apply a preset to an existing project.
-npx shadcn-vue@latest apply a2r6bw
+pnpm dlx shadcn-vue@latest apply a2r6bw
 
 # Add components.
-npx shadcn-vue@latest add button card dialog
-npx shadcn-vue@latest add --all
+pnpm dlx shadcn-vue@latest add button card dialog
+pnpm dlx shadcn-vue@latest add --all
 
 # Search registries.
-npx shadcn-vue@latest search @shadcn -q "sidebar"
+pnpm dlx shadcn-vue@latest search @shadcn -q "sidebar"
 
 # Get component docs and example URLs.
-npx shadcn-vue@latest docs button dialog select
+pnpm dlx shadcn-vue@latest docs button dialog select
 
 # View registry item details (for items not yet installed).
-npx shadcn-vue@latest view @shadcn/button
+pnpm dlx shadcn-vue@latest view @shadcn/button
 
 # Install from a public GitHub repo with a root registry.json.
-npx shadcn-vue@latest add owner/repo/item
-npx shadcn-vue@latest add owner/repo/item#v1.0.0
+pnpm dlx shadcn-vue@latest add owner/repo/item
+pnpm dlx shadcn-vue@latest add owner/repo/item#v1.0.0
 ```
 
 **Named presets:** `nova`, `vega`, `maia`, `lyra`, `mira`, `luma`, `sera`. The `rhea` style has no named preset — use a preset code from [shadcn-vue.com/create](https://shadcn-vue.com/create).

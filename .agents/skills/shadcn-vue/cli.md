@@ -2,7 +2,7 @@
 
 Configuration is read from `components.json`.
 
-> **IMPORTANT:** Always run commands using the project's package runner: `npx shadcn-vue@latest`, `pnpm dlx shadcn-vue@latest`, or `bunx --bun shadcn-vue@latest`. Check `packageManager` from project context to choose the right one. Examples below use `npx shadcn-vue@latest` but substitute the correct runner for the project.
+> **IMPORTANT:** In this repository, run CLI commands with `pnpm dlx shadcn-vue@latest`.
 > **IMPORTANT:** Only use the flags documented below. Do not invent or guess flags — if a flag isn't listed here, it doesn't exist. The CLI auto-detects the package manager from the project's lockfile; there is no `--package-manager` flag.
 
 ## Contents
@@ -19,7 +19,7 @@ Configuration is read from `components.json`.
 ### `init` — Initialize or create a project
 
 ```bash
-npx shadcn-vue@latest init [components...] [options]
+pnpm dlx shadcn-vue@latest init [components...] [options]
 ```
 
 Initializes shadcn-vue in an existing project, or creates a new project when the target directory has no `package.json`. Optionally installs components in the same step.
@@ -49,12 +49,12 @@ Whether a new project is scaffolded depends only on the directory: `--cwd` (or t
 
 `init` never re-installs or overwrites existing UI components; use `apply` for that. (`--reinstall` / `--no-reinstall` are accepted but have no effect.)
 
-`npx shadcn-vue@latest create` is an alias for `npx shadcn-vue@latest init`.
+`pnpm dlx shadcn-vue@latest create` is an alias for `pnpm dlx shadcn-vue@latest init`.
 
 ### `apply` — Apply a preset to an existing project
 
 ```bash
-npx shadcn-vue@latest apply [preset] [options]
+pnpm dlx shadcn-vue@latest apply [preset] [options]
 ```
 
 Applies a preset to an existing project, overwriting preset-driven config, fonts, CSS variables, and detected UI components.
@@ -74,7 +74,7 @@ A preset is required: without one, `apply` exits with an error listing the named
 > **IMPORTANT:** NEVER fetch raw files from GitHub or other sources manually. The CLI handles registry resolution, file paths, and CSS diffing automatically. To install from a GitHub repository, use the `owner/repo/item` form below.
 
 ```bash
-npx shadcn-vue@latest add [components...] [options]
+pnpm dlx shadcn-vue@latest add [components...] [options]
 ```
 
 | Form                             | Resolves to                                                              |
@@ -86,7 +86,7 @@ npx shadcn-vue@latest add [components...] [options]
 | `owner/repo/button`              | an item in the root `registry.json` of a public GitHub repository        |
 | `owner/repo/button#v1.0.0`       | the same, pinned to a branch, tag or commit                              |
 
-GitHub items resolve from the default branch unless pinned, and all files come from a single commit. `npx shadcn-vue@latest search owner/repo` lists a repository's items.
+GitHub items resolve from the default branch unless pinned, and all files come from a single commit. `pnpm dlx shadcn-vue@latest search owner/repo` lists a repository's items.
 
 Some items (`message`, `bubble`, `attachment`, `marker`, `questionnaire`, `message-scroller`) only exist for Tailwind v4. In a Tailwind v3 project (non-empty `tailwind.config` in `components.json`) the CLI reports that the style does not provide them — don't treat that as a missing registry.
 
@@ -106,10 +106,10 @@ See [Updating Components in SKILL.md](./SKILL.md#updating-components) for the fu
 ### `search` — Search registries
 
 ```bash
-npx shadcn-vue@latest search <registries...> [options]
+pnpm dlx shadcn-vue@latest search <registries...> [options]
 ```
 
-Fuzzy search across registries. Also aliased as `npx shadcn-vue@latest list`. Without `-q`, lists all items.
+Fuzzy search across registries. Also aliased as `pnpm dlx shadcn-vue@latest list`. Without `-q`, lists all items.
 
 | Flag                | Short | Description            | Default |
 | ------------------- | ----- | ---------------------- | ------- |
@@ -121,15 +121,15 @@ Fuzzy search across registries. Also aliased as `npx shadcn-vue@latest list`. Wi
 ### `view` — View item details
 
 ```bash
-npx shadcn-vue@latest view <items...> [options]
+pnpm dlx shadcn-vue@latest view <items...> [options]
 ```
 
-Displays item info including file contents. Example: `npx shadcn-vue@latest view @shadcn/button`.
+Displays item info including file contents. Example: `pnpm dlx shadcn-vue@latest view @shadcn/button`.
 
 ### `docs` — Get component documentation URLs
 
 ```bash
-npx shadcn-vue@latest docs <components...> [options]
+pnpm dlx shadcn-vue@latest docs <components...> [options]
 ```
 
 Outputs the documentation URL for each component. Accepts one or more component names from the default registry. Fetch the URL to get the actual content (usage, examples, API reference).
@@ -140,7 +140,7 @@ Outputs the documentation URL for each component. Accepts one or more component 
 | `--json`        |       | Output as JSON                                   | `false`        |
 | `--cwd <cwd>`   | `-c`  | Working directory                                | current        |
 
-Example output for `npx shadcn-vue@latest docs input button`:
+Example output for `pnpm dlx shadcn-vue@latest docs input button`:
 
 ```text
 input
@@ -153,7 +153,7 @@ button
 ### `diff` — Check for updates
 
 ```bash
-npx shadcn-vue@latest diff [component] [options]
+pnpm dlx shadcn-vue@latest diff [component] [options]
 ```
 
 Compares installed components with the default registry (for the project's current `style`). Without a component, lists every installed component that has updates and the files affected. With a component, prints a line diff per file. Use this for [smart merge](./SKILL.md#updating-components).
@@ -168,7 +168,7 @@ Compares installed components with the default registry (for the project's curre
 ### `info` — Project information
 
 ```bash
-npx shadcn-vue@latest info [options]
+pnpm dlx shadcn-vue@latest info [options]
 ```
 
 Displays project info and `components.json` configuration. Run this first to discover the project's framework, aliases, Tailwind version, and resolved paths.
@@ -222,7 +222,7 @@ There is no `base` field; the base (`reka`) is the prefix of `style`.
 ### `migrate` — Run a migration
 
 ```bash
-npx shadcn-vue@latest migrate [migration] [path] [options]
+pnpm dlx shadcn-vue@latest migrate [migration] [path] [options]
 ```
 
 | Migration | Description                                                   |
@@ -242,7 +242,7 @@ npx shadcn-vue@latest migrate [migration] [path] [options]
 ### `build` — Build a custom registry
 
 ```bash
-npx shadcn-vue@latest build [registry] [options]
+pnpm dlx shadcn-vue@latest build [registry] [options]
 ```
 
 Builds `registry.json` into individual JSON files for distribution. Default input: `./registry.json`, default output: `./public/r`.
@@ -273,15 +273,15 @@ Three ways to specify a preset via `--preset`:
 2. **Code:** `--preset a2r6bw` (version-prefixed base62 string, e.g. `a2r6bw`)
 3. **URL:** `--preset "https://shadcn-vue.com/init?base=reka&style=nova&..."`
 
-> **IMPORTANT:** Never try to decode, fetch, or resolve preset codes manually. Preset codes are opaque — pass them directly to `npx shadcn-vue@latest init --preset <code>` and let the CLI handle resolution.
-> Use `npx shadcn-vue@latest apply --preset <code>` when overwriting an existing project's preset.
+> **IMPORTANT:** Never try to decode, fetch, or resolve preset codes manually. Preset codes are opaque — pass them directly to `pnpm dlx shadcn-vue@latest init --preset <code>` and let the CLI handle resolution.
+> Use `pnpm dlx shadcn-vue@latest apply --preset <code>` when overwriting an existing project's preset.
 
 ## Switching Presets
 
 Ask the user first: **overwrite**, **merge**, or **skip** existing components?
 
-- **Overwrite / Re-install** → `npx shadcn-vue@latest apply --preset <code>`. Overwrites all detected component files with the new preset styles. Use when the user hasn't customized components.
-- **Merge** → `npx shadcn-vue@latest init --preset <code> --force` (updates config and CSS only), then run `npx shadcn-vue@latest diff` and use the [smart merge workflow](./SKILL.md#updating-components) to update components one by one, preserving local changes. Use when the user has customized components.
-- **Skip** → `npx shadcn-vue@latest init --preset <code> --force`. Only updates config and CSS variables, leaves existing components as-is.
+- **Overwrite / Re-install** → `pnpm dlx shadcn-vue@latest apply --preset <code>`. Overwrites all detected component files with the new preset styles. Use when the user hasn't customized components.
+- **Merge** → `pnpm dlx shadcn-vue@latest init --preset <code> --force` (updates config and CSS only), then run `pnpm dlx shadcn-vue@latest diff` and use the [smart merge workflow](./SKILL.md#updating-components) to update components one by one, preserving local changes. Use when the user has customized components.
+- **Skip** → `pnpm dlx shadcn-vue@latest init --preset <code> --force`. Only updates config and CSS variables, leaves existing components as-is.
 
 Always run preset commands inside the user's project directory. `apply` only works in an existing project with a `components.json` file and keeps the base from the current `style`. `apply` has no `--base` flag.
