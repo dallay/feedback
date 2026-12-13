@@ -1,4 +1,4 @@
-use laravel::db::{self, Builder, FromRow, col};
+use laravel::db::{self, Builder, Driver, FromRow, col};
 use laravel::http::Request;
 
 /// The public project ID is a locator; only the project's exact saved origin can open this scope.
@@ -22,11 +22,14 @@ impl WidgetScope {
     }
 
     pub(crate) async fn resolve(project_id: u64, origin: &str) -> laravel::Result<Option<Self>> {
-        Self::query()
-            .filter(col("projects.id").eq(project_id))
-            .filter(col("project_origins.origin").eq(origin))
-            .first()
-            .await
+        with_public_project(project_id, async || {
+            Self::query()
+                .filter(col("projects.id").eq(project_id))
+                .filter(col("project_origins.origin").eq(origin))
+                .first()
+                .await
+        })
+        .await
     }
 
     pub(crate) fn from_request(request: &Request, project_id: u64) -> laravel::Result<Self> {
@@ -50,4 +53,39 @@ impl WidgetScope {
             .ok_or_else(|| laravel::abort(403))?;
         Ok(())
     }
+}
+
+/// Limit public configuration lookups to one project on PostgreSQL. This is a
+/// locator for public metadata, never a workspace credential or write scope.
+pub(crate) async fn with_public_project<T>(
+    project_id: u64,
+    read_public_metadata: impl AsyncFnOnce() -> laravel::Result<T>,
+) -> laravel::Result<T> {
+    if db::default_connection()?.driver() != Driver::Postgres {
+        return read_public_metadata().await;
+    }
+
+    db::transaction(async move |tx| {
+        let active = tx
+            .query(
+                "SELECT coalesce(nullif(current_setting('app.widget_project_id', true), ''), \
+                 nullif(current_setting('app.workspace_id', true), ''), '')",
+            )
+            .scalar::<String>()
+            .await?;
+        if active.as_deref() != Some("") {
+            return Err(laravel::abort(500));
+        }
+
+        let set_project = "SELECT set_config('app.widget_project_id', $1, true)";
+        tx.query(set_project)
+            .bind(project_id.to_string())
+            .scalar::<String>()
+            .await?;
+        let result = read_public_metadata().await?;
+        // Savepoint release does not reset a transaction-local value.
+        tx.query(set_project).bind("").scalar::<String>().await?;
+        Ok(result)
+    })
+    .await
 }

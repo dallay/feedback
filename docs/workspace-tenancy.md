@@ -301,3 +301,23 @@ cover composite keys, malformed context and direct database denial separately.
 This is not a production role or policy migration. Widget bootstrap, a full
 worker and widget run with restricted roles, legacy-data reconciliation, and
 an isolated staging rehearsal remain prerequisites to production enforcement.
+
+## Phase 3i: public widget rehearsal with a restricted PostgreSQL role
+
+The embed and exact-origin lookup bind the requested public project ID
+only for the metadata read, then clear it before handling any writes.
+The resulting saved origin mapping, not the public ID or request body,
+determines the workspace for submission and presence updates. Both writes
+still recheck the project/origin pair inside their workspace transaction.
+The embedded URLs, CSP and CORS contract are unchanged.
+
+`public_widget_routes_work_under_restricted_postgres_role` exercises the
+real HTTP routes against PostgreSQL row-level policies for two synthetic
+workspaces. It tests embed, preflight, submission, presence, origin
+mismatches and empty unscoped reads on the reused connection. The project
+ID is a public locator, not a credential. The test-only role and policies
+are not production grants; production still needs least-privilege roles,
+tenant-aware constraints and a staging rehearsal (including database-backed
+cache/session/queue paths). The worker has not been proven under its
+restricted role by this test. No production policies or invitations are
+enabled.
