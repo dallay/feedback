@@ -1,11 +1,13 @@
-use app::models::Feedback;
+use app::models::{Feedback, Project};
 use laravel::db::{self, col};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
 async fn create_feedback(project_id: u64, message: &'static str) -> laravel::Result<Feedback> {
+    let project = Project::find_or_fail(project_id).await?;
     create!(Feedback {
         project_id,
+        workspace_id: project.workspace_id,
         message,
         status: "new",
     })
@@ -40,6 +42,7 @@ async fn owner_can_group_and_ungroup_feedback_without_changing_originals(app: Ap
     let consent_at = laravel::now();
     let related = create!(Feedback {
         project_id: project.id,
+        workspace_id: project.workspace_id,
         message: "The page stays blank after loading.",
         email: Some("visitor@example.test"),
         reply_consent_at: Some(consent_at),

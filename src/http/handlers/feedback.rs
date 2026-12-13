@@ -63,41 +63,54 @@ pub(crate) async fn show(
     Params(params): Params<FeedbackParams>,
 ) -> laravel::Result<Page> {
     let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
-    let project = workspace.project(params.project_id).await?;
     workspace.share(params.workspace.as_deref())?;
-    let feedback = feedback_in_project(params.project_id, params.feedback_id).await?;
-    let canonical_feedback_id = feedback.canonical_feedback_id.unwrap_or(feedback.id);
-    let canonical_feedback = feedback_in_project(params.project_id, canonical_feedback_id).await?;
-    if canonical_feedback.canonical_feedback_id.is_some() {
-        return Err(laravel::abort(409));
-    }
-    let related_feedback = db::table("feedbacks")
-        .select(["id", "message", "status", "created_at"])
-        .filter(col("project_id").eq(params.project_id))
-        .filter(col("canonical_feedback_id").eq(canonical_feedback_id))
-        .order_by(col("created_at").asc())
-        .order_by(col("id").asc())
-        .get::<RelatedFeedback>()
+    let (project, feedback, canonical_feedback_id, related_feedback, notes, status_events, replies) = workspace
+        .transaction(async || {
+            let project = workspace.project(params.project_id).await?;
+            let feedback = feedback_in_project(params.project_id, params.feedback_id).await?;
+            let canonical_feedback_id = feedback.canonical_feedback_id.unwrap_or(feedback.id);
+            let canonical_feedback = feedback_in_project(params.project_id, canonical_feedback_id).await?;
+            if canonical_feedback.canonical_feedback_id.is_some() {
+                return Err(laravel::abort(409));
+            }
+            let related_feedback = db::table("feedbacks")
+                .select(["id", "message", "status", "created_at"])
+                .filter(col("project_id").eq(params.project_id))
+                .filter(col("canonical_feedback_id").eq(canonical_feedback_id))
+                .order_by(col("created_at").asc())
+                .order_by(col("id").asc())
+                .get::<RelatedFeedback>()
+                .await?;
+            let notes = FeedbackNote::query()
+                .filter(FeedbackNote::feedback_id.eq(feedback.id))
+                .order_by(FeedbackNote::created_at.asc())
+                .order_by(FeedbackNote::id.asc())
+                .get()
+                .await?;
+            let status_events = FeedbackStatusEvent::query()
+                .filter(FeedbackStatusEvent::feedback_id.eq(feedback.id))
+                .order_by(FeedbackStatusEvent::created_at.asc())
+                .order_by(FeedbackStatusEvent::id.asc())
+                .get()
+                .await?;
+            let replies = FeedbackReply::query()
+                .filter(FeedbackReply::feedback_id.eq(feedback.id))
+                .order_by(FeedbackReply::created_at.desc())
+                .order_by(FeedbackReply::id.desc())
+                .get()
+                .await?;
+            Ok((
+                project,
+                feedback,
+                canonical_feedback_id,
+                related_feedback,
+                notes,
+                status_events,
+                replies,
+            ))
+        })
         .await?;
     let duplicate_count = related_feedback.len() + 1;
-    let notes = FeedbackNote::query()
-        .filter(FeedbackNote::feedback_id.eq(feedback.id))
-        .order_by(FeedbackNote::created_at.asc())
-        .order_by(FeedbackNote::id.asc())
-        .get()
-        .await?;
-    let status_events = FeedbackStatusEvent::query()
-        .filter(FeedbackStatusEvent::feedback_id.eq(feedback.id))
-        .order_by(FeedbackStatusEvent::created_at.asc())
-        .order_by(FeedbackStatusEvent::id.asc())
-        .get()
-        .await?;
-    let replies = FeedbackReply::query()
-        .filter(FeedbackReply::feedback_id.eq(feedback.id))
-        .order_by(FeedbackReply::created_at.desc())
-        .order_by(FeedbackReply::id.desc())
-        .get()
-        .await?;
     let can_reply =
         feedback.reply_consent_at.is_some() && feedback.email.as_deref().is_some_and(|email| !email.trim().is_empty());
     let reply_subject = can_reply.then(|| feedback_reply_subject(&feedback.message));
@@ -124,41 +137,43 @@ pub(crate) async fn link_duplicate(
     Params(params): Params<FeedbackParams>,
     Valid(form): Valid<LinkFeedbackDuplicate>,
 ) -> laravel::Result<Redirect> {
-    let project = PrivateWorkspace::for_request(user.id, params.workspace.as_deref())
-        .await?
-        .project(params.project_id)
-        .await?;
-    let workspace_id = project.workspace_id.ok_or_else(|| laravel::abort(404))?;
+    let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
 
-    db::transaction_with_attempts(3, async |_| {
-        lock_project_for_duplicate_change(params.project_id, workspace_id).await?;
-        let canonical = lock_feedback_in_project(params.project_id, params.feedback_id).await?;
-        if canonical.id == form.related_feedback_id {
-            return Err(laravel::abort(409));
-        }
-        let mut related = lock_feedback_in_project(params.project_id, form.related_feedback_id).await?;
+    workspace
+        .transaction_with_attempts(3, async || {
+            let project = workspace.project(params.project_id).await?;
+            let workspace_id = project.workspace_id.ok_or_else(|| laravel::abort(404))?;
+            lock_project_for_duplicate_change(params.project_id, workspace_id).await?;
+            let canonical = lock_feedback_in_project(params.project_id, params.feedback_id, workspace_id).await?;
+            if canonical.id == form.related_feedback_id {
+                return Err(laravel::abort(409));
+            }
+            let mut related =
+                lock_feedback_in_project(params.project_id, form.related_feedback_id, workspace_id).await?;
 
-        if canonical.canonical_feedback_id.is_some() || related.canonical_feedback_id.is_some() {
-            return Err(laravel::abort(409));
-        }
+            if canonical.canonical_feedback_id.is_some() || related.canonical_feedback_id.is_some() {
+                return Err(laravel::abort(409));
+            }
 
-        let related_has_members = Feedback::query()
-            .filter(Feedback::project_id.eq(params.project_id) & Feedback::canonical_feedback_id.eq(Some(related.id)))
-            .count()
-            .await?
-            > 0;
-        if related_has_members {
-            return Err(laravel::abort(409));
-        }
+            let related_has_members = Feedback::query()
+                .filter(
+                    Feedback::project_id.eq(params.project_id) & Feedback::canonical_feedback_id.eq(Some(related.id)),
+                )
+                .count()
+                .await?
+                > 0;
+            if related_has_members {
+                return Err(laravel::abort(409));
+            }
 
-        update!(related {
-            canonical_feedback_id: Some(canonical.id),
+            update!(related {
+                canonical_feedback_id: Some(canonical.id),
+            })
+            .await?;
+
+            Ok(())
         })
         .await?;
-
-        Ok(())
-    })
-    .await?;
 
     Ok(Redirect::back())
 }
@@ -167,29 +182,29 @@ pub(crate) async fn unlink_duplicate(
     Authenticated(user): Authenticated<User>,
     Params(params): Params<DuplicateFeedbackParams>,
 ) -> laravel::Result<Redirect> {
-    let project = PrivateWorkspace::for_request(user.id, params.workspace.as_deref())
-        .await?
-        .project(params.project_id)
-        .await?;
-    let workspace_id = project.workspace_id.ok_or_else(|| laravel::abort(404))?;
+    let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
 
-    db::transaction_with_attempts(3, async |_| {
-        lock_project_for_duplicate_change(params.project_id, workspace_id).await?;
-        let canonical = lock_feedback_in_project(params.project_id, params.feedback_id).await?;
-        let mut related = lock_feedback_in_project(params.project_id, params.related_feedback_id).await?;
+    workspace
+        .transaction_with_attempts(3, async || {
+            let project = workspace.project(params.project_id).await?;
+            let workspace_id = project.workspace_id.ok_or_else(|| laravel::abort(404))?;
+            lock_project_for_duplicate_change(params.project_id, workspace_id).await?;
+            let canonical = lock_feedback_in_project(params.project_id, params.feedback_id, workspace_id).await?;
+            let mut related =
+                lock_feedback_in_project(params.project_id, params.related_feedback_id, workspace_id).await?;
 
-        if canonical.canonical_feedback_id.is_some() || related.canonical_feedback_id != Some(canonical.id) {
-            return Err(laravel::abort(409));
-        }
+            if canonical.canonical_feedback_id.is_some() || related.canonical_feedback_id != Some(canonical.id) {
+                return Err(laravel::abort(409));
+            }
 
-        update!(related {
-            canonical_feedback_id: None,
+            update!(related {
+                canonical_feedback_id: None,
+            })
+            .await?;
+
+            Ok(())
         })
         .await?;
-
-        Ok(())
-    })
-    .await?;
 
     Ok(Redirect::back())
 }
@@ -204,9 +219,13 @@ async fn lock_project_for_duplicate_change(project_id: u64, workspace_id: u64) -
     Ok(())
 }
 
-async fn lock_feedback_in_project(project_id: u64, feedback_id: u64) -> laravel::Result<Feedback> {
+async fn lock_feedback_in_project(project_id: u64, feedback_id: u64, workspace_id: u64) -> laravel::Result<Feedback> {
     Feedback::query()
-        .filter(Feedback::project_id.eq(project_id) & Feedback::id.eq(feedback_id))
+        .filter(
+            Feedback::project_id.eq(project_id)
+                & Feedback::workspace_id.eq(Some(workspace_id))
+                & Feedback::id.eq(feedback_id),
+        )
         .lock_for_update()
         .first()
         .await?

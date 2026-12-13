@@ -3,6 +3,7 @@ use laravel::db::{self, Builder, FromRow, col};
 use laravel::inertia::{self, Page, props};
 use serde::{Deserialize, Serialize};
 
+use crate::feedback::infrastructure::postgres_workspace;
 use crate::models::{Project, User};
 
 #[derive(Deserialize)]
@@ -120,6 +121,22 @@ impl PrivateWorkspace {
         } else {
             Err(laravel::abort(404))
         }
+    }
+
+    /// Run workspace data access on a transaction bound to this verified membership.
+    pub(super) async fn transaction<T>(
+        &self,
+        operation: impl AsyncFnOnce() -> laravel::Result<T>,
+    ) -> laravel::Result<T> {
+        postgres_workspace::transaction(self.id, operation).await
+    }
+
+    pub(super) async fn transaction_with_attempts<T>(
+        &self,
+        attempts: u32,
+        operation: impl AsyncFnOnce() -> laravel::Result<T> + Clone,
+    ) -> laravel::Result<T> {
+        postgres_workspace::transaction_with_attempts(attempts, self.id, operation).await
     }
 
     pub(super) fn project_ids(&self) -> Builder {
