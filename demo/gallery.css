@@ -1,17 +1,17 @@
 @font-face {
-    font-family: "Bodoni Moda";
+    font-family: 'Bodoni Moda';
     font-style: normal;
     font-weight: 400 700;
     font-display: swap;
-    src: url("fonts/bodoni-moda-latin.woff2") format("woff2");
+    src: url('fonts/bodoni-moda-latin.woff2') format('woff2');
 }
 
 @font-face {
-    font-family: "Source Sans 3";
+    font-family: 'Source Sans 3';
     font-style: normal;
     font-weight: 400 700;
     font-display: swap;
-    src: url("fonts/source-sans-3-latin.woff2") format("woff2");
+    src: url('fonts/source-sans-3-latin.woff2') format('woff2');
 }
 
 :root {
@@ -48,7 +48,7 @@ body {
     margin: 0;
     background: var(--ground);
     color: var(--stock);
-    font-family: "Source Sans 3", sans-serif;
+    font-family: 'Source Sans 3', sans-serif;
     font-synthesis: none;
     line-height: 1.5;
 }
@@ -68,7 +68,7 @@ p {
 
 h1,
 h2 {
-    font-family: "Bodoni Moda", serif;
+    font-family: 'Bodoni Moda', serif;
     font-weight: 400;
     letter-spacing: -0.025em;
     line-height: 0.96;
@@ -134,7 +134,7 @@ h2 {
     text-decoration: none;
 }
 
-.wordmark[aria-current="page"] {
+.wordmark[aria-current='page'] {
     text-decoration: underline;
     text-decoration-color: var(--ochre);
     text-decoration-thickness: 2px;
@@ -208,7 +208,9 @@ main {
     color: var(--stock);
     font-weight: 600;
     text-decoration: none;
-    transition: background-color 160ms ease, color 160ms ease;
+    transition:
+        background-color 160ms ease,
+        color 160ms ease;
 }
 
 .hero-action:hover {
@@ -218,7 +220,7 @@ main {
 
 .section-title {
     margin: 0 0 0.75rem;
-    font-family: "Source Sans 3", sans-serif;
+    font-family: 'Source Sans 3', sans-serif;
     font-size: 1.5rem;
     font-weight: 600;
     letter-spacing: 0;
@@ -248,7 +250,9 @@ main {
     border: 1px solid rgb(248 242 231 / 45%);
     background: var(--sample);
     color: var(--sample-ink);
-    transition: translate 180ms ease, border-color 180ms ease;
+    transition:
+        translate 180ms ease,
+        border-color 180ms ease;
 }
 
 .demo-link:hover .demo-card,
@@ -329,7 +333,7 @@ main {
 .specimen::after {
     position: absolute;
     display: block;
-    content: "";
+    content: '';
 }
 
 .specimen--marea::before {
@@ -343,7 +347,9 @@ main {
     width: 48%;
     height: 1px;
     background: var(--sample-ink);
-    box-shadow: 0 12px 0 var(--sample-ink), 0 24px 0 var(--sample-ink);
+    box-shadow:
+        0 12px 0 var(--sample-ink),
+        0 24px 0 var(--sample-ink);
     translate: -10% -30px;
 }
 
@@ -382,7 +388,9 @@ main {
     height: 62%;
     border: 1px solid var(--sample-ink);
     background-color: var(--stock);
-    background-image: linear-gradient(var(--sample-ink) 1px, transparent 1px), linear-gradient(90deg, var(--sample-ink) 1px, transparent 1px);
+    background-image:
+        linear-gradient(var(--sample-ink) 1px, transparent 1px),
+        linear-gradient(90deg, var(--sample-ink) 1px, transparent 1px);
     background-size: 25% 25%;
 }
 
@@ -390,7 +398,10 @@ main {
     width: 64%;
     height: 1px;
     background: var(--sample-ink);
-    box-shadow: 0 14px 0 var(--sample-ink), 0 28px 0 var(--sample-ink), 0 42px 0 var(--sample-ink);
+    box-shadow:
+        0 14px 0 var(--sample-ink),
+        0 28px 0 var(--sample-ink),
+        0 42px 0 var(--sample-ink);
 }
 
 .card-copy {
