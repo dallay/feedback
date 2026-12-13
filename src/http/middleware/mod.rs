@@ -54,9 +54,23 @@ impl Middleware for FeedbackOrigin {
                 .with_header("vary", "Origin"));
         }
 
-        let key = format!("feedback:{project_id}:{}", request.ip());
-        if rate_limit::attempt(&key, Limit::per_minute(5)).await?.is_err() {
-            return Ok(Json(json!({ "error": "Too many submissions." }))
+        let is_widget_presence = request.path().starts_with("/api/widget-presence/");
+        let (key, limit, error_message) = if is_widget_presence {
+            (
+                format!("widget-presence:{project_id}:{origin}"),
+                60,
+                "Too many widget checks.",
+            )
+        } else {
+            (
+                format!("feedback:{project_id}:{}", request.ip()),
+                5,
+                "Too many submissions.",
+            )
+        };
+
+        if rate_limit::attempt(&key, Limit::per_minute(limit)).await?.is_err() {
+            return Ok(Json(json!({ "error": error_message }))
                 .with_status(StatusCode::TOO_MANY_REQUESTS)
                 .with_header("access-control-allow-origin", origin.as_str())
                 .with_header("vary", "Origin"));

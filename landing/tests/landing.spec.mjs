@@ -16,7 +16,7 @@ test("sample is keyboard-operable and stays in the browser", async ({
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(page.viewportSize().width);
 
-  const sampleLink = page.getByRole("link", { name: "Try the sample" });
+  const sampleLink = page.getByRole("link", { name: "Try the no-save demo" });
   await sampleLink.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#try$/);
@@ -160,6 +160,9 @@ test("only the production landing can load the approved widget", async ({
   const local = "http://127.0.0.1:4620";
   const landing = "https://feedback.profiletailors.com";
   const app = "https://margindrop.profiletailors.com";
+  const realFeedbackButton = page.getByRole("button", {
+    name: "Send feedback about Margindrop",
+  });
   let origin = "https://untrusted.example";
   await page.route(`${landing}/**`, async (route) => {
     if (route.request().method() === "HEAD") {
@@ -176,7 +179,7 @@ test("only the production landing can load the approved widget", async ({
   await page.route(`${app}/feedback-loader.js`, (route) =>
     route.fulfill({
       contentType: "text/javascript",
-      body: "document.currentScript.dataset.loaded = 'true';",
+      body: "document.currentScript.dataset.loaded = 'true'; window.addEventListener('margindrop:open', () => document.body.dataset.widgetOpen = 'true');",
     }),
   );
   await page.route("https://untrusted.example/**", (route) => {
@@ -186,6 +189,7 @@ test("only the production landing can load the approved widget", async ({
 
   await page.goto(landing);
   await expect(page.locator("#widget-embed")).toContainText(origin);
+  await expect(realFeedbackButton).toBeHidden();
   await expect(page.locator("script[src*='untrusted.example']")).toHaveCount(0);
   expect(thirdPartyRequests).toEqual([]);
 
@@ -194,6 +198,10 @@ test("only the production landing can load the approved widget", async ({
   const script = page.locator(`script[src="${app}/feedback-loader.js"]`);
   await expect(script).toHaveAttribute("data-loaded", "true");
   await expect(script).toHaveAttribute("data-project-id", "1");
+  await expect(realFeedbackButton).toBeVisible();
+  await realFeedbackButton.click();
+  const body = page.locator("body");
+  await expect(body).toHaveAttribute("data-widget-open", "true");
   await expect(page.locator("#widget-embed")).toContainText(
     'data-project-id="PROJECT_ID"',
   );

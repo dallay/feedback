@@ -3,7 +3,7 @@ import { ref } from 'vue';
 export type Locale = 'en' | 'es';
 export type LocaleStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-const replyMessages = {
+const pairedMessages = {
     'feedback.replyTitle': ['Reply to visitor', 'Responder al visitante'],
     'feedback.replyDescription': [
         'The visitor agreed to receive a reply by email.',
@@ -34,6 +34,54 @@ const replyMessages = {
         'Enter a reply of no more than 2,000 characters.',
         'Escribe una respuesta de no más de 2000 caracteres.',
     ],
+    'auth.welcome': ['Sign in to Margindrop', 'Accede a Margindrop'],
+    'auth.description': [
+        'Private owner access. There is no public sign-up.',
+        'Acceso privado para propietarios. No hay registro público.',
+    ],
+    'projects.createDescription': [
+        'Name the project and enter the exact website origin. You will add the widget next.',
+        'Escribe el nombre del proyecto y el origen exacto del sitio. Después instalarás el widget.',
+    ],
+    'projects.originLabel': ['Website origin', 'Origen del sitio web'],
+    'projects.originPlaceholder': ['https://www.example.com', 'https://www.example.com'],
+    'projects.originHelp': [
+        'Enter the exact origin only: scheme, host, and optional port. No path or trailing slash. www and non-www are different origins.',
+        'Escribe solo el origen exacto: protocolo, dominio y puerto opcional. Sin ruta ni barra final. www y el dominio sin www son orígenes distintos.',
+    ],
+    'projectShow.setupTitle': ['Set up the feedback widget', 'Configura el widget de comentarios'],
+    'projectShow.setupDescription': [
+        'Authorize your website, install the snippet, and verify that the widget loads.',
+        'Autoriza tu sitio, instala el fragmento y verifica que el widget cargue.',
+    ],
+    'projectShow.stepAuthorize': ['1. Authorize your website', '1. Autoriza tu sitio web'],
+    'projectShow.stepInstall': ['2. Install the widget', '2. Instala el widget'],
+    'projectShow.stepVerify': ['3. Verify the widget', '3. Verifica el widget'],
+    'projectShow.originAuthorized': ['Origin authorized', 'Origen autorizado'],
+    'projectShow.installInstructions': [
+        'Copy this snippet and add it before the closing body tag on your website.',
+        'Copia este fragmento y agrégalo antes de la etiqueta de cierre body en tu sitio.',
+    ],
+    'projectShow.verifyInstructions': [
+        'Open each authorized website in a new tab. Then refresh the status to see when the widget last loaded.',
+        'Abre cada sitio autorizado en una pestaña nueva. Luego actualiza el estado para ver cuándo cargó el widget por última vez.',
+    ],
+    'projectShow.openWebsite': ['Open website', 'Abrir sitio web'],
+    'projectShow.widgetNotDetected': ['Not detected yet.', 'Todavía no se detectó.'],
+    'projectShow.lastDetected': ['Last detected at', 'Última detección:'],
+    'projectShow.refreshStatus': ['Refresh status', 'Actualizar estado'],
+    'projectShow.refreshingStatus': ['Refreshing…', 'Actualizando…'],
+    'projectShow.statusRefreshed': ['Status refreshed.', 'Estado actualizado.'],
+    'projectShow.statusRefreshFailed': [
+        'Could not refresh the status. Try again.',
+        'No se pudo actualizar el estado. Inténtalo de nuevo.',
+    ],
+    'projectShow.firstFeedbackPending': ['No feedback received yet.', 'Todavía no se recibió ningún comentario.'],
+    'projectShow.firstFeedbackReceived': ['First feedback received.', 'Ya se recibió el primer comentario.'],
+    'projectShow.originDescription': [
+        'Use an exact HTTP or HTTPS origin. Do not include a path or trailing slash. www and non-www are different origins.',
+        'Usa un origen HTTP o HTTPS exacto. No incluyas una ruta ni una barra final. www y el dominio sin www son orígenes distintos.',
+    ],
 } as const;
 
 const en = {
@@ -49,8 +97,6 @@ const en = {
         'Create a project, allow the website origins you trust, and add the feedback loader to your site.',
     'welcome.signIn': 'Owner sign in',
     'auth.ownerSignIn': 'Owner sign in',
-    'auth.welcome': 'Welcome back',
-    'auth.description': 'Sign in to manage your projects and feedback.',
     'auth.email': 'Email',
     'auth.password': 'Password',
     'auth.signIn': 'Sign in',
@@ -104,7 +150,6 @@ const en = {
     'projects.title': 'Projects',
     'projects.description': 'Create a project for each website that will collect feedback.',
     'projects.createTitle': 'Create a project',
-    'projects.createDescription': 'Each project has its own allowed origins and feedback messages.',
     'projects.nameLabel': 'Project name',
     'projects.namePlaceholder': 'e.g. Product website',
     'projects.creating': 'Creating…',
@@ -123,9 +168,6 @@ const en = {
     'projectShow.snippetCopied': 'Snippet copied.',
     'projectShow.clipboardUnavailable': 'Clipboard access is unavailable in this browser.',
     'projectShow.allowedOrigins': 'Allowed website origins',
-    'projectShow.originDescription': 'Use an exact HTTP or HTTPS origin. Do not include a path.',
-    'projectShow.originLabel': 'Website origin',
-    'projectShow.originPlaceholder': 'https://www.example.com',
     'projectShow.adding': 'Adding…',
     'projectShow.addOrigin': 'Add origin',
     'projectShow.allowedOrigin': 'Allowed origin',
@@ -199,7 +241,7 @@ const en = {
     'widget.success': 'Feedback received.',
 } as const;
 
-export type TranslationKey = keyof typeof en | keyof typeof replyMessages;
+export type TranslationKey = keyof typeof en | keyof typeof pairedMessages;
 type CatalogKey = keyof typeof en;
 
 const es: Record<CatalogKey, string> = {
@@ -215,8 +257,6 @@ const es: Record<CatalogKey, string> = {
         'Crea un proyecto, autoriza los orígenes web que consideres confiables y agrega el cargador de comentarios a tu sitio.',
     'welcome.signIn': 'Acceso del propietario',
     'auth.ownerSignIn': 'Acceso del propietario',
-    'auth.welcome': 'Te damos la bienvenida',
-    'auth.description': 'Inicia sesión para administrar tus proyectos y comentarios.',
     'auth.email': 'Correo electrónico',
     'auth.password': 'Contraseña',
     'auth.signIn': 'Iniciar sesión',
@@ -270,7 +310,6 @@ const es: Record<CatalogKey, string> = {
     'projects.title': 'Proyectos',
     'projects.description': 'Crea un proyecto para cada sitio web que recopile comentarios.',
     'projects.createTitle': 'Crear un proyecto',
-    'projects.createDescription': 'Cada proyecto tiene sus propios orígenes autorizados y mensajes.',
     'projects.nameLabel': 'Nombre del proyecto',
     'projects.namePlaceholder': 'p. ej., Sitio web del producto',
     'projects.creating': 'Creando…',
@@ -291,9 +330,6 @@ const es: Record<CatalogKey, string> = {
     'projectShow.snippetCopied': 'Fragmento copiado.',
     'projectShow.clipboardUnavailable': 'El navegador no permite acceder al portapapeles.',
     'projectShow.allowedOrigins': 'Orígenes web autorizados',
-    'projectShow.originDescription': 'Usa un origen HTTP o HTTPS exacto. No incluyas una ruta.',
-    'projectShow.originLabel': 'Origen del sitio web',
-    'projectShow.originPlaceholder': 'https://www.example.com',
     'projectShow.adding': 'Agregando…',
     'projectShow.addOrigin': 'Agregar origen',
     'projectShow.allowedOrigin': 'Origen autorizado',
@@ -478,8 +514,8 @@ export function setLocale(next: Locale, persist = true, storage?: LocaleStorage)
 }
 
 export function translate(key: TranslationKey, locale: Locale): string {
-    if (key in replyMessages) {
-        const messages = replyMessages[key as keyof typeof replyMessages];
+    if (key in pairedMessages) {
+        const messages = pairedMessages[key as keyof typeof pairedMessages];
         return messages[locale === 'en' ? 0 : 1];
     }
 

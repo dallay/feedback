@@ -23,6 +23,7 @@ interface FakeElement {
     src: string;
     title: string;
     hidden: boolean;
+    focusCount: number;
     contentWindow: {
         messages: FakeMessage[];
         postMessage(data: unknown, targetOrigin: string): void;
@@ -31,6 +32,7 @@ interface FakeElement {
     listeners: Map<string, (event: unknown) => void>;
     appendChild(child: FakeElement): void;
     addEventListener(type: string, listener: (event: unknown) => void): void;
+    focus(): void;
     setAttribute(name: string, value: string): void;
 }
 
@@ -42,6 +44,7 @@ function createElement(tagName: string): FakeElement {
         src: '',
         title: '',
         hidden: false,
+        focusCount: 0,
         contentWindow: {
             messages: [],
             postMessage(data, targetOrigin) {
@@ -60,6 +63,9 @@ function createElement(tagName: string): FakeElement {
         setAttribute(name, value) {
             element.attributes.set(name, value);
         },
+        focus() {
+            element.focusCount += 1;
+        },
     };
 
     return element;
@@ -73,7 +79,7 @@ interface LoaderOptions {
 
 function startLoader(fetcher: (...args: unknown[]) => Promise<unknown>, options: LoaderOptions = {}) {
     const elements: FakeElement[] = [];
-    const windowListeners = new Map<string, (event: unknown) => Promise<void>>();
+    const windowListeners = new Map<string, (event: unknown) => void | Promise<void>>();
     const document = {
         currentScript: {
             src: `${applicationOrigin}/feedback-loader.js`,
@@ -108,7 +114,38 @@ function startLoader(fetcher: (...args: unknown[]) => Promise<unknown>, options:
         button,
         iframe,
         onMessage: windowListeners.get('message'),
+        onOpen: windowListeners.get('margindrop:open'),
     };
+}
+
+function createAppearanceContext() {
+    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
+    const { container, iframe, button } = loader;
+    assert.ok(container);
+    assert.ok(iframe);
+    assert.ok(button);
+
+    return { loader, container, iframe, button };
+}
+
+function createWidgetContext() {
+    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
+    const { iframe, button } = loader;
+    assert.ok(iframe);
+    assert.ok(button);
+
+    return { loader, iframe, button };
+}
+
+async function applyAppearance(loader: ReturnType<typeof startLoader>, appearance: Record<string, unknown>) {
+    const iframe = loader.iframe;
+    assert.ok(iframe);
+
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: { type: 'feedback:appearance', appearance },
+    });
 }
 
 void test('initializes the iframe only at the application origin', () => {
@@ -122,6 +159,29 @@ void test('initializes the iframe only at the application origin', () => {
     assert.equal(iframe.contentWindow.messages.length, 1);
     assert.equal(JSON.stringify(iframe.contentWindow.messages[0]?.data), JSON.stringify({ type: 'feedback:init' }));
     assert.equal(iframe.contentWindow.messages[0]?.targetOrigin, applicationOrigin);
+});
+
+void test('records widget presence only after the iframe is ready', async () => {
+    const requests: unknown[][] = [];
+    const loader = startLoader(async (...args) => {
+        requests.push(args);
+        return { ok: true, json: async () => ({}) };
+    });
+    const iframe = loader.iframe;
+    assert.ok(iframe);
+
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: { type: 'feedback:ready' },
+    });
+
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0]?.[0], `${applicationOrigin}/api/widget-presence/42`);
+    const options = requests[0]?.[1] as Record<string, unknown>;
+    assert.equal(options.method, 'POST');
+    assert.equal(options.credentials, 'omit');
+    assert.equal(options.body, undefined);
 });
 
 void test('forwards explicit reply consent to the feedback API', async () => {
@@ -275,32 +335,19 @@ void test('keeps the feedback panel hidden until opened and hides it again when 
 });
 
 void test('applies saved appearance from the expected iframe and application origin', async () => {
-    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
-    const container = loader.container;
-    const iframe = loader.iframe;
-    const button = loader.button;
-    assert.ok(container);
-    assert.ok(iframe);
-    assert.ok(button);
+    const { loader, container, iframe, button } = createAppearanceContext();
 
-    await loader.onMessage?.({
-        source: iframe.contentWindow,
-        origin: applicationOrigin,
-        data: {
-            type: 'feedback:appearance',
-            appearance: {
-                button_label_en: 'Tell us',
-                button_label_es: 'Cuéntanos',
-                button_background_color: '#112233',
-                button_text_color: '#ffffff',
-                button_radius: '8',
-                button_position: 'top-left',
-                panel_background_color: '#eeeeee',
-                panel_text_color: '#101010',
-                panel_accent_color: '#ff5500',
-                panel_width: 420,
-            },
-        },
+    await applyAppearance(loader, {
+        button_label_en: 'Tell us',
+        button_label_es: 'Cuéntanos',
+        button_background_color: '#112233',
+        button_text_color: '#ffffff',
+        button_radius: '8',
+        button_position: 'top-left',
+        panel_background_color: '#eeeeee',
+        panel_text_color: '#101010',
+        panel_accent_color: '#ff5500',
+        panel_width: 420,
     });
 
     assert.equal(button.textContent, 'Tell us');
@@ -392,51 +439,30 @@ void test('rejects unsafe values and renders appearance labels as plain text', a
 });
 
 void test('ignores each invalid style while applying the other valid appearance fields', async () => {
-    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
-    const container = loader.container;
-    const iframe = loader.iframe;
-    const button = loader.button;
-    assert.ok(container);
-    assert.ok(iframe);
-    assert.ok(button);
+    const { loader, container, iframe, button } = createAppearanceContext();
 
-    await loader.onMessage?.({
-        source: iframe.contentWindow,
-        origin: applicationOrigin,
-        data: {
-            type: 'feedback:appearance',
-            appearance: {
-                button_label_en: 'Original label',
-                button_label_es: null,
-                button_background_color: '#112233',
-                button_text_color: '#ffffff',
-                button_radius: '8',
-                button_position: 'top-left',
-                panel_background_color: '#eeeeee',
-                panel_text_color: null,
-                panel_accent_color: null,
-                panel_width: 420,
-            },
-        },
-    });
-    await loader.onMessage?.({
-        source: iframe.contentWindow,
-        origin: applicationOrigin,
-        data: {
-            type: 'feedback:appearance',
-            appearance: {
-                button_label_en: 'Updated label',
-                button_label_es: null,
-                button_background_color: 'url(https://attacker.example/a)',
-                button_text_color: '#010203',
-                button_radius: '30',
-                button_position: 'center',
-                panel_background_color: 'red',
-                panel_text_color: null,
-                panel_accent_color: null,
-                panel_width: 999,
-            },
-        },
+    const initialAppearance = {
+        button_label_en: 'Original label',
+        button_label_es: null,
+        button_background_color: '#112233',
+        button_text_color: '#ffffff',
+        button_radius: '8',
+        button_position: 'top-left',
+        panel_background_color: '#eeeeee',
+        panel_text_color: null,
+        panel_accent_color: null,
+        panel_width: 420,
+    };
+    await applyAppearance(loader, initialAppearance);
+    await applyAppearance(loader, {
+        ...initialAppearance,
+        button_label_en: 'Updated label',
+        button_background_color: 'url(https://attacker.example/a)',
+        button_text_color: '#010203',
+        button_radius: '30',
+        button_position: 'center',
+        panel_background_color: 'red',
+        panel_width: 999,
     });
 
     assert.equal(button.textContent, 'Updated label');
@@ -485,12 +511,8 @@ void test('submits the selected category from the app iframe through the host pa
     });
 });
 
-void test('closes the feedback panel after a successful submission', async () => {
-    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
-    const iframe = loader.iframe;
-    const button = loader.button;
-    assert.ok(iframe);
-    assert.ok(button);
+void test('keeps the feedback panel open after a successful submission', async () => {
+    const { loader, iframe, button } = createWidgetContext();
 
     button.listeners.get('click')?.(undefined);
     assert.equal(iframe.hidden, false);
@@ -501,9 +523,61 @@ void test('closes the feedback panel after a successful submission', async () =>
         data: { type: 'feedback:submit', message: 'A helpful comment.', category: 'praise' },
     });
 
+    assert.equal(iframe.hidden, false);
+    assert.equal(button.textContent, 'Close feedback');
+    assert.equal(button.attributes.get('aria-expanded'), 'true');
+});
+
+void test('opens the widget from the landing page trigger event', () => {
+    const { loader, iframe, button } = createWidgetContext();
+    const trigger = {
+        isConnected: true,
+        focusCount: 0,
+        focus() {
+            this.focusCount += 1;
+        },
+    };
+    loader.onOpen?.({ detail: { trigger } });
+
+    assert.equal(iframe.hidden, false);
+    assert.equal(iframe.focusCount, 1);
+    assert.equal(button.textContent, 'Close feedback');
+    assert.equal(button.attributes.get('aria-expanded'), 'true');
+    assert.equal(JSON.stringify(iframe.contentWindow.messages.at(-1)?.data), JSON.stringify({ type: 'feedback:open' }));
+
+    loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: { type: 'feedback:close' },
+    });
+
     assert.equal(iframe.hidden, true);
-    assert.equal(button.textContent, 'Share feedback');
+    assert.equal(trigger.focusCount, 1);
+    assert.equal(button.focusCount, 0);
+});
+
+void test('closes on a valid widget close request and restores focus to the trigger', async () => {
+    const { loader, iframe, button } = createWidgetContext();
+
+    button.listeners.get('click')?.(undefined);
+    assert.equal(iframe.hidden, false);
+
+    await loader.onMessage?.({
+        source: {},
+        origin: applicationOrigin,
+        data: { type: 'feedback:close' },
+    });
+    assert.equal(iframe.hidden, false);
+
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: { type: 'feedback:close' },
+    });
+
+    assert.equal(iframe.hidden, true);
     assert.equal(button.attributes.get('aria-expanded'), 'false');
+    assert.equal(button.focusCount, 1);
 });
 
 void test('keeps the feedback panel open when a submission fails', async () => {

@@ -25,7 +25,7 @@ Owner-operated feedback inbox: the owner creates projects, registers exact websi
 
 Two surfaces:
 - **Owner app** (`/login`, `/dashboard`, `/projects*`): session auth, `Authenticate` middleware group in `src/routes/web.rs`. No public signup and no default user.
-- **Public widget** (`/feedback-loader.js`, `/embed/{project_id}`, `POST|OPTIONS /api/feedback/{project_id}`): anonymous, no auth.
+- **Public widget** (`/feedback-loader.js`, `/embed/{project_id}`, `POST|OPTIONS /api/feedback/{project_id}`, `POST|OPTIONS /api/widget-presence/{project_id}`): anonymous, no auth.
 
 ## Commands
 
@@ -74,7 +74,7 @@ The loader tests execute `public/feedback-loader.js` in a `node:vm` fake DOM, so
 
 ## Security model (do not weaken)
 
-- `FeedbackOrigin` middleware (`src/http/middleware/mod.rs`) requires an exact `Origin` match against `project_origins` rows, adds CORS headers, and rate-limits submissions to 5/minute per project+IP. Preflight only allows `POST`.
+- `FeedbackOrigin` middleware (`src/http/middleware/mod.rs`) requires an exact `Origin` match against `project_origins` rows and adds CORS headers. Feedback submissions are limited to 5/minute per project+IP. Widget presence updates only `project_origins.last_seen_at` and is limited to 60/minute per project+origin; it stores no visitor data. Presence is advisory, not proof that the widget remains installed. Preflight only allows `POST`.
 - `/embed/{id}` responses use per-project `Content-Security-Policy: frame-ancestors ...` (or `'none'`); `X-Frame-Options` is intentionally absent for embeds and `SAMEORIGIN` elsewhere.
 - Allowed origins are stored as exact strings: scheme + host + port, no path, query, wildcard, trailing slash, or fragment. `localhost` and `127.0.0.1` are different origins.
 - The project ID is public and not a credential; browser Origin checks cannot stop non-browser clients.

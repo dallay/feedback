@@ -140,6 +140,62 @@ async fn preflight_returns_cors_only_for_an_exact_allowed_origin(app: Applicatio
 }
 
 #[laravel::test]
+async fn widget_presence_records_only_an_exact_allowed_origin(app: Application) -> laravel::Result<()> {
+    let project = Project::factory().create().await?;
+    let origin = create!(ProjectOrigin {
+        project_id: project.id,
+        origin: "https://customer.example",
+    })
+    .await?;
+    let path = format!("/api/widget-presence/{}", project.id);
+
+    app.post(&path)
+        .header("origin", "https://customer.example")
+        .await
+        .assert_no_content()
+        .assert_header("access-control-allow-origin", "https://customer.example");
+
+    app.assert_database_has("project_origins", json!({ "id": origin.id }))
+        .await;
+    app.assert_database_missing("project_origins", json!({ "id": origin.id, "last_seen_at": null }))
+        .await;
+
+    app.post(&path)
+        .header("origin", "https://attacker.example")
+        .await
+        .assert_status(403)
+        .assert_header_missing("access-control-allow-origin");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn widget_presence_has_a_rate_limit_separate_from_feedback_submissions(app: Application) -> laravel::Result<()> {
+    let project = Project::factory().create().await?;
+    let origin = "https://customer.example";
+    create!(ProjectOrigin {
+        project_id: project.id,
+        origin,
+    })
+    .await?;
+
+    for _ in 0..5 {
+        app.post(format!("/api/feedback/{}", project.id))
+            .header("origin", origin)
+            .json(json!({ "message": "Rate limit setup", "category": "bug" }))
+            .await
+            .assert_created();
+    }
+
+    app.post(format!("/api/widget-presence/{}", project.id))
+        .header("origin", origin)
+        .await
+        .assert_no_content();
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn loader_script_is_served_as_javascript(app: Application) {
     app.get("/feedback-loader.js")
         .await
