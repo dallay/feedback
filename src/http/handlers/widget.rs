@@ -8,7 +8,7 @@ use serde_json::json;
 use crate::feedback::domain::reproduction_context::{ReproductionContext, Viewport};
 use crate::feedback::infrastructure::postgres_workspace;
 use crate::models::{Feedback, Project, ProjectOrigin};
-use crate::services::widget_scope::WidgetScope;
+use crate::services::widget_scope::{WidgetScope, with_public_project};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -51,15 +51,21 @@ impl From<ReproductionContextInput> for ReproductionContext {
 }
 
 pub async fn embed(Params(project_id): Params<u64>) -> laravel::Result<Response> {
-    let project = Project::first_where(Project::id.eq(project_id) & Project::workspace_id.is_not_null())
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
-    let origins = ProjectOrigin::query()
-        .filter(ProjectOrigin::project_id.eq(project.id))
-        .order_by(ProjectOrigin::origin.asc())
-        .get()
-        .await?;
-    let allowed_origins = origins.iter().map(|origin| origin.origin.clone()).collect::<Vec<_>>();
+    let (project, allowed_origins) = with_public_project(project_id, async || {
+        let project = Project::first_where(Project::id.eq(project_id) & Project::workspace_id.is_not_null())
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+        let origins = ProjectOrigin::query()
+            .filter(ProjectOrigin::project_id.eq(project.id))
+            .order_by(ProjectOrigin::origin.asc())
+            .get()
+            .await?;
+        Ok((
+            project,
+            origins.into_iter().map(|origin| origin.origin).collect::<Vec<_>>(),
+        ))
+    })
+    .await?;
     let ancestors = allowed_origins.iter().map(String::as_str).collect::<Vec<_>>();
     let frame_ancestors = if ancestors.is_empty() {
         "frame-ancestors 'none'".to_owned()
