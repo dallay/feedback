@@ -10,10 +10,19 @@ if (!projectId) {
     throw new Error('E2E_PROJECT_ID must be set by the synthetic database seed.');
 }
 
-function hostUrl(origin, widgetProjectId = projectId) {
+function hostUrl(origin, widgetProjectId = projectId, options = {}) {
     const url = new URL('/', origin);
     url.searchParams.set('appUrl', appUrl);
     url.searchParams.set('projectId', widgetProjectId);
+    if (options.pagePath) {
+        url.searchParams.set('pagePath', options.pagePath);
+    }
+    if (options.routeTemplate) {
+        url.searchParams.set('routeTemplate', options.routeTemplate);
+    }
+    if (options.appVersion) {
+        url.searchParams.set('appVersion', options.appVersion);
+    }
     return url.toString();
 }
 
@@ -22,7 +31,13 @@ test('allowed widget submissions reach the owner inbox and other origins are rej
     const disallowedMessage = `Disallowed widget submission ${randomUUID()}`;
 
     await page.addInitScript(() => window.localStorage.setItem('feedback.locale', 'en'));
-    await page.goto(hostUrl(allowedOrigin));
+    await page.goto(
+        hostUrl(allowedOrigin, projectId, {
+            pagePath: '/account/123?token=private#settings',
+            routeTemplate: '/account/:accountId',
+            appVersion: '2.4.1',
+        }),
+    );
 
     const widgetToggle = page.locator('button[aria-expanded]');
     await expect(widgetToggle).toHaveAccessibleName('Share feedback');
@@ -40,12 +55,19 @@ test('allowed widget submissions reach the owner inbox and other origins are rej
     await expect(widget.locator('dialog')).toBeVisible();
     await widget.getByRole('combobox').click();
     await widget.getByRole('option', { name: 'Bug', exact: true }).click();
+    const contextToggle = widget.getByRole('checkbox', { name: 'Include reproduction context' });
+    await expect(contextToggle).not.toBeChecked();
+    await contextToggle.check();
+    await expect(widget.getByText('/account/:accountId', { exact: true })).toBeVisible();
+    await expect(widget.getByText('2.4.1', { exact: true })).toBeVisible();
     await widget.getByLabel('Message').fill(allowedMessage);
 
     let simulatedFailures = 0;
+    let forwardedContext;
     await page.route(`${appUrl}/api/feedback/${projectId}`, async (route) => {
         if (route.request().method() === 'POST' && simulatedFailures === 0) {
             simulatedFailures += 1;
+            forwardedContext = route.request().postDataJSON().reproduction_context;
             await route.fulfill({
                 status: 503,
                 contentType: 'application/json',
@@ -63,6 +85,11 @@ test('allowed widget submissions reach the owner inbox and other origins are rej
     );
     await widget.getByRole('button', { name: 'Send feedback' }).click();
     expect((await failedSubmission).status()).toBe(503);
+    expect(forwardedContext).toMatchObject({
+        page_path: '/account/:accountId',
+        app_version: '2.4.1',
+        viewport: { width: 1300, height: 700 },
+    });
     await expect(widget.getByRole('alert')).toBeVisible();
     await expect(widget.getByLabel('Message')).toHaveValue(allowedMessage);
     await expect(widget.getByRole('combobox')).toHaveText('Bug');
@@ -88,6 +115,14 @@ test('allowed widget submissions reach the owner inbox and other origins are rej
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page).toHaveURL(`${appUrl}/dashboard`);
     await expect(page.getByText(allowedMessage, { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Close tour' }).click();
+    const feedbackRow = page.getByRole('row').filter({ hasText: allowedMessage });
+    await feedbackRow.getByRole('link', { name: 'Open triage' }).click();
+    await expect(page.getByText('Reproduction context', { exact: true })).toBeVisible();
+    await expect(page.getByText('/account/:accountId', { exact: true })).toBeVisible();
+    await expect(page.getByText('2.4.1', { exact: true })).toBeVisible();
+    await expect(page.getByText('token=private')).toHaveCount(0);
+    await expect(page.getByText('/account/123', { exact: true })).toHaveCount(0);
 
     const disallowedPage = await page.context().newPage();
     const embedResponse = disallowedPage.waitForResponse((response) =>
@@ -128,6 +163,35 @@ test('allowed widget submissions reach the owner inbox and other origins are rej
     await expect(page.getByText(allowedMessage, { exact: true })).toBeVisible();
     await expect(page.getByText(disallowedMessage, { exact: true })).toHaveCount(0);
     await disallowedPage.close();
+});
+
+test('legacy embeds can omit optional reproduction context and still submit text', async ({ page }) => {
+    const message = `Text-only widget submission ${randomUUID()}`;
+
+    await page.addInitScript(() => window.localStorage.setItem('feedback.locale', 'en'));
+    await page.goto(hostUrl(allowedOrigin));
+    await page.getByRole('button', { name: 'Share feedback' }).click();
+    const widget = page.frameLocator('iframe[title="Share feedback"]');
+    await widget.getByRole('combobox').click();
+    await widget.getByRole('option', { name: 'Bug', exact: true }).click();
+
+    const contextToggle = widget.getByRole('checkbox', { name: 'Include reproduction context' });
+    await contextToggle.check();
+    await expect(widget.getByText('Approximate viewport', { exact: true })).toBeVisible();
+    await contextToggle.uncheck();
+
+    await widget.getByLabel('Message').fill(message);
+    const request = page.waitForRequest(
+        (candidate) => candidate.url() === `${appUrl}/api/feedback/${projectId}` && candidate.method() === 'POST',
+    );
+    const response = page.waitForResponse(
+        (candidate) =>
+            candidate.url() === `${appUrl}/api/feedback/${projectId}` && candidate.request().method() === 'POST',
+    );
+    await widget.getByRole('button', { name: 'Send feedback' }).click();
+
+    expect((await response).status()).toBe(201);
+    expect((await request).postDataJSON()).not.toHaveProperty('reproduction_context');
 });
 
 test('owner guided tour keeps its popover within a mobile viewport', async ({ page }) => {

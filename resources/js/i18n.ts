@@ -3,6 +3,16 @@ import { ref } from 'vue';
 export type Locale = 'en' | 'es';
 export type LocaleStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
+const reproductionContextLabels = {
+    pagePath: ['Page path', 'Ruta de la página'],
+    pathOmitted: [
+        'Omitted because this route has dynamic segments.',
+        'Omitida porque esta ruta tiene segmentos dinámicos.',
+    ],
+    appVersion: ['App version', 'Versión de la aplicación'],
+    viewport: ['Approximate viewport', 'Tamaño aproximado de la ventana'],
+} as const;
+
 const pairedMessages = {
     'workspaces.title': ['Workspaces', 'Espacios de trabajo'],
     'workspaces.description': [
@@ -80,9 +90,14 @@ const pairedMessages = {
     'projectShow.stepVerify': ['3. Verify the widget', '3. Verifica el widget'],
     'projectShow.originAuthorized': ['Origin authorized', 'Origen autorizado'],
     'projectShow.installInstructions': [
-        'Copy this snippet and add it before the closing body tag on your website.',
-        'Copia este fragmento y agrégalo antes de la etiqueta de cierre body en tu sitio.',
+        'Copy this snippet and add it before the closing body tag. Optional: set data-app-version="2.4.1" and data-route-template="/projects/:projectId" on the script; dynamic paths are omitted unless you configure a safe template.',
+        'Copia este fragmento y agrégalo antes de la etiqueta de cierre body. Opcional: define data-app-version="2.4.1" y data-route-template="/projects/:projectId" en el script; las rutas dinámicas se omiten si no configuras una plantilla segura.',
     ],
+    'feedback.reproductionContext': ['Reproduction context', 'Contexto de reproducción'],
+    'feedback.reproductionPagePath': reproductionContextLabels.pagePath,
+    'feedback.reproductionPathOmitted': reproductionContextLabels.pathOmitted,
+    'feedback.reproductionAppVersion': reproductionContextLabels.appVersion,
+    'feedback.reproductionViewport': reproductionContextLabels.viewport,
     'projectShow.verifyInstructions': [
         'Open each authorized website in a new tab. Then refresh the status to see when the widget last loaded.',
         'Abre cada sitio autorizado en una pestaña nueva. Luego actualiza el estado para ver cuándo cargó el widget por última vez.',
@@ -293,6 +308,16 @@ const en = {
     'widget.emailPlaceholder': 'you@example.com',
     'widget.replyConsent': 'I would like a reply by email.',
     'widget.replyConsentDescription': 'To request a reply, enter your email. You can submit feedback without it.',
+    'widget.contextInclude': 'Include reproduction context',
+    'widget.contextDescription':
+        'We read this only when you opt in. We show a safe page path, configured app version, and approximate viewport. We never collect cookies, browser storage, console output, or page contents.',
+    'widget.contextLoading': 'Loading context preview…',
+    'widget.contextUnavailable': 'Context is unavailable. Turn this option off to submit without it.',
+    'widget.contextPreview': 'Context preview',
+    'widget.contextPagePath': reproductionContextLabels.pagePath[0],
+    'widget.contextPathOmitted': reproductionContextLabels.pathOmitted[0],
+    'widget.contextAppVersion': reproductionContextLabels.appVersion[0],
+    'widget.contextViewport': reproductionContextLabels.viewport[0],
     'widget.replyEmailRequired': 'Enter your email address to request a reply.',
     'widget.submitFailed': 'Submission failed',
     'widget.sending': 'Sending…',
@@ -456,6 +481,16 @@ const es: Record<CatalogKey, string> = {
     'widget.replyConsent': 'Quiero recibir una respuesta por correo electrónico.',
     'widget.replyConsentDescription':
         'Para solicitar una respuesta, escribe tu correo. Puedes enviar comentarios sin ese dato.',
+    'widget.contextInclude': 'Incluir contexto de reproducción',
+    'widget.contextDescription':
+        'Solo lo leemos si eliges incluirlo. Mostramos una ruta segura, la versión configurada y el tamaño aproximado de la ventana. Nunca recopilamos cookies, almacenamiento del navegador, consola ni contenido de la página.',
+    'widget.contextLoading': 'Cargando vista previa del contexto…',
+    'widget.contextUnavailable': 'El contexto no está disponible. Desactiva esta opción para enviar el reporte sin él.',
+    'widget.contextPreview': 'Vista previa del contexto',
+    'widget.contextPagePath': reproductionContextLabels.pagePath[1],
+    'widget.contextPathOmitted': reproductionContextLabels.pathOmitted[1],
+    'widget.contextAppVersion': reproductionContextLabels.appVersion[1],
+    'widget.contextViewport': reproductionContextLabels.viewport[1],
     'widget.replyEmailRequired': 'Escribe tu correo electrónico para solicitar una respuesta.',
     'widget.submitFailed': 'No se pudo enviar',
     'widget.sending': 'Enviando…',
