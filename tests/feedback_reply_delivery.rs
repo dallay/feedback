@@ -381,3 +381,109 @@ async fn reply_jobs_cannot_cross_workspaces_and_old_jobs_are_legacy_only(app: Ap
 
     Ok(())
 }
+
+#[laravel::test]
+async fn reply_queue_jobs_run_under_restricted_postgres_role(app: Application) -> laravel::Result<()> {
+    use app::jobs::SendFeedbackReply;
+    use laravel::db::col;
+
+    let connection = db::default_connection()?;
+    if connection.driver() != db::Driver::Postgres {
+        return Ok(());
+    }
+
+    let north = app::testing::legacy_project().await?;
+    let south_id = db::table("workspaces")
+        .insert_get_id(values! { slug: "south", name: "South" }, "id")
+        .await? as u64;
+    let south = create!(app::models::Project {
+        name: "South project",
+        workspace_id: Some(south_id)
+    })
+    .await?;
+    let north_reply = create_feedback_reply(north.id, true, Some("visitor@example.com")).await?;
+    let south_reply = create_feedback_reply(south.id, true, Some("visitor@example.com")).await?;
+    let withheld_reply = create_feedback_reply(south.id, false, Some("visitor@example.com")).await?;
+    for (reply, workspace_id) in [
+        (&north_reply, north.workspace_id.expect("legacy workspace")),
+        (&south_reply, south_id),
+        (&withheld_reply, south_id),
+    ] {
+        db::table("feedbacks")
+            .filter(col("id").eq(reply.feedback_id))
+            .update(values! { workspace_id: workspace_id })
+            .await?;
+        db::table("feedback_replies")
+            .filter(col("id").eq(reply.id))
+            .update(values! { workspace_id: workspace_id })
+            .await?;
+    }
+    let transport = Arc::new(StubReplyTransport::new(false));
+    let _mailer = app.swap(FeedbackReplyMailer::new(transport.clone()));
+
+    assert_eq!(db::table("feedback_replies").count().await?, 3);
+    connection
+        .query(include_str!("fixtures/reply_worker_role.sql"))
+        .unprepared()
+        .await?;
+    let role = connection.query("SELECT current_user::text").scalar::<String>().await?;
+    assert_eq!(role.as_deref(), Some("feedback_reply_worker_test"));
+
+    // Dispatches use the inline test queue and enter the actual job handler.
+    SendFeedbackReply {
+        feedback_reply_id: south_reply.id,
+        workspace_id: north.workspace_id,
+    }
+    .dispatch()
+    .await?;
+    SendFeedbackReply::__restore(json!({ "feedback_reply_id": south_reply.id }))
+        .await?
+        .dispatch()
+        .await?;
+    SendFeedbackReply {
+        feedback_reply_id: withheld_reply.id,
+        workspace_id: Some(south_id),
+    }
+    .dispatch()
+    .await?;
+    assert!(transport.sent.lock().unwrap().is_empty());
+
+    SendFeedbackReply::__restore(json!({ "feedback_reply_id": north_reply.id }))
+        .await?
+        .dispatch()
+        .await?;
+    assert_eq!(transport.sent.lock().unwrap().len(), 1);
+    for _ in 0..2 {
+        SendFeedbackReply {
+            feedback_reply_id: south_reply.id,
+            workspace_id: Some(south_id),
+        }
+        .dispatch()
+        .await?;
+    }
+    assert_eq!(transport.sent.lock().unwrap().len(), 2);
+
+    let active = connection
+        .query("SELECT coalesce(current_setting('app.workspace_id', true), '')")
+        .scalar::<String>()
+        .await?;
+    assert_eq!(active.as_deref(), Some(""));
+    for table in ["projects", "feedbacks", "feedback_replies"] {
+        assert_eq!(db::table(table).count().await?, 0, "unscoped read from {table}");
+    }
+
+    connection.query("RESET ROLE").unprepared().await?;
+    for reply in [&north_reply, &south_reply] {
+        app.assert_database_has(
+            "feedback_replies",
+            json!({ "id": reply.id, "status": "sent", "delivery_attempts": 1, "provider_message_id": "provider-message-42" }),
+        )
+        .await;
+    }
+    app.assert_database_has(
+        "feedback_replies",
+        json!({ "id": withheld_reply.id, "status": "failed", "delivery_attempts": 0 }),
+    )
+    .await;
+    Ok(())
+}
