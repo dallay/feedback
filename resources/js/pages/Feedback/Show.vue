@@ -20,6 +20,7 @@ import {
     type FeedbackReplyStatus,
     type FeedbackStatus,
     type FeedbackStatusEvent,
+    type ReproductionContext,
 } from '@/types/feedback';
 import { formatDate, t, type TranslationKey } from '@/i18n';
 import { useWorkspacePath } from '@/workspaces/paths';
@@ -29,6 +30,7 @@ const workspacePath = useWorkspacePath();
 const props = defineProps<{
     projectName: string;
     feedback: FeedbackMessage;
+    reproductionContext: ReproductionContext | null;
     canonicalFeedbackId: number;
     duplicateCount: number;
     relatedFeedback: RelatedFeedback[];
@@ -245,6 +247,34 @@ function categoryLabel(category: FeedbackCategory | null): string {
                         <ToggleGroupItem :value="FEEDBACK_STATUS.Resolved">{{ t('status.resolved') }}</ToggleGroupItem>
                     </ToggleGroup>
                 </CardFooter>
+            </Card>
+
+            <Card v-if="props.reproductionContext">
+                <CardHeader>
+                    <CardTitle>{{ t('feedback.reproductionContext') }}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                    <dl class="grid gap-4 text-sm sm:grid-cols-2">
+                        <div>
+                            <dt class="font-medium">{{ t('feedback.reproductionPagePath') }}</dt>
+                            <dd v-if="props.reproductionContext.page_path" class="break-all">
+                                {{ props.reproductionContext.page_path }}
+                            </dd>
+                            <dd v-else>{{ t('feedback.reproductionPathOmitted') }}</dd>
+                        </div>
+                        <div v-if="props.reproductionContext.app_version">
+                            <dt class="font-medium">{{ t('feedback.reproductionAppVersion') }}</dt>
+                            <dd class="break-all">{{ props.reproductionContext.app_version }}</dd>
+                        </div>
+                        <div v-if="props.reproductionContext.viewport">
+                            <dt class="font-medium">{{ t('feedback.reproductionViewport') }}</dt>
+                            <dd>
+                                {{ props.reproductionContext.viewport.width }} ×
+                                {{ props.reproductionContext.viewport.height }} px
+                            </dd>
+                        </div>
+                    </dl>
+                </CardContent>
             </Card>
 
             <Card>

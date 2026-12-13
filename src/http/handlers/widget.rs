@@ -5,6 +5,7 @@ use laravel::routing::Params;
 use laravel::validation::ValidRequest;
 use serde_json::json;
 
+use crate::feedback::domain::reproduction_context::{ReproductionContext, Viewport};
 use crate::feedback::infrastructure::postgres_workspace;
 use crate::models::{Feedback, Project, ProjectOrigin};
 use crate::services::widget_scope::WidgetScope;
@@ -18,6 +19,35 @@ pub struct SubmitFeedback {
     #[validate(email, max_length(254))]
     pub email: Option<String>,
     pub reply_consent: Option<bool>,
+    pub reproduction_context: Option<ReproductionContextInput>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct ReproductionContextInput {
+    pub page_path: Option<String>,
+    pub app_version: Option<String>,
+    pub viewport: Option<ViewportInput>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct ViewportInput {
+    pub width: u16,
+    pub height: u16,
+}
+
+impl From<ReproductionContextInput> for ReproductionContext {
+    fn from(input: ReproductionContextInput) -> Self {
+        Self {
+            page_path: input.page_path,
+            app_version: input.app_version,
+            viewport: input.viewport.map(|viewport| Viewport {
+                width: viewport.width,
+                height: viewport.height,
+            }),
+        }
+    }
 }
 
 pub async fn embed(Params(project_id): Params<u64>) -> laravel::Result<Response> {
@@ -99,11 +129,20 @@ pub async fn submit(Params(project_id): Params<u64>, input: ValidRequest<SubmitF
         laravel::validation::invalid!(email => "Provide a valid email address to request a reply.");
     }
 
+    let reproduction_context = form.reproduction_context.map(ReproductionContext::from);
+    if reproduction_context
+        .as_ref()
+        .is_some_and(|context| form.category.as_deref() != Some("bug") || !context.is_valid())
+    {
+        laravel::validation::invalid!(reproduction_context => "Choose a safe reproduction context for a bug report.");
+    }
+
     let reply_consent_at = if form.reply_consent == Some(true) {
         Some(laravel::now())
     } else {
         None
     };
+    let reproduction_context = reproduction_context.filter(|context| !context.is_empty());
     postgres_workspace::transaction(scope.workspace_id, async || {
         scope.lock(origin).await?;
         create!(Feedback {
@@ -113,6 +152,20 @@ pub async fn submit(Params(project_id): Params<u64>, input: ValidRequest<SubmitF
             category: form.category,
             email: form.email.filter(|email| !email.is_empty()),
             reply_consent_at,
+            reproduction_path: reproduction_context
+                .as_ref()
+                .and_then(|context| context.page_path.clone()),
+            reproduction_app_version: reproduction_context
+                .as_ref()
+                .and_then(|context| context.app_version.clone()),
+            reproduction_viewport_width: reproduction_context
+                .as_ref()
+                .and_then(|context| context.viewport.as_ref())
+                .map(|viewport| i32::from(viewport.width)),
+            reproduction_viewport_height: reproduction_context
+                .as_ref()
+                .and_then(|context| context.viewport.as_ref())
+                .map(|viewport| i32::from(viewport.height)),
             status: "new",
         })
         .await?;

@@ -111,6 +111,7 @@ pub(crate) async fn show(
         })
         .await?;
     let duplicate_count = related_feedback.len() + 1;
+    let reproduction_context = feedback.reproduction_context();
     let can_reply =
         feedback.reply_consent_at.is_some() && feedback.email.as_deref().is_some_and(|email| !email.trim().is_empty());
     let reply_subject = can_reply.then(|| feedback_reply_subject(&feedback.message));
@@ -120,6 +121,7 @@ pub(crate) async fn show(
         props! {
             projectName => project.name,
             feedback,
+            reproductionContext => reproduction_context,
             canonicalFeedbackId => canonical_feedback_id,
             duplicateCount => duplicate_count,
             relatedFeedback => related_feedback,
