@@ -77,83 +77,82 @@ function categoryLabel(category: FeedbackCategory | null): string {
             <EmptyDescription>{{ t('feedback.emptyDescription') }}</EmptyDescription>
         </EmptyHeader>
     </Empty>
-    <p v-if="messages.length > 0" id="feedback-table-scroll-help" class="text-xs text-muted-foreground md:hidden">
-        {{ t('feedback.tableScrollHint') }}
-    </p>
-    <Table
+    <section
         v-if="messages.length > 0"
-        tabindex="0"
-        role="region"
         :aria-label="t('feedback.tableTitle')"
         aria-describedby="feedback-table-scroll-help"
-        class="min-w-[64rem]"
     >
-        <TableCaption class="sr-only">{{ t('feedback.tableTitle') }}</TableCaption>
-        <TableHeader>
-            <TableRow class="hover:bg-transparent">
-                <TableHead scope="col" class="w-36">{{ t('feedback.table.date') }}</TableHead>
-                <TableHead scope="col" class="min-w-80">{{ t('feedback.table.message') }}</TableHead>
-                <TableHead scope="col" class="w-36">{{ t('feedback.table.category') }}</TableHead>
-                <TableHead scope="col" class="w-72">{{ t('feedback.table.status') }}</TableHead>
-                <TableHead v-if="showProject" scope="col" class="w-28">
-                    {{ t('feedback.table.project') }}
-                </TableHead>
-                <TableHead scope="col" class="w-36">{{ t('feedback.table.actions') }}</TableHead>
-            </TableRow>
-        </TableHeader>
-        <TableBody>
-            <TableRow v-for="message in messages" :key="message.id">
-                <TableCell class="align-top">
-                    <time :datetime="message.created_at">{{ formatDate(message.created_at) }}</time>
-                </TableCell>
-                <TableCell class="min-w-80 max-w-xl whitespace-normal">
-                    <div class="flex flex-col gap-1">
-                        <p class="break-all text-xs font-medium text-muted-foreground">
-                            {{ message.email || t('feedback.anonymous') }}
-                        </p>
-                        <p class="whitespace-pre-wrap break-words leading-6">{{ message.message }}</p>
-                    </div>
-                </TableCell>
-                <TableCell class="align-top">
-                    <Badge variant="outline">{{ categoryLabel(message.category) }}</Badge>
-                </TableCell>
-                <TableCell class="align-top">
-                    <div class="flex flex-col items-start gap-2">
-                        <Badge :variant="statusVariant(message.status)">{{ statusLabel(message.status) }}</Badge>
-                        <ToggleGroup
-                            type="single"
-                            variant="outline"
-                            size="sm"
-                            :model-value="message.status"
-                            :aria-label="`${t('feedback.statusFor')} ${message.id}`"
-                            @update:model-value="updateStatus(message.id, $event)"
-                        >
-                            <ToggleGroupItem :value="FEEDBACK_STATUS.New">{{ t('status.new') }}</ToggleGroupItem>
-                            <ToggleGroupItem :value="FEEDBACK_STATUS.InProgress">{{
-                                t('status.inProgress')
-                            }}</ToggleGroupItem>
-                            <ToggleGroupItem :value="FEEDBACK_STATUS.Resolved">{{
-                                t('status.resolved')
-                            }}</ToggleGroupItem>
-                        </ToggleGroup>
-                    </div>
-                </TableCell>
-                <TableCell v-if="showProject" class="align-top">
-                    {{ message.project_id }}
-                </TableCell>
-                <TableCell class="align-top">
-                    <Button as-child variant="ghost" size="sm">
-                        <Link
-                            :href="`/projects/${message.project_id}/feedback/${message.id}`"
-                            :aria-label="`${t('feedback.openTriage')}: ${message.id}`"
-                        >
-                            {{ t('feedback.openTriage') }}
-                        </Link>
-                    </Button>
-                </TableCell>
-            </TableRow>
-        </TableBody>
-    </Table>
+        <p id="feedback-table-scroll-help" class="text-xs text-muted-foreground md:hidden">
+            {{ t('feedback.tableScrollHint') }}
+        </p>
+        <Table class="min-w-[64rem]">
+            <TableCaption class="sr-only">{{ t('feedback.tableTitle') }}</TableCaption>
+            <TableHeader>
+                <TableRow class="hover:bg-transparent">
+                    <TableHead scope="col" class="w-36">{{ t('feedback.table.date') }}</TableHead>
+                    <TableHead scope="col" class="min-w-80">{{ t('feedback.table.message') }}</TableHead>
+                    <TableHead scope="col" class="w-36">{{ t('feedback.table.category') }}</TableHead>
+                    <TableHead scope="col" class="w-72">{{ t('feedback.table.status') }}</TableHead>
+                    <TableHead v-if="showProject" scope="col" class="w-28">
+                        {{ t('feedback.table.project') }}
+                    </TableHead>
+                    <TableHead scope="col" class="w-36">{{ t('feedback.table.actions') }}</TableHead>
+                </TableRow>
+            </TableHeader>
+            <TableBody>
+                <TableRow v-for="message in messages" :key="message.id">
+                    <TableCell class="align-top">
+                        <time :datetime="message.created_at">{{ formatDate(message.created_at) }}</time>
+                    </TableCell>
+                    <TableCell class="min-w-80 max-w-xl whitespace-normal">
+                        <div class="flex flex-col gap-1">
+                            <p class="break-all text-xs font-medium text-muted-foreground">
+                                {{ message.email || t('feedback.anonymous') }}
+                            </p>
+                            <p class="whitespace-pre-wrap break-words leading-6">{{ message.message }}</p>
+                        </div>
+                    </TableCell>
+                    <TableCell class="align-top">
+                        <Badge variant="outline">{{ categoryLabel(message.category) }}</Badge>
+                    </TableCell>
+                    <TableCell class="align-top">
+                        <div class="flex flex-col items-start gap-2">
+                            <Badge :variant="statusVariant(message.status)">{{ statusLabel(message.status) }}</Badge>
+                            <ToggleGroup
+                                type="single"
+                                variant="outline"
+                                size="sm"
+                                :model-value="message.status"
+                                :aria-label="`${t('feedback.statusFor')} ${message.id}`"
+                                @update:model-value="updateStatus(message.id, $event)"
+                            >
+                                <ToggleGroupItem :value="FEEDBACK_STATUS.New">{{ t('status.new') }}</ToggleGroupItem>
+                                <ToggleGroupItem :value="FEEDBACK_STATUS.InProgress">{{
+                                    t('status.inProgress')
+                                }}</ToggleGroupItem>
+                                <ToggleGroupItem :value="FEEDBACK_STATUS.Resolved">{{
+                                    t('status.resolved')
+                                }}</ToggleGroupItem>
+                            </ToggleGroup>
+                        </div>
+                    </TableCell>
+                    <TableCell v-if="showProject" class="align-top">
+                        {{ message.project_id }}
+                    </TableCell>
+                    <TableCell class="align-top">
+                        <Button as-child variant="ghost" size="sm">
+                            <Link
+                                :href="`/projects/${message.project_id}/feedback/${message.id}`"
+                                :aria-label="`${t('feedback.openTriage')}: ${message.id}`"
+                            >
+                                {{ t('feedback.openTriage') }}
+                            </Link>
+                        </Button>
+                    </TableCell>
+                </TableRow>
+            </TableBody>
+        </Table>
+    </section>
     <nav
         v-if="pagination.lastPage > 1"
         class="flex flex-wrap items-center justify-between gap-3"

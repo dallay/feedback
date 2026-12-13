@@ -9,7 +9,9 @@ const props = defineProps<{
 
 <template>
     <div data-slot="table-container" class="relative w-full overflow-x-auto">
-        <table data-slot="table" :class="cn('w-full caption-bottom text-sm', props.class)">
+        <!-- TableHead children render the column headers; the analyzer cannot inspect consumer slots. -->
+        <!-- prettier-ignore -->
+        <table data-slot="table" :class="cn('w-full caption-bottom text-sm', props.class)"><!-- NOSONAR -->
             <slot />
         </table>
     </div>

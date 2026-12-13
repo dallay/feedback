@@ -22,7 +22,7 @@ const projectsAreActive = computed(() => page.url.startsWith('/projects') && !pa
             <BrandMark />
         </Link>
         <nav :aria-label="t('nav.main')">
-            <ul role="list" class="grid grid-cols-2 gap-2 md:flex md:flex-col">
+            <ul class="grid grid-cols-2 gap-2 md:flex md:flex-col">
                 <li>
                     <Link
                         href="/dashboard"
