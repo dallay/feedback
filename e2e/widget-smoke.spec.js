@@ -130,6 +130,33 @@ test('allowed widget submissions reach the owner inbox and other origins are rej
     await disallowedPage.close();
 });
 
+test('owner guided tour keeps its popover within a mobile viewport', async ({ page }) => {
+    await page.addInitScript(() => window.localStorage.setItem('feedback.locale', 'en'));
+    await page.goto(`${appUrl}/login`);
+    await page.getByLabel('Email').fill('ci-owner@example.com');
+    await page.getByLabel('Password').fill('ci-e2e-password');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page).toHaveURL(`${appUrl}/dashboard`);
+
+    const popover = page.locator('.driver-popover');
+    await expect(popover).toBeVisible();
+    await page.locator('.driver-popover-next-btn').click();
+    await expect(page).toHaveURL(/\/projects$/);
+    await page.locator('.driver-popover-next-btn').click();
+    await expect(page).toHaveURL(/\/projects\/\d+$/);
+    await expect(popover).toContainText('Set up the widget');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect
+        .poll(async () =>
+            popover.evaluate((element) => {
+                const { left, right } = element.getBoundingClientRect();
+
+                return left >= 0 && right <= document.documentElement.clientWidth;
+            }),
+        )
+        .toBe(true);
+});
+
 test('owner triage does not offer a reply shortcut for an address without consent', async ({ page }) => {
     const message = `Email without reply consent ${randomUUID()}`;
     const email = 'no-consent@example.com';
@@ -154,6 +181,11 @@ test('owner triage does not offer a reply shortcut for an address without consen
     await page.getByLabel('Email').fill('ci-owner@example.com');
     await page.getByLabel('Password').fill('ci-e2e-password');
     await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page).toHaveURL(`${appUrl}/dashboard`);
+    const closeTour = page.getByRole('button', { name: 'Close tour' });
+    await expect(closeTour).toBeVisible();
+    await closeTour.click();
+
     const feedbackRow = page.getByRole('row').filter({ hasText: message });
     await expect(feedbackRow).toBeVisible();
     await expect(feedbackRow.getByRole('link', { name: 'Reply by email' })).toHaveCount(0);
