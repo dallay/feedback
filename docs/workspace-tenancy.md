@@ -387,13 +387,37 @@ users sign in and reopen the same email; email-only links may instead
 create a new member as described above. There is still no public signup
 without an invitation.
 
-For staging, first configure a restricted test sender and named Resend
-credential in the staging web service and disable click tracking so the
-provider does not rewrite the bearer URL. Keep the production flag false;
-the deployment manifest does not grant mail credentials to the production
-web service. HTTP tests fake mail and verify the link and recipient.
+Keep the production flag false. The original synchronous delivery in this
+phase is superseded by the worker-only design below. Staging must use a
+restricted sender and disable click tracking so the bearer URL is not rewritten. HTTP tests fake mail and verify the link and recipient.
 Playwright uses a debug-only test seed so it checks the real screens and
 the real enrollment transaction without touching a provider. CI attaches
 default-off, owner and mobile recipient screenshots to the invitation
 evidence artifact. A staging smoke with the real provider, production-like
 roles, queue, and rollback is still required before onboarding anyone.
+
+## Phase 4d: send from the queue worker
+
+The web process persists an invitation request and dispatches a database
+job containing only the invitation ID. It does not create a bearer link
+or call a provider. The default and named invitation connections must both use the database
+queue; an inline or discard queue is rejected. Keep the web
+service without the Resend credential or outbound mail network.
+
+The worker makes a single, scoped claim before minting the token; the
+digest is stored and the raw token lives only in the sending process.
+Provider I/O runs after the claim commits. Repeated jobs do not resend.
+If the provider result is ambiguous or a worker dies mid-send, the next
+attempt records delivery as unconfirmed and invalidates the unused link.
+A late provider result cannot undo a revocation or redemption. If the
+request was persisted but queue dispatch was interrupted, submitting the
+same email again while it is queued dispatches the same invitation ID.
+An explicit new invite after an unconfirmed outcome creates a new link;
+there is no automatic resend.
+
+The invitation flag remains off by default. Keep it off on both web and
+worker during rollout, until both processes run the same release. For the
+pilot, verify the real database worker and least-privilege roles in staging,
+then enable both processes only for a controlled test. To stop the pilot,
+turn the flag off on both processes and restart/drain the worker; an already
+in-flight provider call cannot be cancelled by changing configuration.

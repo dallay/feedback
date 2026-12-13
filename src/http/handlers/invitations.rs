@@ -1,15 +1,22 @@
 use laravel::auth::{Auth, Authenticated};
+use laravel::config::queue::ConnectionConfig;
 use laravel::db::{self, FromRow, col};
 use laravel::http::{IntoResponse, Json, Middleware, Next, Request, Response, StatusCode};
 use laravel::inertia::{self, props};
+use laravel::queue;
 use laravel::routing::Params;
 use laravel::time::Timestamp;
 use serde::Deserialize;
 
 use super::workspace::{PrivateWorkspace, WorkspaceParams};
 use crate::config::invitations;
+use crate::jobs::SendWorkspaceInvitation;
 use crate::models::User;
-use crate::workspace_invitations::{application, domain::InviteAddress, laravel_adapter, mailbox};
+use crate::workspace_invitations::{
+    application,
+    domain::InviteAddress,
+    laravel_adapter::{self, QueueRequest},
+};
 
 pub(crate) struct InvitationsEnabled;
 
@@ -49,6 +56,29 @@ struct InvitationSummary {
     expires_at: Timestamp,
     accepted_at: Option<Timestamp>,
     revoked_at: Option<Timestamp>,
+    delivery_state: Option<String>,
+}
+
+impl InvitationSummary {
+    fn display_state(&self, now: Timestamp) -> &'static str {
+        if self.accepted_at.is_some() {
+            "accepted"
+        } else if self.delivery_state.as_deref() == Some("unconfirmed") {
+            "unconfirmed"
+        } else if self.delivery_state.as_deref() == Some("failed") {
+            "failed"
+        } else if self.revoked_at.is_some() {
+            "revoked"
+        } else if self.expires_at <= now {
+            "expired"
+        } else {
+            match self.delivery_state.as_deref() {
+                Some("queued") => "queued",
+                Some("sending") => "sending",
+                _ => "pending",
+            }
+        }
+    }
 }
 
 pub(crate) async fn index(
@@ -66,6 +96,7 @@ pub(crate) async fn index(
             col("expires_at"),
             col("accepted_at"),
             col("revoked_at"),
+            col("delivery_state"),
         ])
         .filter(col("workspace_id").eq(workspace_id))
         .order_by(col("id").desc())
@@ -74,15 +105,7 @@ pub(crate) async fn index(
         .await?;
     let now = laravel::now().timestamp();
     let invitations = list.into_iter().map(|invite| {
-        let state = if invite.accepted_at.is_some() {
-            "accepted"
-        } else if invite.revoked_at.is_some() {
-            "revoked"
-        } else if invite.expires_at <= now {
-            "expired"
-        } else {
-            "pending"
-        };
+        let state = invite.display_state(now);
         // The digest and raw token are never part of management responses.
         serde_json::json!({ "id": invite.id, "email": invite.email, "expiresAt": invite.expires_at.to_string(), "state": state })
     }).collect::<Vec<_>>();
@@ -106,27 +129,29 @@ pub(crate) async fn store(
     let Some(address) = InviteAddress::parse(&form.email) else {
         return Ok(error(StatusCode::UNPROCESSABLE_ENTITY, "invalid-email"));
     };
-    let Some(token) = application::prepare_mailbox_invitation(
-        &laravel_adapter::LaravelInvitationStore,
-        &laravel_adapter::OsInvitationTokens,
-        owner.id,
-        workspace_id,
-        address.as_str(),
-    )
-    .await?
-    else {
+    let config = laravel::config();
+    if config.queue.default != "database"
+        || !matches!(
+            config.queue.connections.get("database"),
+            Some(ConnectionConfig::Database(_))
+        )
+    {
+        return Ok(error(StatusCode::SERVICE_UNAVAILABLE, "queue-unavailable"));
+    }
+    let Some(request) = laravel_adapter::request_delivery(owner.id, workspace_id, &address).await? else {
         return Err(laravel::abort(404));
     };
-    let link = mailbox::invitation_url(&laravel::config().app.url, &token);
-    let delivered = match link {
-        Some(link) => mailbox::deliver(&address, link).await,
-        None => false,
-    };
-    if !delivered {
-        laravel_adapter::cancel_delivery(workspace_id, &token.digest()).await?;
-        return Ok(error(StatusCode::SERVICE_UNAVAILABLE, "delivery-unavailable"));
+    if let QueueRequest::Enqueue(invitation_id) = request {
+        // Queue only the ID. Retrying the same address recovers a request left between writes.
+        if queue::dispatch(SendWorkspaceInvitation { invitation_id })
+            .on_connection("database")
+            .await
+            .is_err()
+        {
+            return Ok(error(StatusCode::SERVICE_UNAVAILABLE, "queue-unavailable"));
+        }
     }
-    Ok(StatusCode::NO_CONTENT.into_response())
+    Ok(StatusCode::ACCEPTED.into_response())
 }
 
 pub(crate) async fn revoke(
