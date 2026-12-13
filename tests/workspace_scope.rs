@@ -145,38 +145,15 @@ async fn projects_and_paginated_inbox_only_show_the_members_workspace(app: Appli
         .await?;
     }
 
-    // A test-only view hides feedback when a query has no transaction workspace.
     let connection = db::default_connection()?;
     let postgres = connection.driver() == db::Driver::Postgres;
     if postgres {
+        assert_eq!(Feedback::query().count().await?, 4);
         connection
-            .query("ALTER TABLE feedbacks RENAME TO workspace_feedback_fixture")
-            .statement()
+            .query(include_str!("fixtures/private_http_role.sql"))
+            .unprepared()
             .await?;
-        connection
-            .query(
-                "
-            CREATE VIEW feedbacks AS
-            SELECT fixture.* FROM workspace_feedback_fixture fixture
-            WHERE fixture.workspace_id::text = NULLIF(current_setting('app.workspace_id', true), '')
-        ",
-            )
-            .statement()
-            .await?;
-        connection
-            .query("ALTER TABLE feedback_notes RENAME TO workspace_notes_fixture")
-            .statement()
-            .await?;
-        connection
-            .query(
-                "
-            CREATE VIEW feedback_notes AS
-            SELECT fixture.* FROM workspace_notes_fixture fixture
-            WHERE fixture.workspace_id::text = NULLIF(current_setting('app.workspace_id', true), '')
-        ",
-            )
-            .statement()
-            .await?;
+        assert_private_http_is_unscoped().await?;
     }
 
     for (user, project_id, feedback_id, related_feedback_id, other_project, other_feedback) in [
@@ -219,8 +196,13 @@ async fn projects_and_paginated_inbox_only_show_the_members_workspace(app: Appli
             .equals("relatedFeedback.0.id", related_feedback_id)
             .equals("notes.0.body", "Existing workspace note")
             .missing("notes.1");
+        app.post(format!("/projects/{project_id}/feedback/{feedback_id}/notes"))
+            .acting_as(user)
+            .form([("body", "Authorized workspace note")])
+            .await
+            .assert_redirect();
         if postgres {
-            assert_no_postgres_workspace().await?;
+            assert_private_http_is_unscoped().await?;
         }
         app.get(format!("/projects/{other_project}"))
             .acting_as(user)
@@ -242,16 +224,35 @@ async fn projects_and_paginated_inbox_only_show_the_members_workspace(app: Appli
             .assert_not_found();
     }
 
+    if postgres {
+        assert_private_http_is_unscoped().await?;
+        connection.query("RESET ROLE").statement().await?;
+    }
     app.assert_database_missing("project_origins", json!({ "origin": "https://not-added.example" }))
         .await;
-    // Check the underlying fixture, not the view that hides rows without a scope.
-    let notes_table = if postgres {
-        "workspace_notes_fixture"
-    } else {
-        "feedback_notes"
-    };
-    app.assert_database_missing(notes_table, json!({ "body": "not added" }))
+    app.assert_database_missing("feedback_notes", json!({ "body": "not added" }))
         .await;
+    for (feedback_id, workspace_id) in [(north_note.id, north_id), (south_note.id, south_id)] {
+        app.assert_database_has(
+            "feedback_notes",
+            json!({ "feedback_id": feedback_id, "workspace_id": workspace_id, "body": "Authorized workspace note" }),
+        )
+        .await;
+    }
+    Ok(())
+}
+
+async fn assert_private_http_is_unscoped() -> laravel::Result<()> {
+    let identity = db::default_connection()?
+        .query("SELECT current_user::text")
+        .use_write_connection()
+        .scalar::<String>()
+        .await?;
+    assert_eq!(identity.as_deref(), Some("feedback_private_http_test"));
+    assert_no_postgres_workspace().await?;
+    assert_eq!(Project::query().count().await?, 0);
+    assert_eq!(Feedback::query().count().await?, 0);
+    assert_eq!(FeedbackNote::query().count().await?, 0);
     Ok(())
 }
 
