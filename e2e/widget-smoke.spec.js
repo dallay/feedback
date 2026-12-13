@@ -177,7 +177,7 @@ test('legacy embeds can omit optional reproduction context and still submit text
 
     const contextToggle = widget.getByRole('checkbox', { name: 'Include reproduction context' });
     await contextToggle.check();
-    await expect(widget.getByText('Approximate viewport')).toBeVisible();
+    await expect(widget.getByText('Approximate viewport', { exact: true })).toBeVisible();
     await contextToggle.uncheck();
 
     await widget.getByLabel('Message').fill(message);
