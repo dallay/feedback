@@ -1,11 +1,11 @@
-use app::models::{Project, ProjectOrigin, User};
+use app::models::ProjectOrigin;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
 #[laravel::test]
 async fn owner_can_allow_an_exact_website_origin(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
     let project_path = format!("/projects/{}", project.id);
 
     app.post(format!("{project_path}/origins"))
@@ -29,8 +29,8 @@ async fn owner_can_allow_an_exact_website_origin(app: Application) -> laravel::R
 
 #[laravel::test]
 async fn owner_cannot_allow_a_website_url_with_a_path(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
     let project_path = format!("/projects/{}", project.id);
 
     app.post(format!("{project_path}/origins"))
@@ -54,8 +54,8 @@ async fn owner_cannot_allow_a_website_url_with_a_path(app: Application) -> larav
 
 #[laravel::test]
 async fn owner_cannot_allow_noncanonical_or_non_http_origins(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
     let project_path = format!("/projects/{}", project.id);
 
     for origin in [
@@ -82,14 +82,14 @@ async fn owner_cannot_allow_noncanonical_or_non_http_origins(app: Application) -
 
 #[laravel::test]
 async fn owner_can_remove_an_origin_from_its_project(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
     let origin = create!(ProjectOrigin {
         project_id: project.id,
         origin: "https://customer.example",
     })
     .await?;
-    let other_project = Project::factory().create().await?;
+    let other_project = app::testing::legacy_project().await?;
     let other_origin = create!(ProjectOrigin {
         project_id: project.id,
         origin: "https://another-customer.example",

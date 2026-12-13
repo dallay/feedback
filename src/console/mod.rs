@@ -1,9 +1,11 @@
 #[cfg(debug_assertions)]
 mod ci_seed {
     use laravel::console::{Console, command};
+    use laravel::db;
     use laravel::model::create;
 
     use crate::models::{Project, ProjectOrigin, User};
+    use crate::services::workspaces::{grant_legacy_owner, legacy_workspace_id};
 
     #[command("ci:seed-widget")]
     pub async fn seed_widget_e2e(console: &mut Console) -> laravel::Result<u8> {
@@ -17,25 +19,29 @@ mod ci_seed {
             return Ok(1);
         }
 
-        create!(User {
-            name: "CI owner",
-            email: "ci-owner@example.com",
-            password: "ci-e2e-password",
+        let project_id = db::transaction(async |_| {
+            let user = create!(User {
+                name: "CI owner",
+                email: "ci-owner@example.com",
+                password: "ci-e2e-password",
+            })
+            .await?;
+            grant_legacy_owner(user.id).await?;
+            let project = create!(Project {
+                name: "CI widget smoke test",
+                workspace_id: Some(legacy_workspace_id().await?),
+            })
+            .await?;
+            create!(ProjectOrigin {
+                project_id: project.id,
+                origin: "http://127.0.0.1:4173",
+            })
+            .await?;
+            Ok(project.id)
         })
         .await?;
 
-        let project = create!(Project {
-            name: "CI widget smoke test",
-        })
-        .await?;
-
-        create!(ProjectOrigin {
-            project_id: project.id,
-            origin: "http://127.0.0.1:4173",
-        })
-        .await?;
-
-        println!("{}", project.id);
+        println!("{project_id}");
 
         Ok(0)
     }

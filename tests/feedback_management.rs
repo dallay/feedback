@@ -1,4 +1,4 @@
-use app::models::{Feedback, FeedbackReply, FeedbackStatusEvent, Project, ProjectOrigin, User};
+use app::models::{Feedback, FeedbackReply, FeedbackStatusEvent, Project, ProjectOrigin};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -16,7 +16,7 @@ async fn create_feedback(project_id: u64, message: &'static str, status: &'stati
 }
 
 async fn create_project_with_allowed_origin() -> laravel::Result<Project> {
-    let project = Project::factory().create().await?;
+    let project = app::testing::legacy_project().await?;
     create!(ProjectOrigin {
         project_id: project.id,
         origin: ALLOWED_ORIGIN,
@@ -48,8 +48,8 @@ async fn submit_feedback(
 
 #[laravel::test]
 async fn owner_can_set_each_supported_feedback_status(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
     let feedback = create_feedback(project.id, "Please add dark mode.", "new").await?;
     let mail = laravel::mail::fake();
     let queue = laravel::queue::fake();
@@ -74,8 +74,8 @@ async fn owner_can_set_each_supported_feedback_status(app: Application) -> larav
 
 #[laravel::test]
 async fn concurrent_status_changes_record_the_actual_previous_status(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
     let feedback = create_feedback(project.id, "Please add dark mode.", "new").await?;
     let detail_path = format!("/projects/{}/feedback/{}/status", project.id, feedback.id);
 
@@ -114,8 +114,8 @@ async fn concurrent_status_changes_record_the_actual_previous_status(app: Applic
 
 #[laravel::test]
 async fn owner_cannot_set_an_unsupported_status(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
     let feedback = create_feedback(project.id, "Please add dark mode.", "new").await?;
 
     app.patch(format!("/projects/{}/feedback/{}/status", project.id, feedback.id))
@@ -133,8 +133,8 @@ async fn owner_cannot_set_an_unsupported_status(app: Application) -> laravel::Re
 
 #[laravel::test]
 async fn status_change_rolls_back_when_history_cannot_be_written(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
     let feedback = create_feedback(project.id, "Please add dark mode.", "new").await?;
 
     laravel::db::query!("DROP TABLE feedback_status_events")
@@ -156,7 +156,7 @@ async fn status_change_rolls_back_when_history_cannot_be_written(app: Applicatio
 
 #[laravel::test]
 async fn guest_cannot_change_feedback_status(app: Application) -> laravel::Result<()> {
-    let project = Project::factory().create().await?;
+    let project = app::testing::legacy_project().await?;
     let feedback = create_feedback(project.id, "Please add dark mode.", "new").await?;
 
     app.patch(format!("/projects/{}/feedback/{}/status", project.id, feedback.id))
@@ -172,9 +172,9 @@ async fn guest_cannot_change_feedback_status(app: Application) -> laravel::Resul
 
 #[laravel::test]
 async fn project_context_cannot_update_feedback_from_another_project(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project_a = Project::factory().create().await?;
-    let project_b = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project_a = app::testing::legacy_project().await?;
+    let project_b = app::testing::legacy_project().await?;
     let feedback = create_feedback(project_a.id, "Project A message", "new").await?;
 
     let project_b_path = format!("/projects/{}", project_b.id);
@@ -194,8 +194,8 @@ async fn project_context_cannot_update_feedback_from_another_project(app: Applic
 
 #[laravel::test]
 async fn dashboard_filters_feedback_by_status(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
     let resolved = create_feedback(project.id, "Resolved message", "resolved").await?;
     create_feedback(project.id, "New message", "new").await?;
 
@@ -214,7 +214,7 @@ async fn dashboard_filters_feedback_by_status(app: Application) -> laravel::Resu
 async fn dashboard_combines_category_and_status_filters_and_supports_uncategorized(
     app: Application,
 ) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
     let project = create_project_with_allowed_origin().await?;
     submit_feedback(&app, project.id, "Bug resolved", Some("bug")).await?;
     submit_feedback(&app, project.id, "Feature resolved", Some("feature")).await?;
@@ -269,8 +269,8 @@ async fn dashboard_combines_category_and_status_filters_and_supports_uncategoriz
 
 #[laravel::test]
 async fn dashboard_search_combines_with_filters_and_matches_message_or_email(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
     let message_match = create!(Feedback {
         project_id: project.id,
         message: "Needle in this report",
@@ -327,8 +327,8 @@ async fn dashboard_search_combines_with_filters_and_matches_message_or_email(app
 }
 #[laravel::test]
 async fn dashboard_paginates_in_stable_pages_of_twenty_five(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
     let mut ids = Vec::new();
 
     for _ in 0..27 {
@@ -351,8 +351,8 @@ async fn dashboard_paginates_in_stable_pages_of_twenty_five(app: Application) ->
 }
 #[laravel::test]
 async fn dashboard_search_returns_an_empty_page_when_nothing_matches(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
     create_feedback(project.id, "Existing report", "new").await?;
 
     app.get("/dashboard?search=not-found")
@@ -368,7 +368,7 @@ async fn dashboard_search_returns_an_empty_page_when_nothing_matches(app: Applic
 
 #[laravel::test]
 async fn guest_cannot_open_feedback_triage_details(app: Application) -> laravel::Result<()> {
-    let project = Project::factory().create().await?;
+    let project = app::testing::legacy_project().await?;
     let feedback = create_feedback(project.id, "Private report", "new").await?;
 
     app.get(format!("/projects/{}/feedback/{}", project.id, feedback.id))
@@ -380,8 +380,8 @@ async fn guest_cannot_open_feedback_triage_details(app: Application) -> laravel:
 
 #[laravel::test]
 async fn owner_can_add_a_private_note_to_feedback(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
     let feedback = create_feedback(project.id, "Private report", "new").await?;
     let detail_path = format!("/projects/{}/feedback/{}", project.id, feedback.id);
 
@@ -410,9 +410,9 @@ async fn owner_can_add_a_private_note_to_feedback(app: Application) -> laravel::
 
 #[laravel::test]
 async fn feedback_triage_requires_the_matching_project_context(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
-    let other_project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
+    let other_project = app::testing::legacy_project().await?;
     let feedback = create_feedback(project.id, "Project report", "new").await?;
 
     app.get(format!("/projects/{}/feedback/{}", other_project.id, feedback.id))
@@ -425,8 +425,8 @@ async fn feedback_triage_requires_the_matching_project_context(app: Application)
 
 #[laravel::test]
 async fn owner_can_track_feedback_status_changes_in_the_private_timeline(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
     let feedback = create_feedback(project.id, "A report", "new").await?;
     let detail_path = format!("/projects/{}/feedback/{}", project.id, feedback.id);
 
@@ -465,8 +465,8 @@ async fn owner_can_track_feedback_status_changes_in_the_private_timeline(app: Ap
 
 #[laravel::test]
 async fn owner_can_link_existing_github_and_linear_issues(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
     let feedback = create_feedback(project.id, "A report", "new").await?;
     let detail_path = format!("/projects/{}/feedback/{}", project.id, feedback.id);
 
@@ -506,8 +506,8 @@ async fn owner_can_link_existing_github_and_linear_issues(app: Application) -> l
 
 #[laravel::test]
 async fn owner_cannot_link_a_non_issue_url(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
     let feedback = create_feedback(project.id, "A report", "new").await?;
     let detail_path = format!("/projects/{}/feedback/{}", project.id, feedback.id);
 
@@ -553,7 +553,7 @@ async fn create_feedback_with_email_and_consent(
 
 #[laravel::test]
 async fn guest_cannot_send_feedback_replies(app: Application) -> laravel::Result<()> {
-    let project = Project::factory().create().await?;
+    let project = app::testing::legacy_project().await?;
     let feedback = create_feedback_with_email_and_consent(project.id, Some("visitor@example.com"), true).await?;
 
     app.post(format!("/projects/{}/feedback/{}/replies", project.id, feedback.id))
@@ -569,8 +569,8 @@ async fn guest_cannot_send_feedback_replies(app: Application) -> laravel::Result
 
 #[laravel::test]
 async fn owner_cannot_reply_when_the_visitor_did_not_opt_in(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
     let feedback = create_feedback_with_email_and_consent(project.id, Some("visitor@example.com"), false).await?;
     let detail_path = format!("/projects/{}/feedback/{}", project.id, feedback.id);
 
@@ -590,8 +590,8 @@ async fn owner_cannot_reply_when_the_visitor_did_not_opt_in(app: Application) ->
 
 #[laravel::test]
 async fn owner_cannot_reply_without_an_email_even_if_consent_is_recorded(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
     let feedback = create_feedback_with_email_and_consent(project.id, None, true).await?;
     let detail_path = format!("/projects/{}/feedback/{}", project.id, feedback.id);
 
@@ -611,8 +611,8 @@ async fn owner_cannot_reply_without_an_email_even_if_consent_is_recorded(app: Ap
 
 #[laravel::test]
 async fn owner_can_open_a_reply_preview_without_sending_email(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
     let feedback = create_feedback_with_email_and_consent(project.id, Some("visitor@example.com"), true).await?;
     let mail = laravel::mail::fake();
     let _queue = laravel::queue::fake();
@@ -633,8 +633,8 @@ async fn owner_can_open_a_reply_preview_without_sending_email(app: Application) 
 
 #[laravel::test]
 async fn owner_cannot_preview_a_reply_without_visitor_consent(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
     let feedback = create_feedback_with_email_and_consent(project.id, Some("visitor@example.com"), false).await?;
 
     app.get(format!("/projects/{}/feedback/{}", project.id, feedback.id))
@@ -649,8 +649,8 @@ async fn owner_cannot_preview_a_reply_without_visitor_consent(app: Application) 
 
 #[laravel::test]
 async fn repeated_reply_requests_with_the_same_key_create_one_reply(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
     let feedback = create_feedback_with_email_and_consent(project.id, Some("visitor@example.com"), true).await?;
     let detail_path = format!("/projects/{}/feedback/{}", project.id, feedback.id);
     let mail = laravel::mail::fake();
@@ -687,8 +687,8 @@ async fn repeated_reply_requests_with_the_same_key_create_one_reply(app: Applica
 
 #[laravel::test]
 async fn repeated_request_recovers_dispatch_for_an_existing_queued_reply(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
     let feedback = create_feedback_with_email_and_consent(project.id, Some("visitor@example.com"), true).await?;
     let detail_path = format!("/projects/{}/feedback/{}", project.id, feedback.id);
     let reply = create!(FeedbackReply {
@@ -725,9 +725,9 @@ async fn repeated_request_recovers_dispatch_for_an_existing_queued_reply(app: Ap
 
 #[laravel::test]
 async fn owner_cannot_reply_to_feedback_from_another_project(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
-    let other_project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
+    let other_project = app::testing::legacy_project().await?;
     let feedback = create_feedback_with_email_and_consent(project.id, Some("visitor@example.com"), true).await?;
 
     app.post(format!(

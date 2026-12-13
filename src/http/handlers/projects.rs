@@ -1,3 +1,4 @@
+use laravel::auth::Authenticated;
 use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
@@ -5,7 +6,8 @@ use laravel::prelude::*;
 use serde_json::json;
 use url::Url;
 
-use crate::models::{Feedback, Project, ProjectOrigin};
+use super::workspace::PrivateWorkspace;
+use crate::models::{Feedback, Project, ProjectOrigin, User};
 
 const INBOX_PAGE_SIZE: u64 = 25;
 
@@ -47,19 +49,32 @@ pub struct UpdateWidgetAppearance {
     pub panel_width: i64,
 }
 
-pub async fn index() -> laravel::Result<Page> {
-    let projects = Project::query().order_by(Project::created_at.desc()).get().await?;
+pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+    let workspace = PrivateWorkspace::for_user(user.id).await?;
+    let projects = Project::query()
+        .filter(Project::id.is_in(workspace.project_ids()))
+        .order_by(Project::created_at.desc())
+        .get()
+        .await?;
 
     Ok(inertia::render("Projects/Index", props! { projects }))
 }
 
-pub async fn store(Valid(form): Valid<StoreProject>) -> laravel::Result<Redirect> {
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    Valid(form): Valid<StoreProject>,
+) -> laravel::Result<Redirect> {
+    let workspace_id = PrivateWorkspace::for_user(user.id).await?.owner_workspace_id()?;
     let Some(origin) = exact_http_origin(&form.origin) else {
         laravel::validation::invalid!(origin => "Enter an exact HTTP or HTTPS origin without a path.");
     };
 
     let project_id = db::transaction_with_attempts(3, async |_| {
-        let project = create!(Project { name: &form.name }).await?;
+        let project = create!(Project {
+            name: &form.name,
+            workspace_id: Some(workspace_id)
+        })
+        .await?;
         create!(ProjectOrigin {
             project_id: project.id,
             origin: &origin,
@@ -74,9 +89,13 @@ pub async fn store(Valid(form): Valid<StoreProject>) -> laravel::Result<Redirect
 }
 
 pub async fn update_appearance(
+    Authenticated(user): Authenticated<User>,
     Params(project_id): Params<u64>,
     Valid(form): Valid<UpdateWidgetAppearance>,
 ) -> laravel::Result<Redirect> {
+    let workspace = PrivateWorkspace::for_user(user.id).await?;
+    workspace.owner_workspace_id()?;
+    let mut project = workspace.project(project_id).await?;
     let mut errors = laravel::validation::InvalidInput::new();
 
     for (field, label) in [
@@ -124,7 +143,6 @@ pub async fn update_appearance(
         return Err(errors.into());
     }
 
-    let mut project = Project::find_or_fail(project_id).await?;
     let button_label_en = form.button_label_en.filter(|label| !label.is_empty());
     let button_label_es = form.button_label_es.filter(|label| !label.is_empty());
     let panel_width = Some(form.panel_width);
@@ -147,10 +165,11 @@ pub async fn update_appearance(
 }
 
 pub async fn show(
+    Authenticated(user): Authenticated<User>,
     Params(project_id): Params<u64>,
     Query(filter): Query<ProjectFeedbackFilter>,
 ) -> laravel::Result<Page> {
-    let project = Project::find_or_fail(project_id).await?;
+    let project = PrivateWorkspace::for_user(user.id).await?.project(project_id).await?;
     let origins = ProjectOrigin::query()
         .filter(ProjectOrigin::project_id.eq(project.id))
         .order_by(ProjectOrigin::origin.asc())
@@ -219,10 +238,13 @@ pub async fn show(
 }
 
 pub async fn store_origin(
+    Authenticated(user): Authenticated<User>,
     Params(project_id): Params<u64>,
     Valid(form): Valid<StoreOrigin>,
 ) -> laravel::Result<Redirect> {
-    let project = Project::find_or_fail(project_id).await?;
+    let workspace = PrivateWorkspace::for_user(user.id).await?;
+    workspace.owner_workspace_id()?;
+    let project = workspace.project(project_id).await?;
     let Some(origin) = exact_http_origin(&form.origin) else {
         laravel::validation::invalid!(origin => "Enter an exact HTTP or HTTPS origin without a path.");
     };
@@ -243,8 +265,13 @@ pub async fn store_origin(
     Ok(Redirect::to(format!("/projects/{}", project.id)))
 }
 
-pub async fn destroy_origin(Params((project_id, origin_id)): Params<(u64, u64)>) -> laravel::Result<Redirect> {
-    let project = Project::find_or_fail(project_id).await?;
+pub async fn destroy_origin(
+    Authenticated(user): Authenticated<User>,
+    Params((project_id, origin_id)): Params<(u64, u64)>,
+) -> laravel::Result<Redirect> {
+    let workspace = PrivateWorkspace::for_user(user.id).await?;
+    workspace.owner_workspace_id()?;
+    let project = workspace.project(project_id).await?;
     let origin = ProjectOrigin::find_or_fail(origin_id).await?;
 
     if origin.project_id != project.id {

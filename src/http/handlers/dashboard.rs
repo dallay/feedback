@@ -1,3 +1,4 @@
+use super::workspace::PrivateWorkspace;
 use crate::models::{Feedback, User};
 use laravel::auth::Authenticated;
 use laravel::http::Query;
@@ -29,7 +30,9 @@ pub async fn show(
         .search
         .map(|search| search.trim().to_owned())
         .filter(|search| !search.is_empty());
+    let workspace = PrivateWorkspace::for_user(owner.id).await?;
     let mut query = Feedback::query()
+        .filter(Feedback::project_id.is_in(workspace.project_ids()))
         .order_by(Feedback::created_at.desc())
         .order_by(Feedback::id.desc());
 

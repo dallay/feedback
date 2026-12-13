@@ -29,3 +29,19 @@ pub fn configure() -> ApplicationBuilder {
         ])
         .refresh_database()
 }
+
+/// Create a synthetic legacy owner with the same membership as a provisioned account.
+pub async fn legacy_owner() -> laravel::Result<crate::models::User> {
+    let user = crate::models::User::factory().create().await?;
+    crate::services::workspaces::grant_legacy_owner(user.id).await?;
+    Ok(user)
+}
+
+/// Return a synthetic project in the legacy workspace for private-route integration tests.
+pub async fn legacy_project() -> laravel::Result<crate::models::Project> {
+    let workspace_id = crate::services::workspaces::legacy_workspace_id().await?;
+    crate::models::Project::factory()
+        .state(move |project, _| project.workspace_id(Some(workspace_id)))
+        .create()
+        .await
+}

@@ -1,10 +1,9 @@
-use app::models::{Project, User};
 use laravel::testing::prelude::*;
 
 #[laravel::test]
 async fn owner_can_save_project_widget_appearance(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
     let project_path = format!("/projects/{}", project.id);
 
     app.patch(format!("/projects/{}/appearance", project.id))
@@ -48,7 +47,7 @@ async fn owner_can_save_project_widget_appearance(app: Application) -> laravel::
 
 #[laravel::test]
 async fn guest_cannot_save_project_widget_appearance(app: Application) -> laravel::Result<()> {
-    let project = Project::factory().create().await?;
+    let project = app::testing::legacy_project().await?;
     let project_path = format!("/projects/{}", project.id);
 
     app.patch(format!("/projects/{}/appearance", project.id))
@@ -65,8 +64,8 @@ async fn guest_cannot_save_project_widget_appearance(app: Application) -> larave
 
 #[laravel::test]
 async fn invalid_project_widget_appearance_is_rejected(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
     let project_path = format!("/projects/{}", project.id);
     let long_label = "L".repeat(41);
 
@@ -102,8 +101,8 @@ async fn invalid_project_widget_appearance_is_rejected(app: Application) -> lara
 
 #[laravel::test]
 async fn owner_can_save_appearance_without_overriding_panel_tokens(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
 
     app.patch(format!("/projects/{}/appearance", project.id))
         .acting_as(&owner)

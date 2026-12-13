@@ -1,11 +1,11 @@
-use app::models::{Feedback, Project, ProjectOrigin, User};
+use app::models::{Feedback, Project, ProjectOrigin};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
 const ALLOWED_ORIGIN: &str = "https://customer.example";
 
 async fn create_project_with_allowed_origin() -> laravel::Result<Project> {
-    let project = Project::factory().create().await?;
+    let project = app::testing::legacy_project().await?;
     create!(ProjectOrigin {
         project_id: project.id,
         origin: ALLOWED_ORIGIN,
@@ -32,7 +32,7 @@ async fn project_list_requires_owner_login(app: Application) {
 
 #[laravel::test]
 async fn authenticated_owner_can_list_projects(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
 
     app.get("/projects").acting_as(&owner).await.assert_ok();
 
@@ -41,7 +41,7 @@ async fn authenticated_owner_can_list_projects(app: Application) -> laravel::Res
 
 #[laravel::test]
 async fn authenticated_owner_can_create_a_project(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
 
     app.post("/projects")
         .acting_as(&owner)
@@ -66,7 +66,7 @@ async fn authenticated_owner_can_create_a_project(app: Application) -> laravel::
 
 #[laravel::test]
 async fn project_creation_rejects_an_origin_with_a_path_without_partial_data(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
 
     app.post("/projects")
         .acting_as(&owner)
@@ -99,9 +99,9 @@ async fn guest_cannot_create_a_project(app: Application) -> laravel::Result<()> 
 
 #[laravel::test]
 async fn project_details_show_only_feedback_for_that_project(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let selected_project = Project::factory().create().await?;
-    let other_project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let selected_project = app::testing::legacy_project().await?;
+    let other_project = app::testing::legacy_project().await?;
     create!(ProjectOrigin {
         project_id: selected_project.id,
         origin: ALLOWED_ORIGIN,
@@ -140,8 +140,8 @@ async fn project_details_show_only_feedback_for_that_project(app: Application) -
 
 #[laravel::test]
 async fn first_feedback_state_is_independent_of_active_filters(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
     create!(ProjectOrigin {
         project_id: project.id,
         origin: ALLOWED_ORIGIN,
@@ -181,7 +181,7 @@ async fn first_feedback_state_is_independent_of_active_filters(app: Application)
 async fn project_feedback_filters_combine_category_and_status_without_leaking_other_projects(
     app: Application,
 ) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
     let selected_project = create_project_with_allowed_origin().await?;
     let other_project = create_project_with_allowed_origin().await?;
     submit_feedback(&app, selected_project.id, "Selected bug", "bug").await?;
@@ -205,9 +205,9 @@ async fn project_feedback_filters_combine_category_and_status_without_leaking_ot
 async fn project_feedback_search_combines_with_filters_and_stays_within_the_project(
     app: Application,
 ) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let selected_project = Project::factory().create().await?;
-    let other_project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let selected_project = app::testing::legacy_project().await?;
+    let other_project = app::testing::legacy_project().await?;
     let selected_feedback = create!(Feedback {
         project_id: selected_project.id,
         message: "Old report without a category",
@@ -259,8 +259,8 @@ async fn project_feedback_search_combines_with_filters_and_stays_within_the_proj
 
 #[laravel::test]
 async fn project_feedback_paginates_in_stable_pages_of_twenty_five(app: Application) -> laravel::Result<()> {
-    let owner = User::factory().create().await?;
-    let project = Project::factory().create().await?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
     let mut ids = Vec::new();
 
     for _ in 0..27 {

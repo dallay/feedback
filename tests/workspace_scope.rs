@@ -1,0 +1,207 @@
+use app::models::{Feedback, Project, ProjectOrigin, User};
+use laravel::db::{self, values};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+
+async fn member(user: &User, slug: &str, role: &str) -> laravel::Result<u64> {
+    let workspace_id = db::table("workspaces")
+        .insert_get_id(values! { name: slug, slug: slug }, "id")
+        .await?;
+    db::table("workspace_memberships")
+        .insert(values! { workspace_id: workspace_id, user_id: user.id, role: role })
+        .await?;
+    Ok(u64::try_from(workspace_id).expect("positive workspace id"))
+}
+
+#[laravel::test]
+async fn authenticated_users_without_a_workspace_cannot_open_private_pages(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    app.get("/dashboard").acting_as(&user).await.assert_not_found();
+    app.get("/projects").acting_as(&user).await.assert_not_found();
+    Ok(())
+}
+
+#[laravel::test]
+async fn unqualified_urls_do_not_choose_between_multiple_memberships(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    member(&user, "north", "owner").await?;
+    member(&user, "south", "member").await?;
+    app.get("/projects").acting_as(&user).await.assert_not_found();
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_workspace_member_cannot_create_projects(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    member(&user, "north", "member").await?;
+    app.post("/projects")
+        .acting_as(&user)
+        .from("/projects")
+        .form([("name", "Not allowed"), ("origin", "https://example.test")])
+        .await
+        .assert_not_found();
+    app.assert_database_missing("projects", json!({ "name": "Not allowed" }))
+        .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn unassigned_legacy_projects_fail_closed_without_breaking_the_widget(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    member(&user, "north", "owner").await?;
+    let project = Project::factory().create().await?;
+    create!(ProjectOrigin {
+        project_id: project.id,
+        origin: "https://customer.example",
+    })
+    .await?;
+    let feedback = create!(Feedback {
+        project_id: project.id,
+        message: "Unassigned feedback",
+        status: "new",
+    })
+    .await?;
+    app.get(format!("/projects/{}", project.id))
+        .acting_as(&user)
+        .await
+        .assert_not_found();
+    app.patch(format!("/projects/{}/feedback/{}/status", project.id, feedback.id))
+        .acting_as(&user)
+        .form([("status", "resolved")])
+        .await
+        .assert_not_found();
+    app.get(format!("/embed/{}", project.id)).await.assert_ok();
+    Ok(())
+}
+
+#[laravel::test]
+async fn projects_and_paginated_inbox_only_show_the_members_workspace(app: Application) -> laravel::Result<()> {
+    let north = User::factory().create().await?;
+    let south = User::factory().create().await?;
+    let north_id = member(&north, "north", "owner").await?;
+    let south_id = member(&south, "south", "owner").await?;
+    let north_project = create!(Project {
+        name: "North site",
+        workspace_id: Some(north_id)
+    })
+    .await?;
+    let south_project = create!(Project {
+        name: "South site",
+        workspace_id: Some(south_id)
+    })
+    .await?;
+    let north_note = create!(Feedback {
+        project_id: north_project.id,
+        message: "Same search term, north",
+        status: "new",
+    })
+    .await?;
+    let south_note = create!(Feedback {
+        project_id: south_project.id,
+        message: "Same search term, south",
+        status: "new",
+    })
+    .await?;
+
+    for (user, project_id, feedback_id, other_project, other_feedback) in [
+        (&north, north_project.id, north_note.id, south_project.id, south_note.id),
+        (&south, south_project.id, south_note.id, north_project.id, north_note.id),
+    ] {
+        app.get("/projects")
+            .acting_as(user)
+            .await
+            .assert_inertia()
+            .equals("projects.0.id", project_id)
+            .missing("projects.1");
+        app.get("/dashboard?search=Same&status=new")
+            .acting_as(user)
+            .await
+            .assert_inertia()
+            .equals("messages.0.id", feedback_id)
+            .equals("pagination.total", 1)
+            .missing("messages.1");
+        app.get(format!("/projects/{other_project}"))
+            .acting_as(user)
+            .await
+            .assert_not_found();
+        app.get(format!("/projects/{other_project}/feedback/{other_feedback}"))
+            .acting_as(user)
+            .await
+            .assert_not_found();
+        app.post(format!("/projects/{other_project}/origins"))
+            .acting_as(user)
+            .form([("origin", "https://not-added.example")])
+            .await
+            .assert_not_found();
+        app.post(format!("/projects/{other_project}/feedback/{other_feedback}/notes"))
+            .acting_as(user)
+            .form([("body", "not added")])
+            .await
+            .assert_not_found();
+    }
+
+    app.assert_database_missing("project_origins", json!({ "origin": "https://not-added.example" }))
+        .await;
+    app.assert_database_missing("feedback_notes", json!({ "body": "not added" }))
+        .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn new_projects_take_the_owners_workspace_from_the_server(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let other = User::factory().create().await?;
+    let own_workspace = member(&user, "north", "owner").await?;
+    let other_workspace = member(&other, "south", "owner").await?.to_string();
+
+    app.post("/projects")
+        .acting_as(&user)
+        .from("/projects")
+        .form([
+            ("name", "North project"),
+            ("origin", "https://north.example"),
+            ("workspace_id", &other_workspace),
+        ])
+        .await
+        .assert_redirect();
+    app.assert_database_has(
+        "projects",
+        json!({ "name": "North project", "workspace_id": own_workspace }),
+    )
+    .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn members_can_triage_but_cannot_manage_project_origins(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let workspace_id = member(&user, "north", "member").await?;
+    let project = create!(Project {
+        name: "North site",
+        workspace_id: Some(workspace_id)
+    })
+    .await?;
+    let item = create!(Feedback {
+        project_id: project.id,
+        message: "Please look at this",
+        status: "new"
+    })
+    .await?;
+    let url = format!("/projects/{}/feedback/{}", project.id, item.id);
+
+    app.get(&url).acting_as(&user).await.assert_ok();
+    app.patch(format!("{url}/status"))
+        .acting_as(&user)
+        .from(&url)
+        .form([("status", "resolved")])
+        .await
+        .assert_redirect();
+    app.post(format!("/projects/{}/origins", project.id))
+        .acting_as(&user)
+        .form([("origin", "https://not-added.example")])
+        .await
+        .assert_not_found();
+    app.assert_database_has("feedbacks", json!({ "id": item.id, "status": "resolved" }))
+        .await;
+    Ok(())
+}
