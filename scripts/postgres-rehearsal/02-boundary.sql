@@ -11,6 +11,7 @@ DECLARE
     projects_table_name CONSTANT text := 'projects';
     project_webhooks_table_name CONSTANT text := 'project_webhooks';
     project_id_column_name CONSTANT text := 'project_id';
+    feedback_id_column_name CONSTANT text := 'feedback_id';
     feedbacks_table_name CONSTANT text := 'feedbacks';
 BEGIN
     -- Dependency order is significant: the parent must have its new workspace column already.
@@ -18,9 +19,9 @@ BEGIN
         ('project_origins', projects_table_name, project_id_column_name),
         (project_webhooks_table_name, projects_table_name, project_id_column_name),
         (feedbacks_table_name, projects_table_name, project_id_column_name),
-        ('feedback_notes', feedbacks_table_name, 'feedback_id'),
-        ('feedback_status_events', feedbacks_table_name, 'feedback_id'),
-        ('feedback_replies', feedbacks_table_name, 'feedback_id'),
+        ('feedback_notes', feedbacks_table_name, feedback_id_column_name),
+        ('feedback_status_events', feedbacks_table_name, feedback_id_column_name),
+        ('feedback_replies', feedbacks_table_name, feedback_id_column_name),
         ('webhook_deliveries', 'project_webhooks', 'project_webhook_id')
     LOOP
         EXECUTE format(
