@@ -1,0 +1,85 @@
+# Margindrop SaaS tenancy — design draft
+
+Status: implementation in phases. Initial onboarding is invitation-only, with no public signup.
+
+## Decision
+Use Workspace as the tenant/account boundary. A User is a global identity; a
+Membership gives the user a role in one Workspace. Existing Project remains
+the widget-installation unit, not an additional tenant. Use a single database
+and explicit URL context under /w/{workspace}; session remembers a last
+selection for convenience, never for authorization. Do not infer access from
+a client-supplied workspace ID or expose one customer's existence to another.
+
+Keep Laravel Rust, Vue/Inertia and PostgreSQL. Start with a small first-party
+layer. laravel-organization remains a reference: its tenant lookup/scope ideas
+fit, but it would add another project model unless configured otherwise and
+its optional RLS default outside a resolved tenant is not suitable for this
+deployment. Do not enable its provider, install it, or add policy exceptions.
+
+## Product
+- Workspace switcher and workspace-scoped inbox, projects and project settings.
+- Owner manages membership and invitations; members triage feedback. Begin with
+  two roles; add more only once there is a concrete need.
+- Before a verified invitation is accepted, check its recipient identity and
+  expiry; store only a token hash and consume it atomically, once. Public
+  registration is a separate rollout decision, not a prerequisite for tenancy.
+- Billing, quotas, custom domains, tenant deletion and shared suite SSO are
+  out of the first release.
+
+## Technical boundary
+- Enforce membership on every team route and read/write within that workspace.
+  Resolve old logged-in URLs by the authorized workspace, never by global access.
+- Preserve IDs, origins and public widget URLs. The anonymous widget resolves
+  only the minimal public project mapping, checks the existing exact Origin,
+  and enters a transaction for that workspace. Public ID is not a credential;
+  it must never be able to read private inbox contents.
+- Enforce data consistency with tenant-aware foreign keys on projects, feedback
+  and descendants. Run PostgreSQL RLS fail closed, using transaction-local
+  context and a runtime role without table ownership, superuser or BYPASSRLS.
+  Migration operations use an independently configured role. No remote mail
+  calls while holding a database transaction; use short scoped DB operations.
+- Queue envelope binds the workspace to the reply. Persisted pre-change jobs
+  need a bounded compatibility path or a verified drain before enforcement.
+- DB/cache/queue resources that are framework-global do not confer tenant
+  access. Any tenant-derived keys must include the workspace ID.
+
+## Rollout
+1. Add workspace and membership data; backfill the existing single-owner data
+   into one legacy workspace in a staging copy. Abort on ambiguous ownership;
+   never assign historical data to a newly registered account. Test fresh and
+   populated databases. Keep original IDs and foreign-key relationships.
+2. Switch routes, widget boundary and worker to explicit context; audit every
+   data access path. Introduce selector and team onboarding separately from
+   public signup, preserving current login and landing.
+3. Enforce database policies only after all application processes use scoped
+   access and the dedicated role works on staging. Test rollback compatibility
+   with the actual prior image, or specify rollback before enabling enforcement.
+   Roll out through the existing release, OCI digest, promotion PR and Dokploy.
+
+## Evidence
+A disposable PostgreSQL 18.6 smoke used synthetic workspaces A/B and a
+non-privileged SQL role. It verified no context sees zero rows, A and B see
+their own rows, writes for another tenant are denied, cross-tenant FK links
+are rejected, and COMMIT clears the context on the same connection. No real
+application handlers, public widget, background jobs or production were tested.
+Application acceptance requires PostgreSQL integration tests across those
+paths plus a two-tab workspace-switch E2E and upgrade rehearsal.
+
+## Implementation sequence
+
+1. **Foundation:** Add portable workspaces and workspace memberships migrations.
+   Test unique slugs, one membership per workspace/user, valid roles and
+   independent roles in two workspaces. Keep production path and account
+   provisioning unchanged until authorization is enforced everywhere.
+2. **Private and public boundaries:** Add scoped project ownership and migrate
+   legacy data; centralize membership and project resolution; scope dashboard,
+   projects, origins, notes, status, issue links and replies; scope anonymous
+   widget writes and queue jobs independently. Test HTTP and jobs for two
+   disjoint tenants and one user belonging to both. Preserve embedded URLs.
+3. **Database enforcement:** Separate database roles, validate staged
+   migrations on PostgreSQL, enforce RLS and tenant-aware foreign keys, test
+   missing context and connection reuse with the runtime role.
+4. **Invitation-only onboarding:** Add workspace switcher and membership UI,
+   expiring single-use invitations and acceptance with verified identity.
+   Test replay, wrong recipient and role limits; no open registration.
+   Rehearse versioned rollout before the production promotion.
