@@ -31,6 +31,14 @@ pub(crate) struct FeedbackParams {
     pub(super) feedback_id: u64,
 }
 
+#[derive(Deserialize)]
+pub(crate) struct DuplicateFeedbackParams {
+    pub(super) workspace: Option<String>,
+    pub(super) project_id: u64,
+    pub(super) feedback_id: u64,
+    pub(super) related_feedback_id: u64,
+}
+
 #[derive(FromRow, Serialize)]
 pub(super) struct PrivateWorkspace {
     #[serde(skip)]

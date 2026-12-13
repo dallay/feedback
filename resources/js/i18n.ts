@@ -39,6 +39,18 @@ const pairedMessages = {
     'feedback.replyStatusQueued': ['Queued', 'En cola'],
     'feedback.replyStatusSent': ['Sent', 'Enviada'],
     'feedback.replyStatusFailed': ['Failed', 'Fallida'],
+    'feedback.duplicateGroup': ['Related reports', 'Reportes relacionados'],
+    'feedback.duplicateCount': ['Reports in this group', 'Reportes en este grupo'],
+    'feedback.duplicateEmpty': ['No related reports yet.', 'Aún no hay reportes relacionados.'],
+    'feedback.duplicateReport': ['Report', 'Reporte'],
+    'feedback.duplicateIdLabel': ['Report ID to link', 'ID del reporte para vincular'],
+    'feedback.linkDuplicate': ['Link report', 'Vincular reporte'],
+    'feedback.unlinkDuplicate': ['Unlink', 'Desvincular'],
+    'feedback.duplicateMember': [
+        'This report is part of the group for report',
+        'Este reporte forma parte del grupo del reporte',
+    ],
+    'feedback.viewCanonical': ['View canonical report', 'Ver reporte principal'],
     'feedback.replyBodyInvalid': [
         'Enter a reply of no more than 2,000 characters.',
         'Escribe una respuesta de no más de 2000 caracteres.',

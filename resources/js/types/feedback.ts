@@ -41,6 +41,7 @@ export interface WidgetAppearance {
 export interface FeedbackMessage {
     id: number;
     project_id: number;
+    canonical_feedback_id: number | null;
     message: string;
     category: FeedbackCategory | null;
     email: string | null;

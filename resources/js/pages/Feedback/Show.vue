@@ -29,6 +29,9 @@ const workspacePath = useWorkspacePath();
 const props = defineProps<{
     projectName: string;
     feedback: FeedbackMessage;
+    canonicalFeedbackId: number;
+    duplicateCount: number;
+    relatedFeedback: RelatedFeedback[];
     notes: FeedbackNote[];
     statusEvents: FeedbackStatusEvent[];
     canReply: boolean;
@@ -36,8 +39,16 @@ const props = defineProps<{
     replies: FeedbackReply[];
 }>();
 
+interface RelatedFeedback {
+    id: number;
+    message: string;
+    status: FeedbackStatus;
+    created_at: string;
+}
+
 const noteForm = useForm({ body: '' });
 const issueLinkForm = useForm({ external_issue_url: props.feedback.external_issue_url ?? '' });
+const duplicateForm = useForm({ related_feedback_id: '' });
 const replyForm = useForm({ body: '', idempotency_key: '' });
 const replyPreview = ref<string | null>(null);
 const replyFormError = ref('');
@@ -71,6 +82,10 @@ const replyBodyError = computed(
 const replyUrl = computed(() =>
     workspacePath(`/projects/${props.feedback.project_id}/feedback/${props.feedback.id}/replies`),
 );
+const duplicateGroupUrl = computed(() =>
+    workspacePath(`/projects/${props.feedback.project_id}/feedback/${props.canonicalFeedbackId}/duplicates`),
+);
+const isCanonicalFeedback = computed(() => props.feedback.id === props.canonicalFeedbackId);
 
 function addNote(): void {
     noteForm.post(workspacePath(`/projects/${props.feedback.project_id}/feedback/${props.feedback.id}/notes`), {
@@ -98,6 +113,17 @@ function saveIssueLink(): void {
             preserveScroll: true,
         },
     );
+}
+
+function linkDuplicate(): void {
+    duplicateForm.post(duplicateGroupUrl.value, {
+        preserveScroll: true,
+        onSuccess: () => duplicateForm.reset(),
+    });
+}
+
+function unlinkDuplicate(feedbackId: number): void {
+    router.delete(`${duplicateGroupUrl.value}/${feedbackId}`, { preserveScroll: true });
 }
 
 function clearReplyPreview(): void {
@@ -189,7 +215,8 @@ function categoryLabel(category: FeedbackCategory | null): string {
                     <div class="flex flex-col gap-1">
                         <CardTitle class="break-all">{{ props.feedback.email || t('feedback.anonymous') }}</CardTitle>
                         <CardDescription class="wrap-anywhere">
-                            {{ props.projectName }} · {{ formatDate(props.feedback.created_at) }}
+                            {{ t('feedback.duplicateReport') }} #{{ props.feedback.id }} · {{ props.projectName }} ·
+                            {{ formatDate(props.feedback.created_at) }}
                         </CardDescription>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
@@ -218,6 +245,98 @@ function categoryLabel(category: FeedbackCategory | null): string {
                         <ToggleGroupItem :value="FEEDBACK_STATUS.Resolved">{{ t('status.resolved') }}</ToggleGroupItem>
                     </ToggleGroup>
                 </CardFooter>
+            </Card>
+
+            <Card>
+                <CardHeader>
+                    <CardTitle>{{ t('feedback.duplicateGroup') }}</CardTitle>
+                    <CardDescription>{{ t('feedback.duplicateCount') }}: {{ props.duplicateCount }}</CardDescription>
+                </CardHeader>
+                <CardContent class="flex flex-col gap-5">
+                    <p v-if="props.relatedFeedback.length === 0" class="text-sm text-muted-foreground">
+                        {{ t('feedback.duplicateEmpty') }}
+                    </p>
+                    <ol v-else class="flex flex-col gap-3">
+                        <li
+                            v-for="related in props.relatedFeedback"
+                            :key="related.id"
+                            class="flex flex-col gap-2 rounded-lg border p-4"
+                        >
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <Link
+                                    :href="
+                                        workspacePath(`/projects/${props.feedback.project_id}/feedback/${related.id}`)
+                                    "
+                                    class="font-medium text-primary underline underline-offset-4"
+                                >
+                                    {{ t('feedback.duplicateReport') }} #{{ related.id }}
+                                </Link>
+                                <div class="flex items-center gap-2">
+                                    <Badge :variant="statusVariant(related.status)">{{
+                                        statusLabel(related.status)
+                                    }}</Badge>
+                                    <time :datetime="related.created_at" class="text-sm text-muted-foreground">
+                                        {{ formatDate(related.created_at) }}
+                                    </time>
+                                </div>
+                            </div>
+                            <p class="whitespace-pre-wrap break-words text-sm leading-6">{{ related.message }}</p>
+                            <Button
+                                v-if="isCanonicalFeedback"
+                                type="button"
+                                variant="ghost"
+                                class="w-fit"
+                                @click="unlinkDuplicate(related.id)"
+                            >
+                                {{ t('feedback.unlinkDuplicate') }}
+                            </Button>
+                        </li>
+                    </ol>
+
+                    <form v-if="isCanonicalFeedback" class="flex flex-col gap-4" @submit.prevent="linkDuplicate">
+                        <FieldGroup>
+                            <Field :data-invalid="duplicateForm.errors.related_feedback_id ? 'true' : undefined">
+                                <FieldLabel for="related-feedback-id">{{ t('feedback.duplicateIdLabel') }}</FieldLabel>
+                                <Input
+                                    id="related-feedback-id"
+                                    v-model="duplicateForm.related_feedback_id"
+                                    type="number"
+                                    min="1"
+                                    required
+                                    :aria-invalid="Boolean(duplicateForm.errors.related_feedback_id)"
+                                    :aria-describedby="
+                                        duplicateForm.errors.related_feedback_id
+                                            ? 'related-feedback-id-error'
+                                            : undefined
+                                    "
+                                />
+                                <FieldError
+                                    v-if="duplicateForm.errors.related_feedback_id"
+                                    id="related-feedback-id-error"
+                                >
+                                    {{ duplicateForm.errors.related_feedback_id }}
+                                </FieldError>
+                            </Field>
+                        </FieldGroup>
+                        <Button type="submit" variant="outline" :disabled="duplicateForm.processing">
+                            {{ t('feedback.linkDuplicate') }}
+                        </Button>
+                    </form>
+
+                    <p v-else class="text-sm text-muted-foreground">
+                        {{ t('feedback.duplicateMember') }}
+                        <Link
+                            :href="
+                                workspacePath(
+                                    `/projects/${props.feedback.project_id}/feedback/${props.canonicalFeedbackId}`,
+                                )
+                            "
+                            class="text-primary underline underline-offset-4"
+                        >
+                            {{ t('feedback.viewCanonical') }} #{{ props.canonicalFeedbackId }}
+                        </Link>
+                    </p>
+                </CardContent>
             </Card>
 
             <Card v-if="props.canReply || props.replies.length > 0">
