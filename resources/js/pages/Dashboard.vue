@@ -17,6 +17,9 @@ import {
 } from '@/types/feedback';
 import { t } from '@/i18n';
 import { isFeedbackCategoryFilter } from '@/widget/category';
+import { useWorkspacePath } from '@/workspaces/paths';
+
+const workspacePath = useWorkspacePath();
 
 const props = defineProps<{
     ownerName: string;
@@ -33,7 +36,7 @@ const search = ref(props.selectedSearch);
 
 function searchMessages(): void {
     router.get(
-        '/dashboard',
+        workspacePath('/dashboard'),
         {
             status: selectedStatus.value,
             category: selectedCategory.value,
@@ -50,7 +53,7 @@ function filterMessages(value: unknown): void {
 
     selectedStatus.value = value;
     router.get(
-        '/dashboard',
+        workspacePath('/dashboard'),
         { status: value, category: selectedCategory.value, search: search.value.trim() || undefined },
         { preserveState: true, preserveScroll: true, replace: true },
     );
@@ -63,7 +66,7 @@ function filterCategory(value: unknown): void {
 
     selectedCategory.value = value;
     router.get(
-        '/dashboard',
+        workspacePath('/dashboard'),
         { status: selectedStatus.value, category: value, search: search.value.trim() || undefined },
         { preserveState: true, preserveScroll: true, replace: true },
     );

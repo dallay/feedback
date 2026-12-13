@@ -23,6 +23,9 @@ import {
     contrastingTextColor,
     resolveWidgetAppearance,
 } from '@/widget/appearance';
+import { useWorkspacePath } from '@/workspaces/paths';
+
+const workspacePath = useWorkspacePath();
 
 const props = defineProps<{ project: Project }>();
 
@@ -128,7 +131,7 @@ function updatePanelWidth(value: unknown): void {
 
 function saveAppearance(): void {
     saved.value = false;
-    form.patch(`/projects/${props.project.id}/appearance`, {
+    form.patch(workspacePath(`/projects/${props.project.id}/appearance`), {
         preserveScroll: true,
         onSuccess: () => {
             saved.value = true;

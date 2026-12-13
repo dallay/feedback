@@ -4,6 +4,15 @@ export type Locale = 'en' | 'es';
 export type LocaleStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
 const pairedMessages = {
+    'workspaces.title': ['Workspaces', 'Espacios de trabajo'],
+    'workspaces.description': [
+        'Choose a workspace to open its projects and inbox.',
+        'Elige un espacio para abrir sus proyectos y bandeja.',
+    ],
+    'workspaces.empty': [
+        'This account does not belong to any workspaces yet.',
+        'Esta cuenta aún no pertenece a ningún espacio.',
+    ],
     'feedback.replyTitle': ['Reply to visitor', 'Responder al visitante'],
     'feedback.replyDescription': [
         'The visitor agreed to receive a reply by email.',

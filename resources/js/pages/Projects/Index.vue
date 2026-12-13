@@ -9,6 +9,9 @@ import { Field, FieldError, FieldGroup } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import type { Project } from '@/types/feedback';
 import { t, translateFieldError } from '@/i18n';
+import { useWorkspacePath } from '@/workspaces/paths';
+
+const workspacePath = useWorkspacePath();
 
 const props = defineProps<{ projects: Project[] }>();
 const form = useForm({ name: '', origin: '' });
@@ -22,7 +25,7 @@ function updateOrigin(value: string | number): void {
 }
 
 function createProject(): void {
-    form.post('/projects', {
+    form.post(workspacePath('/projects'), {
         preserveScroll: true,
         onSuccess: () => form.reset(),
         onError: (errors) => {
@@ -135,7 +138,7 @@ function createProject(): void {
                     <CardFooter>
                         <Button as-child variant="outline">
                             <Link
-                                :href="`/projects/${project.id}`"
+                                :href="workspacePath(`/projects/${project.id}`)"
                                 :aria-label="`${t('projects.open')}: ${project.name}`"
                             >
                                 {{ t('projects.open') }}

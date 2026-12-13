@@ -22,6 +22,9 @@ import {
     type FeedbackStatusEvent,
 } from '@/types/feedback';
 import { formatDate, t, type TranslationKey } from '@/i18n';
+import { useWorkspacePath } from '@/workspaces/paths';
+
+const workspacePath = useWorkspacePath();
 
 const props = defineProps<{
     projectName: string;
@@ -65,10 +68,12 @@ const timeline = computed(() =>
 const replyBodyError = computed(
     () => replyFormError.value || (replyForm.errors.body ? t('feedback.replyBodyInvalid') : ''),
 );
-const replyUrl = `/projects/${props.feedback.project_id}/feedback/${props.feedback.id}/replies`;
+const replyUrl = computed(() =>
+    workspacePath(`/projects/${props.feedback.project_id}/feedback/${props.feedback.id}/replies`),
+);
 
 function addNote(): void {
-    noteForm.post(`/projects/${props.feedback.project_id}/feedback/${props.feedback.id}/notes`, {
+    noteForm.post(workspacePath(`/projects/${props.feedback.project_id}/feedback/${props.feedback.id}/notes`), {
         preserveScroll: true,
         onSuccess: () => noteForm.reset('body'),
     });
@@ -80,16 +85,19 @@ function updateStatus(status: unknown): void {
     }
 
     router.patch(
-        `/projects/${props.feedback.project_id}/feedback/${props.feedback.id}/status`,
+        workspacePath(`/projects/${props.feedback.project_id}/feedback/${props.feedback.id}/status`),
         { status },
         { preserveScroll: true },
     );
 }
 
 function saveIssueLink(): void {
-    issueLinkForm.patch(`/projects/${props.feedback.project_id}/feedback/${props.feedback.id}/issue-link`, {
-        preserveScroll: true,
-    });
+    issueLinkForm.patch(
+        workspacePath(`/projects/${props.feedback.project_id}/feedback/${props.feedback.id}/issue-link`),
+        {
+            preserveScroll: true,
+        },
+    );
 }
 
 function clearReplyPreview(): void {
@@ -120,7 +128,7 @@ function sendReply(): void {
         return;
     }
 
-    replyForm.post(replyUrl, {
+    replyForm.post(replyUrl.value, {
         preserveScroll: true,
         onSuccess: () => {
             replyStatusMessage.value = t('feedback.replyQueued');
@@ -171,7 +179,9 @@ function categoryLabel(category: FeedbackCategory | null): string {
     >
         <div class="flex flex-col gap-6">
             <Button as-child variant="ghost" class="w-fit px-0">
-                <Link :href="`/projects/${props.feedback.project_id}`">{{ t('feedback.backToProject') }}</Link>
+                <Link :href="workspacePath(`/projects/${props.feedback.project_id}`)">{{
+                    t('feedback.backToProject')
+                }}</Link>
             </Button>
 
             <Card data-tour="feedback-detail">

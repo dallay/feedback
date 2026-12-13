@@ -1,8 +1,9 @@
-use super::workspace::PrivateWorkspace;
+use super::workspace::{PrivateWorkspace, WorkspaceParams};
 use crate::models::{Feedback, User};
 use laravel::auth::Authenticated;
-use laravel::http::Query;
-use laravel::inertia::{self, Page, props};
+use laravel::http::{IntoResponse, Query, Redirect, Response};
+use laravel::inertia::{self, props};
+use laravel::routing::Params;
 use serde_json::json;
 
 const INBOX_PAGE_SIZE: u64 = 25;
@@ -14,10 +15,18 @@ pub struct DashboardFilter {
     search: Option<String>,
 }
 
-pub async fn show(
+pub(crate) async fn show(
     Authenticated(owner): Authenticated<User>,
+    Params(params): Params<WorkspaceParams>,
     Query(filter): Query<DashboardFilter>,
-) -> laravel::Result<Page> {
+) -> laravel::Result<Response> {
+    let slug = params.workspace.as_deref();
+    if slug.is_none() && PrivateWorkspace::has_multiple(owner.id).await? {
+        return Ok(Redirect::to("/workspaces").into_response());
+    }
+    let workspace = PrivateWorkspace::for_request(owner.id, slug).await?;
+    workspace.share(slug)?;
+
     let selected_status = filter
         .status
         .filter(|status| is_filter_status(status))
@@ -30,7 +39,6 @@ pub async fn show(
         .search
         .map(|search| search.trim().to_owned())
         .filter(|search| !search.is_empty());
-    let workspace = PrivateWorkspace::for_user(owner.id).await?;
     let mut query = Feedback::query()
         .filter(Feedback::project_id.is_in(workspace.project_ids()))
         .order_by(Feedback::created_at.desc())
@@ -72,7 +80,8 @@ pub async fn show(
             selectedCategory => selected_category,
             selectedSearch => selected_search.as_deref().unwrap_or(""),
         },
-    ))
+    )
+    .into_response())
 }
 
 fn is_filter_status(status: &str) -> bool {

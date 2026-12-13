@@ -205,3 +205,96 @@ async fn members_can_triage_but_cannot_manage_project_origins(app: Application) 
         .await;
     Ok(())
 }
+
+#[laravel::test]
+async fn explicit_workspace_selection_keeps_each_tab_scoped_and_hides_nonmemberships(
+    app: Application,
+) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let outsider = User::factory().create().await?;
+    let north = member(&user, "north", "owner").await?;
+    let south = member(&user, "south", "member").await?;
+    let hidden = member(&outsider, "other", "owner").await?;
+    for (name, workspace_id) in [("North site", north), ("South site", south), ("Other site", hidden)] {
+        create!(Project {
+            name: name,
+            workspace_id: Some(workspace_id)
+        })
+        .await?;
+    }
+
+    app.get("/dashboard")
+        .acting_as(&user)
+        .await
+        .assert_redirect_to("/workspaces");
+    app.get("/workspaces")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .component("Workspaces/Index")
+        .equals("workspaces.0.slug", "north")
+        .equals("workspaces.1.slug", "south")
+        .missing("workspaces.2");
+    for (slug, name) in [
+        ("north", "North site"),
+        ("south", "South site"),
+        ("north", "North site"),
+    ] {
+        app.get(format!("/w/{slug}/projects"))
+            .acting_as(&user)
+            .await
+            .assert_inertia()
+            .equals("workspaceBase", format!("/w/{slug}"))
+            .equals("projects.0.name", name)
+            .missing("projects.1");
+    }
+    app.get("/w/other/projects").acting_as(&user).await.assert_not_found();
+    app.get("/w/none/projects").acting_as(&user).await.assert_not_found();
+
+    let south_project = Project::first_where(Project::name.eq("South site"))
+        .await?
+        .expect("south project exists");
+    let feedback = create!(Feedback {
+        project_id: south_project.id,
+        message: "Only visible in the selected workspace",
+        status: "new",
+    })
+    .await?;
+    app.get(format!("/w/north/projects/{}", south_project.id))
+        .acting_as(&user)
+        .await
+        .assert_not_found();
+    app.patch(format!(
+        "/w/north/projects/{}/feedback/{}/status",
+        south_project.id, feedback.id
+    ))
+    .acting_as(&user)
+    .form([("status", "resolved")])
+    .await
+    .assert_not_found();
+    app.patch(format!(
+        "/w/south/projects/{}/feedback/{}/status",
+        south_project.id, feedback.id
+    ))
+    .acting_as(&user)
+    .form([("status", "resolved")])
+    .await
+    .assert_redirect();
+    app.assert_database_has("feedbacks", json!({ "id": feedback.id, "status": "resolved" }))
+        .await;
+
+    app.post("/w/north/projects")
+        .acting_as(&user)
+        .from("/w/north/projects")
+        .form([("name", "Scoped create"), ("origin", "https://north.example")])
+        .await
+        .assert_redirect();
+    app.assert_database_has("projects", json!({ "name": "Scoped create", "workspace_id": north }))
+        .await;
+    app.post("/w/south/projects")
+        .acting_as(&user)
+        .form([("name", "Not allowed"), ("origin", "https://south.example")])
+        .await
+        .assert_not_found();
+    Ok(())
+}

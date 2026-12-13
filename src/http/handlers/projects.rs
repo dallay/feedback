@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use serde_json::json;
 use url::Url;
 
-use super::workspace::PrivateWorkspace;
+use super::workspace::{OriginParams, PrivateWorkspace, ProjectParams, WorkspaceParams};
 use crate::models::{Feedback, Project, ProjectOrigin, User};
 
 const INBOX_PAGE_SIZE: u64 = 25;
@@ -49,8 +49,12 @@ pub struct UpdateWidgetAppearance {
     pub panel_width: i64,
 }
 
-pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
-    let workspace = PrivateWorkspace::for_user(user.id).await?;
+pub(crate) async fn index(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<WorkspaceParams>,
+) -> laravel::Result<Page> {
+    let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
+    workspace.share(params.workspace.as_deref())?;
     let projects = Project::query()
         .filter(Project::id.is_in(workspace.project_ids()))
         .order_by(Project::created_at.desc())
@@ -60,11 +64,13 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
     Ok(inertia::render("Projects/Index", props! { projects }))
 }
 
-pub async fn store(
+pub(crate) async fn store(
     Authenticated(user): Authenticated<User>,
+    Params(params): Params<WorkspaceParams>,
     Valid(form): Valid<StoreProject>,
 ) -> laravel::Result<Redirect> {
-    let workspace_id = PrivateWorkspace::for_user(user.id).await?.owner_workspace_id()?;
+    let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
+    let workspace_id = workspace.owner_workspace_id()?;
     let Some(origin) = exact_http_origin(&form.origin) else {
         laravel::validation::invalid!(origin => "Enter an exact HTTP or HTTPS origin without a path.");
     };
@@ -85,17 +91,19 @@ pub async fn store(
     })
     .await?;
 
-    Ok(Redirect::to(format!("/projects/{project_id}")))
+    Ok(Redirect::to(
+        workspace.project_url(params.workspace.as_deref(), project_id),
+    ))
 }
 
-pub async fn update_appearance(
+pub(crate) async fn update_appearance(
     Authenticated(user): Authenticated<User>,
-    Params(project_id): Params<u64>,
+    Params(params): Params<ProjectParams>,
     Valid(form): Valid<UpdateWidgetAppearance>,
 ) -> laravel::Result<Redirect> {
-    let workspace = PrivateWorkspace::for_user(user.id).await?;
+    let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
     workspace.owner_workspace_id()?;
-    let mut project = workspace.project(project_id).await?;
+    let mut project = workspace.project(params.project_id).await?;
     let mut errors = laravel::validation::InvalidInput::new();
 
     for (field, label) in [
@@ -161,15 +169,19 @@ pub async fn update_appearance(
     })
     .await?;
 
-    Ok(Redirect::to(format!("/projects/{}", project.id)))
+    Ok(Redirect::to(
+        workspace.project_url(params.workspace.as_deref(), project.id),
+    ))
 }
 
-pub async fn show(
+pub(crate) async fn show(
     Authenticated(user): Authenticated<User>,
-    Params(project_id): Params<u64>,
+    Params(params): Params<ProjectParams>,
     Query(filter): Query<ProjectFeedbackFilter>,
 ) -> laravel::Result<Page> {
-    let project = PrivateWorkspace::for_user(user.id).await?.project(project_id).await?;
+    let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
+    let project = workspace.project(params.project_id).await?;
+    workspace.share(params.workspace.as_deref())?;
     let origins = ProjectOrigin::query()
         .filter(ProjectOrigin::project_id.eq(project.id))
         .order_by(ProjectOrigin::origin.asc())
@@ -237,14 +249,14 @@ pub async fn show(
     ))
 }
 
-pub async fn store_origin(
+pub(crate) async fn store_origin(
     Authenticated(user): Authenticated<User>,
-    Params(project_id): Params<u64>,
+    Params(params): Params<ProjectParams>,
     Valid(form): Valid<StoreOrigin>,
 ) -> laravel::Result<Redirect> {
-    let workspace = PrivateWorkspace::for_user(user.id).await?;
+    let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
     workspace.owner_workspace_id()?;
-    let project = workspace.project(project_id).await?;
+    let project = workspace.project(params.project_id).await?;
     let Some(origin) = exact_http_origin(&form.origin) else {
         laravel::validation::invalid!(origin => "Enter an exact HTTP or HTTPS origin without a path.");
     };
@@ -262,17 +274,19 @@ pub async fn store_origin(
         .await?;
     }
 
-    Ok(Redirect::to(format!("/projects/{}", project.id)))
+    Ok(Redirect::to(
+        workspace.project_url(params.workspace.as_deref(), project.id),
+    ))
 }
 
-pub async fn destroy_origin(
+pub(crate) async fn destroy_origin(
     Authenticated(user): Authenticated<User>,
-    Params((project_id, origin_id)): Params<(u64, u64)>,
+    Params(params): Params<OriginParams>,
 ) -> laravel::Result<Redirect> {
-    let workspace = PrivateWorkspace::for_user(user.id).await?;
+    let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
     workspace.owner_workspace_id()?;
-    let project = workspace.project(project_id).await?;
-    let origin = ProjectOrigin::find_or_fail(origin_id).await?;
+    let project = workspace.project(params.project_id).await?;
+    let origin = ProjectOrigin::find_or_fail(params.origin_id).await?;
 
     if origin.project_id != project.id {
         return Err(laravel::abort(404));
@@ -280,7 +294,9 @@ pub async fn destroy_origin(
 
     origin.delete().await?;
 
-    Ok(Redirect::to(format!("/projects/{}", project.id)))
+    Ok(Redirect::to(
+        workspace.project_url(params.workspace.as_deref(), project.id),
+    ))
 }
 
 fn exact_http_origin(value: &str) -> Option<String> {
