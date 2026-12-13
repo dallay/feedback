@@ -45,9 +45,36 @@ test('returns only the tour steps for the current route, including dynamic detai
         getOwnerTourStepsForPath('/projects/14/feedback/8').map(({ id }) => id),
         ['feedback-detail'],
     );
+    assert.deepEqual(getOwnerTourStepsForPath('/projects/not-a-number'), []);
     assert.deepEqual(getOwnerTourStepsForPath('/projects'), [
         { id: 'projects-list', route: '/projects', selector: '[data-tour="projects-list"]' },
     ]);
+});
+
+test('matches tour routes inside an explicitly selected workspace', () => {
+    assert.deepEqual(
+        getOwnerTourStepsForPath('/w/margindrop/dashboard').map(({ id }) => id),
+        ['dashboard-inbox'],
+    );
+    assert.deepEqual(
+        getOwnerTourStepsForPath('/w/margindrop/projects/14').map(({ id }) => id),
+        ['project-setup', 'project-feedback'],
+    );
+    assert.deepEqual(
+        getOwnerTourStepsForPath('/w/margindrop/projects/14/feedback/8').map(({ id }) => id),
+        ['feedback-detail'],
+    );
+
+    const navigations: string[] = [];
+    const coordinator = createOwnerTourCoordinator({
+        localStorage: new MemoryStorage(),
+        sessionStorage: new MemoryStorage(),
+        navigate: (href) => navigations.push(href),
+        fallbackState: createFallbackState(),
+    });
+
+    assert.equal(coordinator.navigateToStep('project-setup', '/w/margindrop/projects/14'), true);
+    assert.deepEqual(navigations, ['/w/margindrop/projects/14']);
 });
 
 test('omits route steps when their page targets do not exist', () => {

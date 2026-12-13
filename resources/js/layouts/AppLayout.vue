@@ -2,7 +2,7 @@
 import { Head, router, usePage } from '@inertiajs/vue3';
 import { driver, type Driver, type PopoverDOM } from 'driver.js';
 import 'driver.js/dist/driver.css';
-import { nextTick, onBeforeUnmount, onMounted } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted } from 'vue';
 import AppSidebar from '@/components/AppSidebar.vue';
 import { Button } from '@/components/ui/button';
 import LanguageMenu from '@/components/LanguageMenu.vue';
@@ -17,6 +17,7 @@ import {
     type OwnerTourStepId,
     type OwnerTourStorage,
 } from '@/tours/owner-tour';
+import { useWorkspacePath } from '@/workspaces/paths';
 
 defineProps<{
     title: string;
@@ -28,6 +29,8 @@ function logout(): void {
 }
 
 const page = usePage();
+const workspacePath = useWorkspacePath();
+const choosingWorkspace = computed(() => page.component === 'Workspaces/Index');
 const unavailableStorage: OwnerTourStorage = {
     getItem: () => {
         throw new Error('Storage unavailable');
@@ -132,7 +135,7 @@ function findHrefForStep(containerSelector: string, stepId: OwnerTourStepId): st
 
 function nextDestination(stepId: OwnerTourStepId): { stepId: OwnerTourStepId; href: string } | null {
     if (stepId === 'dashboard-inbox') {
-        return { stepId: 'projects-list', href: '/projects' };
+        return { stepId: 'projects-list', href: workspacePath('/projects') };
     }
 
     if (stepId === 'projects-list') {
@@ -152,15 +155,19 @@ function nextDestination(stepId: OwnerTourStepId): { stepId: OwnerTourStepId; hr
 
 function previousDestination(stepId: OwnerTourStepId): { stepId: OwnerTourStepId; href: string } | null {
     if (stepId === 'projects-list') {
-        return { stepId: 'dashboard-inbox', href: '/dashboard' };
+        return { stepId: 'dashboard-inbox', href: workspacePath('/dashboard') };
     }
 
     if (stepId === 'project-setup') {
-        return { stepId: 'projects-list', href: '/projects' };
+        return { stepId: 'projects-list', href: workspacePath('/projects') };
     }
 
     if (stepId === 'feedback-detail') {
-        const link = document.querySelector<HTMLAnchorElement>('a[href^="/projects/"]:not([href*="/feedback/"])');
+        const link = Array.from(document.querySelectorAll<HTMLAnchorElement>('a[href]')).find((anchor) => {
+            const href = anchor.getAttribute('href');
+
+            return href !== null && getOwnerTourStepsForPath(href).some((step) => step.id === 'project-feedback');
+        });
         const href = link?.getAttribute('href');
 
         return href ? { stepId: 'project-feedback', href } : null;
@@ -226,7 +233,13 @@ function startTour(step: OwnerTourStep): void {
         return;
     }
 
-    const lastStep = steps[steps.length - 1];
+    const lastStep = steps.at(-1);
+
+    if (!lastStep) {
+        ownerTour.finish();
+        return;
+    }
+
     let instance: Driver;
     instance = driver({
         steps: steps.map((item) => ({
@@ -304,7 +317,7 @@ function startOwnerTour(): void {
         return;
     }
 
-    visitTourDestination({ stepId: firstStep.id, href: firstStep.route });
+    visitTourDestination({ stepId: firstStep.id, href: workspacePath(firstStep.route) });
 }
 
 onMounted(async () => {
@@ -313,6 +326,10 @@ onMounted(async () => {
 
     if (pendingStep) {
         startTour(pendingStep);
+        return;
+    }
+
+    if (choosingWorkspace.value) {
         return;
     }
 
@@ -356,7 +373,13 @@ onBeforeUnmount(() => {
                     <div class="flex flex-wrap items-center gap-2">
                         <LanguageMenu />
                         <ThemeSwitcher />
-                        <Button variant="outline" size="sm" data-tour-control="owner-tour" @click="startOwnerTour">
+                        <Button
+                            v-if="!choosingWorkspace"
+                            variant="outline"
+                            size="sm"
+                            data-tour-control="owner-tour"
+                            @click="startOwnerTour"
+                        >
                             {{ t('tour.start') }}
                         </Button>
                         <Button variant="outline" size="sm" @click="logout">{{ t('nav.signOut') }}</Button>

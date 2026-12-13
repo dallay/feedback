@@ -10,21 +10,8 @@
         <meta name="site-kind" content="other" />
         <meta name="description" content="A creative portfolio with the Feedback widget embedded." />
         <title>Portfolio — selected work</title>
+        <link rel="stylesheet" href="sample-fonts.css" />
         <style>
-            @font-face {
-                font-family: 'Barlow Condensed';
-                font-style: normal;
-                font-weight: 700;
-                font-display: swap;
-                src: url('fonts/barlow-condensed-700-latin.woff2') format('woff2');
-            }
-            @font-face {
-                font-family: 'Source Sans 3';
-                font-style: normal;
-                font-weight: 400 700;
-                font-display: swap;
-                src: url('fonts/source-sans-3-latin.woff2') format('woff2');
-            }
             :root {
                 color-scheme: light;
                 --paper: #edf1ec;
@@ -32,6 +19,10 @@
                 --muted: #565f59;
                 --line: #d4d5cc;
                 --accent: #d5ef66;
+                --content-width: 1120px;
+                --focus-outline-color: #536e14;
+                --footer-padding: 1.3rem 2rem;
+                --mobile-header-gap: 0.5rem;
             }
             * {
                 box-sizing: border-box;
@@ -45,28 +36,6 @@
             }
             a {
                 color: inherit;
-            }
-            a:focus-visible,
-            summary:focus-visible {
-                outline: 3px solid #536e14;
-                outline-offset: 4px;
-            }
-            .skip-link {
-                position: absolute;
-                z-index: 1;
-                inset-block-start: 0.5rem;
-                inset-inline-start: 0.5rem;
-                padding: 0.7rem 1rem;
-                transform: translateY(-160%);
-                background: var(--ink);
-                color: white;
-            }
-            .skip-link:focus {
-                transform: translateY(0);
-            }
-            .wrap {
-                width: min(1120px, calc(100% - 3rem));
-                margin-inline: auto;
             }
             header {
                 display: flex;
@@ -320,31 +289,7 @@
                 color: var(--ink);
                 overflow-wrap: anywhere;
             }
-            footer {
-                padding-block: 1.3rem 2rem;
-                border-top: 1px solid var(--line);
-                color: var(--muted);
-                font-size: 0.8rem;
-            }
-            footer a {
-                display: inline-flex;
-                min-block-size: 44px;
-                align-items: center;
-            }
             @media (max-width: 700px) {
-                .wrap {
-                    width: calc(100% - 2rem);
-                }
-                header {
-                    align-items: flex-start;
-                    flex-direction: column;
-                    justify-content: center;
-                    gap: 0.5rem;
-                    padding-block: 0.8rem;
-                }
-                nav {
-                    gap: 1rem;
-                }
                 .hero {
                     min-height: auto;
                     grid-template-columns: 1fr;
@@ -377,6 +322,7 @@
             }
         </style>
         <link rel="stylesheet" href="motion.css" />
+        <link rel="stylesheet" href="portfolio-shop-shared.css" />
     </head>
     <body>
         <header class="wrap">
@@ -403,7 +349,7 @@
                             /></svg
                     ></a>
                 </div>
-                <div class="canvas" role="img" aria-label="Typography and geometric forms for a creative project">
+                <div class="canvas" aria-hidden="true">
                     <div class="canvas-art" aria-hidden="true">
                         <span class="canvas-word">FORM<br />FOLLOWS</span><span class="canvas-line"></span
                         ><span class="canvas-circle"></span>

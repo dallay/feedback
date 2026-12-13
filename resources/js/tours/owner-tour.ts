@@ -141,12 +141,18 @@ function normalizePath(path: string): string {
     let pathname = path;
 
     try {
-        pathname = new URL(path, 'http://owner-tour.local').pathname;
+        pathname = new URL(path, 'https://owner-tour.invalid').pathname;
     } catch {
         pathname = path.split(/[?#]/, 1)[0] ?? '/';
     }
 
-    return pathname.replace(/\/+$/, '') || '/';
+    const segments = pathname.split('/').filter(Boolean);
+
+    if (segments[0] === 'w' && segments.length > 1) {
+        segments.splice(0, 2);
+    }
+
+    return `/${segments.join('/')}`;
 }
 
 function routeMatches(route: string, pathname: string): boolean {
@@ -158,7 +164,11 @@ function routeMatches(route: string, pathname: string): boolean {
         routeSegments.every((segment, index) => {
             const pathSegment = pathSegments[index];
 
-            return segment.startsWith(':') ? /^\d+$/.test(pathSegment) : segment === pathSegment;
+            return segment.startsWith(':') ? isNumericPathSegment(pathSegment) : segment === pathSegment;
         })
     );
+}
+
+function isNumericPathSegment(segment: string): boolean {
+    return segment.length > 0 && [...segment].every((character) => character >= '0' && character <= '9');
 }

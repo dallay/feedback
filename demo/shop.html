@@ -10,21 +10,8 @@
         <meta name="site-kind" content="other" />
         <meta name="description" content="A digital template store with an embedded Feedback widget." />
         <title>Shop — website templates</title>
+        <link rel="stylesheet" href="sample-fonts.css" />
         <style>
-            @font-face {
-                font-family: 'Barlow Condensed';
-                font-style: normal;
-                font-weight: 700;
-                font-display: swap;
-                src: url('fonts/barlow-condensed-700-latin.woff2') format('woff2');
-            }
-            @font-face {
-                font-family: 'Source Sans 3';
-                font-style: normal;
-                font-weight: 400 700;
-                font-display: swap;
-                src: url('fonts/source-sans-3-latin.woff2') format('woff2');
-            }
             :root {
                 color-scheme: light;
                 --paper: #f0f3f0;
@@ -32,6 +19,10 @@
                 --muted: #525c57;
                 --line: #cbd4ce;
                 --accent: #bd4a32;
+                --content-width: 1120px;
+                --focus-outline-color: #9c381e;
+                --footer-padding: 1.5rem;
+                --mobile-header-gap: 0.45rem;
             }
             * {
                 box-sizing: border-box;
@@ -46,27 +37,6 @@
             }
             a {
                 color: inherit;
-            }
-            a:focus-visible {
-                outline: 3px solid #9c381e;
-                outline-offset: 4px;
-            }
-            .skip-link {
-                position: absolute;
-                z-index: 1;
-                inset-block-start: 0.5rem;
-                inset-inline-start: 0.5rem;
-                padding: 0.7rem 1rem;
-                transform: translateY(-160%);
-                background: var(--ink);
-                color: white;
-            }
-            .skip-link:focus {
-                transform: translateY(0);
-            }
-            .wrap {
-                width: min(1120px, calc(100% - 3rem));
-                margin-inline: auto;
             }
             .announcement {
                 padding: 0.55rem 1rem;
@@ -272,10 +242,6 @@
                 font-weight: 700;
                 text-underline-offset: 0.25em;
             }
-            summary:focus-visible {
-                outline: 3px solid #9c381e;
-                outline-offset: 4px;
-            }
             .setup-content {
                 max-width: 70ch;
                 padding-top: 1rem;
@@ -291,31 +257,7 @@
                 padding: 0.85rem;
                 background: #ebe8df;
             }
-            footer {
-                padding-block: 1.5rem;
-                border-top: 1px solid var(--line);
-                color: var(--muted);
-                font-size: 0.8rem;
-            }
-            footer a {
-                display: inline-flex;
-                min-block-size: 44px;
-                align-items: center;
-            }
             @media (max-width: 700px) {
-                .wrap {
-                    width: calc(100% - 2rem);
-                }
-                header {
-                    align-items: flex-start;
-                    flex-direction: column;
-                    justify-content: center;
-                    gap: 0.45rem;
-                    padding-block: 0.8rem;
-                }
-                nav {
-                    gap: 1rem;
-                }
                 .hero {
                     min-height: auto;
                     grid-template-columns: 1fr;
@@ -348,6 +290,7 @@
             }
         </style>
         <link rel="stylesheet" href="motion.css" />
+        <link rel="stylesheet" href="portfolio-shop-shared.css" />
     </head>
     <body>
         <div class="announcement">Digital tools</div>
@@ -374,7 +317,7 @@
                         </ul>
                     </section>
                 </div>
-                <div class="product-stage" role="img" aria-label="Preview of a website template">
+                <div class="product-stage" aria-hidden="true">
                     <div class="template-page" aria-hidden="true">
                         <div class="template-head">
                             <span class="template-logo"></span
