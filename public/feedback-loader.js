@@ -267,19 +267,12 @@
     }
 
     function readReproductionContext() {
+        const routeTemplate = script.dataset.routeTemplate;
         return {
-            page_path: readSafePagePath(window.location?.pathname, script.dataset.routeTemplate),
+            page_path: isSafePathTemplate(routeTemplate) ? routeTemplate : null,
             app_version: readSafeAppVersion(script.dataset.appVersion),
             viewport: readViewport(window.innerWidth, window.innerHeight),
         };
-    }
-
-    function readSafePagePath(pagePath, routeTemplate) {
-        if (typeof routeTemplate === 'string' && routeTemplate !== '') {
-            return isSafePathTemplate(routeTemplate) ? routeTemplate : null;
-        }
-
-        return isSafePathTemplate(pagePath) ? pagePath : null;
     }
 
     function isSafePathTemplate(value) {

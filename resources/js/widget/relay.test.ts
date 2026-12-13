@@ -556,9 +556,10 @@ void test('returns only sanitized context to a valid request from the app iframe
     });
 });
 
-void test('shares only the pathname and never the query, fragment, or full page URL', async () => {
+void test('shares an explicitly configured static path without the query, fragment, or full page URL', async () => {
     const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }), {
         pagePath: '/support/articles',
+        routeTemplate: '/support/articles',
     });
     const iframe = loader.iframe;
     assert.ok(iframe);
@@ -578,9 +579,9 @@ void test('shares only the pathname and never the query, fragment, or full page 
     assert.doesNotMatch(JSON.stringify(response.context), /secret|customer\.example|#section/);
 });
 
-void test('omits dynamic page paths when the integrator did not configure a safe route template', async () => {
+void test('keeps only viewport context when no route template is configured for a concrete path', async () => {
     const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }), {
-        pagePath: '/account/123?token=private#settings',
+        pagePath: '/account/alice',
     });
     const iframe = loader.iframe;
     assert.ok(iframe);
@@ -591,8 +592,14 @@ void test('omits dynamic page paths when the integrator did not configure a safe
         data: { type: 'feedback:context-request' },
     });
 
-    const response = iframe.contentWindow.messages.at(-1)?.data as { context?: { page_path?: string | null } };
-    assert.equal(response.context?.page_path, null);
+    assert.deepEqual(JSON.parse(JSON.stringify(iframe.contentWindow.messages.at(-1)?.data)), {
+        type: 'feedback:context',
+        context: {
+            page_path: null,
+            app_version: null,
+            viewport: { width: 1400, height: 800 },
+        },
+    });
 });
 
 void test('omits unsafe configured paths and invalid app versions from the context preview', async () => {
