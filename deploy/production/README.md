@@ -73,7 +73,6 @@ reviewed Compose pin after confirming database schema compatibility. Never downg
 References: [Dokploy Docker Compose](https://docs.dokploy.com/docs/core/docker-compose),
 [Dokploy Auto Deploy](https://docs.dokploy.com/docs/core/auto-deploy).
 
-
 ## Transactional email
 
 The web tasks remain on the internal overlay with the log mailer. Only the queue worker

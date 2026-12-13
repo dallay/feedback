@@ -3,6 +3,7 @@
 Status: implementation in phases. Initial onboarding is invitation-only, with no public signup.
 
 ## Decision
+
 Use Workspace as the tenant/account boundary. A User is a global identity; a
 Membership gives the user a role in one Workspace. Existing Project remains
 the widget-installation unit, not an additional tenant. Use a single database
@@ -17,6 +18,7 @@ its optional RLS default outside a resolved tenant is not suitable for this
 deployment. Do not enable its provider, install it, or add policy exceptions.
 
 ## Product
+
 - Workspace switcher and workspace-scoped inbox, projects and project settings.
 - Owner manages membership and invitations; members triage feedback. Begin with
   two roles; add more only once there is a concrete need.
@@ -27,6 +29,7 @@ deployment. Do not enable its provider, install it, or add policy exceptions.
   out of the first release.
 
 ## Technical boundary
+
 - Enforce membership on every team route and read/write within that workspace.
   Resolve old logged-in URLs by the authorized workspace, never by global access.
 - Preserve IDs, origins and public widget URLs. The anonymous widget resolves
@@ -44,6 +47,7 @@ deployment. Do not enable its provider, install it, or add policy exceptions.
   access. Any tenant-derived keys must include the workspace ID.
 
 ## Rollout
+
 1. Add workspace and membership data; backfill the existing single-owner data
    into one legacy workspace in a staging copy. Abort on ambiguous ownership;
    never assign historical data to a newly registered account. Test fresh and
@@ -57,6 +61,7 @@ deployment. Do not enable its provider, install it, or add policy exceptions.
    Roll out through the existing release, OCI digest, promotion PR and Dokploy.
 
 ## Evidence
+
 A disposable PostgreSQL 18.6 smoke used synthetic workspaces A/B and a
 non-privileged SQL role. It verified no context sees zero rows, A and B see
 their own rows, writes for another tenant are denied, cross-tenant FK links
