@@ -1,6 +1,8 @@
 ---
-const key = import.meta.env.PUBLIC_AHREFS_KEY?.trim();
-const verification = import.meta.env.PUBLIC_AHREFS_VERIFICATION?.trim();
+import { AHREFS_KEY, AHREFS_VERIFICATION } from "astro:env/client";
+
+const key = AHREFS_KEY?.trim();
+const verification = AHREFS_VERIFICATION?.trim();
 ---
 
 {verification && (
