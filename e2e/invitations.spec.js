@@ -33,6 +33,10 @@ test('owner can see a pending invite and a recipient can join without putting th
     const guest = await browser.newContext({ viewport: { width: 390, height: 844 } });
     try {
         const recipient = await guest.newPage();
+        await recipient.goto('/invitations/accept');
+        await expect(recipient).toHaveTitle('Join a workspace');
+        await expect(recipient.getByRole('status')).toHaveText('Open the link from your invitation email.');
+        await recipient.goto('about:blank');
         const opened = await recipient.goto(`/invitations/accept#${token}`);
         expect(new URL(opened.url()).hash).toBe('');
         await expect(recipient.getByLabel('Your name')).toBeVisible();

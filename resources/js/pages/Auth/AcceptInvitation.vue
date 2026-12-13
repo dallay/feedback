@@ -51,7 +51,9 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-    <Head :title="t('invitations.acceptTitle')" />
+    <Head>
+        <title>{{ t('invitations.acceptTitle') }}</title>
+    </Head>
     <main class="flex min-h-screen items-center justify-center bg-background px-6 py-12 text-foreground">
         <Card class="w-full max-w-md">
             <CardHeader>
@@ -60,9 +62,9 @@ async function submit(): Promise<void> {
                 <CardDescription>{{ t('invitations.acceptDescription') }}</CardDescription>
             </CardHeader>
             <CardContent v-if="ready" class="space-y-5">
-                <p v-if="!token" class="rounded-md border p-3 text-sm text-muted-foreground" role="status">
+                <output v-if="!token" class="block rounded-md border p-3 text-sm text-muted-foreground">
                     {{ t('invitations.reopen') }}
-                </p>
+                </output>
                 <form v-else class="flex flex-col gap-5" @submit.prevent="submit">
                     <template v-if="!authenticated">
                         <label class="grid gap-2 text-sm font-medium">

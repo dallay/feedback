@@ -94,7 +94,7 @@ async function revoke(id: number): Promise<void> {
                 </label>
                 <Button type="submit" :disabled="busy">{{ t('invitations.send') }}</Button>
             </form>
-            <p v-if="status" role="status" class="text-sm text-muted-foreground">{{ status }}</p>
+            <output v-if="status" class="block text-sm text-muted-foreground">{{ status }}</output>
             <p v-if="failed" role="alert" class="text-sm text-destructive">{{ t('invitations.managementFailed') }}</p>
             <p v-if="rows.length === 0" class="rounded-lg border bg-card p-5 text-sm text-muted-foreground">
                 {{ t('invitations.empty') }}
