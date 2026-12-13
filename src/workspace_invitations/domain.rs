@@ -43,3 +43,25 @@ impl InvitationToken {
         hex::encode(Sha256::digest(self.0.as_bytes()))
     }
 }
+
+/// Delivery status is independent of whether the recipient has used the invitation.
+#[derive(Clone, Copy)]
+pub(crate) enum DeliveryState {
+    Queued,
+    Sending,
+    Sent,
+    Failed,
+    Unconfirmed,
+}
+
+impl DeliveryState {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Queued => "queued",
+            Self::Sending => "sending",
+            Self::Sent => "sent",
+            Self::Failed => "failed",
+            Self::Unconfirmed => "unconfirmed",
+        }
+    }
+}

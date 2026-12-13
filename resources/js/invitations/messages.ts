@@ -18,7 +18,7 @@ export const invitationMessages = {
         es: 'Invita por correo. Cada enlace se puede usar una vez en 24 horas.',
     },
     send: { en: 'Send invitation', es: 'Enviar invitación' },
-    sent: { en: 'Invitation accepted by the email provider.', es: 'El proveedor aceptó el envío de la invitación.' },
+    queued: { en: 'Invitation request queued.', es: 'Solicitud de invitación en cola.' },
     revoked: { en: 'Invitation revoked.', es: 'Invitación revocada.' },
     managementFailed: {
         en: 'The invitation could not be updated. Check the email address or try again.',
@@ -29,6 +29,10 @@ export const invitationMessages = {
     stateExpired: { en: 'Expired', es: 'Caducada' },
     statePending: { en: 'Pending', es: 'Pendiente' },
     stateRevoked: { en: 'Revoked', es: 'Revocada' },
+    stateQueued: { en: 'Queued', es: 'En cola' },
+    stateSending: { en: 'Sending', es: 'Enviando' },
+    stateFailed: { en: 'Not sent', es: 'No enviada' },
+    stateUnconfirmed: { en: 'Delivery unconfirmed', es: 'Envío no confirmado' },
     revoke: { en: 'Revoke', es: 'Revocar' },
 } as const;
 

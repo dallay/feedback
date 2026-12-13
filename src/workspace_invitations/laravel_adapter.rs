@@ -1,8 +1,8 @@
 use laravel::db::{self, Builder, FromRow, col, values};
-use laravel::time::{Timestamp, ToSpan};
+use laravel::time::{Dates, Timestamp, ToSpan};
 
 use super::application::{InvitationDelivery, InvitationStore, InvitationTokenSource};
-use super::domain::{InvitationToken, InviteAddress};
+use super::domain::{DeliveryState, InvitationToken, InviteAddress};
 
 pub struct OsInvitationTokens;
 
@@ -231,14 +231,179 @@ async fn add_member(workspace_id: u64, user_id: u64, now: Timestamp) -> laravel:
     Ok(())
 }
 
-/// Invalidate a possibly delivered token after a provider failure, without logging its value.
-pub(crate) async fn cancel_delivery(workspace_id: u64, digest: &str) -> laravel::Result<()> {
+#[derive(FromRow)]
+struct DeliveryRow {
+    id: u64,
+    email: String,
+    expires_at: Timestamp,
+    updated_at: Timestamp,
+    delivery_state: Option<String>,
+}
+
+pub(crate) enum QueueRequest {
+    Enqueue(u64),
+    AlreadyRequested,
+}
+
+pub(crate) enum MailboxClaim {
+    Ready(InviteAddress, InvitationToken),
+    Busy,
+    Complete,
+}
+
+pub(crate) async fn request_delivery(
+    owner_id: u64,
+    workspace_id: u64,
+    email: &InviteAddress,
+) -> laravel::Result<Option<QueueRequest>> {
+    db::transaction(async move |_| {
+        if !lock_owner(owner_id, workspace_id).await? {
+            return Ok(None);
+        }
+        // Serialize issuers in this workspace, not just repeated clicks by one owner.
+        if db::table("workspaces")
+            .filter(col("id").eq(workspace_id))
+            .lock_for_update()
+            .value::<u64>("id")
+            .await?
+            .is_none()
+        {
+            return Ok(None);
+        }
+        let now = laravel::now().timestamp();
+        let same = unused_invitations()
+            .filter(col("workspace_id").eq(workspace_id))
+            .filter(col("email").eq(email.as_str()))
+            .filter(col("mailbox_only").eq(true))
+            .filter(col("expires_at").gt(now))
+            .first::<DeliveryRow>()
+            .await?;
+        if let Some(row) = same {
+            return Ok(Some(
+                if row.delivery_state.as_deref() == Some(DeliveryState::Queued.as_str()) {
+                    // A request interrupted before queue dispatch can be safely recovered.
+                    QueueRequest::Enqueue(row.id)
+                } else {
+                    QueueRequest::AlreadyRequested
+                },
+            ));
+        }
+        let expires_at = now.checked_add(24.hours()).map_err(|_| laravel::abort(500))?;
+        // Reserve the non-null digest column without creating a redeemable token.
+        // An actual SHA-256 digest can never begin with "queued:".
+        let placeholder = format!("queued:{}", laravel::str::uuid());
+        let id = db::table("workspace_invitations")
+            .insert_get_id(
+                values! {
+                    workspace_id: workspace_id,
+                    invited_by: owner_id,
+                    email: email.as_str(),
+                    token_digest: placeholder,
+                    mailbox_only: true,
+                    delivery_state: DeliveryState::Queued.as_str(),
+                    expires_at: expires_at,
+                    created_at: now,
+                    updated_at: now,
+                },
+                "id",
+            )
+            .await?;
+        Ok(Some(QueueRequest::Enqueue(
+            u64::try_from(id).map_err(|_| laravel::abort(500))?,
+        )))
+    })
+    .await
+}
+
+pub(crate) async fn claim_mailbox(invitation_id: u64) -> laravel::Result<MailboxClaim> {
+    db::transaction(async move |_| {
+        let Some(row) = unused_invitations()
+            .filter(col("id").eq(invitation_id))
+            .filter(col("mailbox_only").eq(true))
+            .lock_for_update()
+            .first::<DeliveryRow>()
+            .await?
+        else {
+            return Ok(MailboxClaim::Complete);
+        };
+        let now = laravel::now();
+        match row.delivery_state.as_deref() {
+            Some(state) if state == DeliveryState::Queued.as_str() && row.expires_at > now.timestamp() => {
+                let Some(address) = InviteAddress::parse(&row.email) else {
+                    return Err(laravel::abort(500));
+                };
+                let token = OsInvitationTokens.new_token()?;
+                let expires_at = now
+                    .timestamp()
+                    .checked_add(24.hours())
+                    .map_err(|_| laravel::abort(500))?;
+                let claimed = unused_invitations()
+                    .filter(col("id").eq(invitation_id))
+                    .filter(col("delivery_state").eq(DeliveryState::Queued.as_str()))
+                    .update(values! {
+                        delivery_state: DeliveryState::Sending.as_str(),
+                        token_digest: token.digest(),
+                        expires_at: expires_at,
+                        updated_at: now.timestamp(),
+                    })
+                    .await?;
+                Ok(if claimed == 1 {
+                    MailboxClaim::Ready(address, token)
+                } else {
+                    MailboxClaim::Complete
+                })
+            }
+            Some(state) if state == DeliveryState::Sending.as_str() => {
+                if row.updated_at > now.minus(2.minutes()).timestamp() {
+                    return Ok(MailboxClaim::Busy);
+                }
+                finish_delivery(invitation_id, DeliveryState::Unconfirmed).await?;
+                Ok(MailboxClaim::Complete)
+            }
+            _ => Ok(MailboxClaim::Complete),
+        }
+    })
+    .await
+}
+
+pub(crate) async fn disable_queued_delivery(id: u64) -> laravel::Result<()> {
     let now = laravel::now().timestamp();
     unused_invitations()
-        .filter(col("workspace_id").eq(workspace_id))
-        .filter(col("token_digest").eq(digest))
-        .filter(col("mailbox_only").eq(true))
-        .update(values! { revoked_at: now, updated_at: now })
+        .filter(col("id").eq(id))
+        .filter(col("delivery_state").eq(DeliveryState::Queued.as_str()))
+        .update(values! {
+            delivery_state: DeliveryState::Failed.as_str(),
+            revoked_at: now,
+            updated_at: now,
+        })
         .await?;
     Ok(())
+}
+
+pub(crate) async fn can_deliver(id: u64) -> laravel::Result<bool> {
+    unused_invitations()
+        .filter(col("id").eq(id))
+        .filter(col("delivery_state").eq(DeliveryState::Sending.as_str()))
+        .exists()
+        .await
+}
+
+pub(crate) async fn finish_delivery(id: u64, state: DeliveryState) -> laravel::Result<()> {
+    db::transaction(async move |_| {
+        let now = laravel::now().timestamp();
+        let finished = db::table("workspace_invitations")
+            .filter(col("id").eq(id))
+            .filter(col("delivery_state").eq(DeliveryState::Sending.as_str()))
+            .update(values! { delivery_state: state.as_str(), updated_at: now })
+            .await?;
+        if finished == 1 && matches!(state, DeliveryState::Failed | DeliveryState::Unconfirmed) {
+            // Never undo a redemption that completed while provider I/O was in flight.
+            unused_invitations()
+                .filter(col("id").eq(id))
+                .update(values! { revoked_at: now })
+                .await?;
+        }
+        Ok(())
+    })
+    .await
 }

@@ -12,7 +12,7 @@ const props = defineProps<{
         id: number;
         email: string;
         expiresAt: string;
-        state: 'accepted' | 'expired' | 'pending' | 'revoked';
+        state: 'accepted' | 'expired' | 'pending' | 'revoked' | 'queued' | 'sending' | 'failed' | 'unconfirmed';
     }[];
     endpoint: string;
     csrfToken: string;
@@ -28,6 +28,10 @@ const states = {
     expired: 'invitations.stateExpired',
     pending: 'invitations.statePending',
     revoked: 'invitations.stateRevoked',
+    queued: 'invitations.stateQueued',
+    sending: 'invitations.stateSending',
+    failed: 'invitations.stateFailed',
+    unconfirmed: 'invitations.stateUnconfirmed',
 } as const;
 
 async function issue(): Promise<void> {
@@ -41,7 +45,7 @@ async function issue(): Promise<void> {
             failed.value = true;
             return;
         }
-        status.value = t('invitations.sent');
+        status.value = t('invitations.queued');
         // The list is server-owned; refresh without putting contact data in a URL.
         email.value = '';
         // Inertia's router refresh preserves status and picks up the persisted ID.
@@ -108,7 +112,7 @@ async function revoke(id: number): Promise<void> {
                     <span class="min-w-0 break-all text-sm font-medium">{{ invite.email }}</span>
                     <span class="text-sm text-muted-foreground">{{ t(states[invite.state]) }}</span>
                     <Button
-                        v-if="invite.state === 'pending'"
+                        v-if="['pending', 'queued', 'sending'].includes(invite.state)"
                         type="button"
                         variant="outline"
                         :disabled="busy"
