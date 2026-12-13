@@ -1,41 +1,22 @@
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::Arc;
 
 use laravel::db::{self, col};
 use laravel::mail::{self, Message};
 use laravel::model::update;
-use laravel::time::{Dates, ToSpan};
+use laravel::time::{Dates, Timestamp, ToSpan};
 
+use crate::feedback::application::deliver_reply::{
+    Claim, ReplyDeliveryOutcome, ReplyDeliveryStore, ReplyTransport, ReplyTransportError, ReplyTransportFuture,
+    deliver_reply,
+};
+use crate::feedback::domain::reply_delivery::{ReplyEligibility, reply_authorized, reply_eligibility};
 use crate::models::{Feedback, FeedbackReply};
 
 const PROVIDER_FAILURE_DETAIL: &str = "The configured email provider could not confirm delivery.";
 
-pub type ReplyTransportFuture<'a> =
-    Pin<Box<dyn Future<Output = Result<Option<String>, ReplyTransportError>> + Send + 'a>>;
-
-pub trait ReplyTransport: Send + Sync + 'static {
-    fn send<'a>(&'a self, to: &'a str, subject: &'a str, body: &'a str) -> ReplyTransportFuture<'a>;
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct ReplyTransportError;
-
 #[derive(Clone)]
 pub struct FeedbackReplyMailer {
     transport: Arc<dyn ReplyTransport>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ReplyDeliveryOutcome {
-    Complete,
-    LeaseActive,
-}
-
-enum ClaimOutcome {
-    Claimed(Box<FeedbackReply>),
-    Complete,
-    LeaseActive,
 }
 
 impl FeedbackReplyMailer {
@@ -47,61 +28,70 @@ impl FeedbackReplyMailer {
         Self { transport }
     }
 
-    pub async fn send_email(&self, to: &str, subject: &str, body: &str) -> Result<Option<String>, ReplyTransportError> {
-        self.transport.send(to, subject, body).await
-    }
-
     pub async fn deliver_reply(
         &self,
         reply_id: u64,
         workspace_id: Option<u64>,
     ) -> laravel::Result<ReplyDeliveryOutcome> {
+        deliver_reply(&LaravelReplyStore, self.transport.as_ref(), reply_id, workspace_id).await
+    }
+}
+
+struct LaravelReplyStore;
+
+struct ScopedLease {
+    reply_id: u64,
+    workspace_id: u64,
+    started_at: Timestamp,
+}
+
+impl ReplyDeliveryStore for LaravelReplyStore {
+    type Lease = ScopedLease;
+    type Error = laravel::Error;
+
+    async fn claim(&self, reply_id: u64, workspace_id: Option<u64>) -> laravel::Result<Claim<ScopedLease>> {
         // Old envelopes predate workspace IDs and can address only the backfilled legacy workspace.
         let workspace_id = match workspace_id {
             Some(id) => id,
-            None => super::workspaces::legacy_workspace_id().await?,
+            None => crate::services::workspaces::legacy_workspace_id().await?,
         };
         let lease_expired_before = laravel::now().minus(5.minutes()).timestamp();
-        let claim = db::transaction_with_attempts(3, async |_| {
+        db::transaction_with_attempts(3, async |_| {
             let Some(mut reply) = reply_in_workspace(reply_id, workspace_id).await? else {
-                return Ok(ClaimOutcome::Complete);
+                return Ok(Claim::Complete);
             };
 
-            if reply.status != "queued" {
-                return Ok(ClaimOutcome::Complete);
-            }
-            if reply
+            let active_lease = reply
                 .delivery_started_at
-                .as_ref()
-                .is_some_and(|started_at| started_at > &lease_expired_before)
-            {
-                return Ok(ClaimOutcome::LeaseActive);
-            }
-            // An expired lease cannot tell us whether the provider accepted the message.
-            if reply.delivery_attempts > 0 {
-                update!(reply {
-                    status: "failed",
-                    failure_detail: Some(PROVIDER_FAILURE_DETAIL),
-                    delivery_started_at: None,
-                })
-                .await?;
-                return Ok(ClaimOutcome::Complete);
+                .is_some_and(|started_at| started_at > lease_expired_before);
+            match reply_eligibility(reply.status == "queued", active_lease, reply.delivery_attempts) {
+                ReplyEligibility::Complete => return Ok(Claim::Complete),
+                ReplyEligibility::WaitForLease => return Ok(Claim::LeaseActive),
+                ReplyEligibility::MarkUnconfirmed => {
+                    update!(reply {
+                        status: "failed",
+                        failure_detail: Some(PROVIDER_FAILURE_DETAIL),
+                        delivery_started_at: None,
+                    })
+                    .await?;
+                    return Ok(Claim::Complete);
+                }
+                ReplyEligibility::CheckConsent => {}
             }
 
             let feedback = Feedback::find_or_fail(reply.feedback_id).await?;
-            let recipient = feedback
-                .email
-                .as_deref()
-                .map(str::trim)
-                .filter(|email| !email.is_empty());
-            if feedback.reply_consent_at.is_none() || recipient != Some(reply.to_email.as_str()) {
+            if !reply_authorized(
+                feedback.reply_consent_at.is_some(),
+                feedback.email.as_deref(),
+                &reply.to_email,
+            ) {
                 update!(reply {
                     status: "failed",
                     failure_detail: Some("Reply authorization is no longer available."),
                     delivery_started_at: None,
                 })
                 .await?;
-                return Ok(ClaimOutcome::Complete);
+                return Ok(Claim::Complete);
             }
 
             update!(reply {
@@ -114,22 +104,31 @@ impl FeedbackReplyMailer {
             let claimed = reply_in_workspace(reply_id, workspace_id)
                 .await?
                 .ok_or_else(|| laravel::abort(404))?;
-            Ok(ClaimOutcome::Claimed(Box::new(claimed)))
+            let started_at = claimed.delivery_started_at.ok_or_else(|| laravel::abort(500))?;
+            Ok(Claim::Claimed {
+                lease: ScopedLease {
+                    reply_id,
+                    workspace_id,
+                    started_at,
+                },
+                to: claimed.to_email,
+                subject: claimed.subject,
+                body: claimed.body,
+            })
         })
-        .await?;
-        let reply = match claim {
-            ClaimOutcome::Claimed(reply) => reply,
-            ClaimOutcome::Complete => return Ok(ReplyDeliveryOutcome::Complete),
-            ClaimOutcome::LeaseActive => return Ok(ReplyDeliveryOutcome::LeaseActive),
-        };
+        .await
+    }
 
-        // Do not hold a database transaction during provider I/O.
-        let delivery = self.send_email(&reply.to_email, &reply.subject, &reply.body).await;
+    async fn finalize(
+        &self,
+        lease: ScopedLease,
+        delivery: Result<Option<String>, ReplyTransportError>,
+    ) -> laravel::Result<()> {
         db::transaction(async |_| {
-            let Some(mut current) = reply_in_workspace(reply_id, workspace_id).await? else {
+            let Some(mut current) = reply_in_workspace(lease.reply_id, lease.workspace_id).await? else {
                 return Ok(());
             };
-            if current.status != "queued" || current.delivery_started_at != reply.delivery_started_at {
+            if current.status != "queued" || current.delivery_started_at != Some(lease.started_at) {
                 return Ok(());
             }
 
@@ -155,8 +154,7 @@ impl FeedbackReplyMailer {
             }
             Ok(())
         })
-        .await?;
-        Ok(ReplyDeliveryOutcome::Complete)
+        .await
     }
 }
 
