@@ -154,10 +154,10 @@ test('owner triage does not offer a reply shortcut for an address without consen
     await page.getByLabel('Email').fill('ci-owner@example.com');
     await page.getByLabel('Password').fill('ci-e2e-password');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    const card = page.locator('[data-slot="card"]').filter({ hasText: message });
-    await expect(card).toBeVisible();
-    await expect(card.getByRole('link', { name: 'Reply by email' })).toHaveCount(0);
-    await card.getByRole('link', { name: 'Open triage' }).click();
+    const feedbackRow = page.getByRole('row').filter({ hasText: message });
+    await expect(feedbackRow).toBeVisible();
+    await expect(feedbackRow.getByRole('link', { name: 'Reply by email' })).toHaveCount(0);
+    await feedbackRow.getByRole('link', { name: 'Open triage' }).click();
     await expect(page.getByRole('textbox', { name: 'Private note' })).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'GitHub or Linear issue URL' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Preview reply' })).toHaveCount(0);
