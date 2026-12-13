@@ -145,3 +145,34 @@ inspect the backlog before onboarding workspaces. When promoting, replace
 old workers before onboarding another workspace: old binaries still lack
 the new scope check. This phase adds no database migration or RLS, no change
 to registration, and no new invitation endpoints.
+
+## Phase 3a: PostgreSQL enforcement rehearsal
+
+Run `bash scripts/test-postgres-workspace-isolation.sh` from the repository
+root with Docker and the Rust toolchain available. The runner creates a new
+localhost-only PostgreSQL cluster, runs the current application migrations,
+seeds two synthetic workspaces, runs its assertions on one connection, and
+removes the container. It never uses the caller's database URL. CI runs the same
+rehearsal on PostgreSQL 17. To test another locally available PostgreSQL image,
+set `FEEDBACK_REHEARSAL_POSTGRES_IMAGE` explicitly.
+
+The baseline confirms a non-owner database role can see both workspaces under
+the current schema. The rehearsal backfills workspace IDs, adds non-null and
+composite reference constraints, then makes each of the six tenant data tables
+fail closed for that role. The checks cover A/B visibility, an allowed insert,
+denied cross-tenant insert/update/delete, denied foreign-key mismatches, and
+context cleanup on the same connection after both commit and rollback.
+Missing or invalid context exposes no rows.
+
+**Not a production migration.** This only exercises SQL against the migrated app
+schema. The app does not set transaction-local workspace context or write the
+new descendant columns yet, so running this SQL against a live deployment
+would break it. The rehearsal role is not the final app role. Application
+integration needs to derive context from verified membership, the approved
+widget-origin mapping or the scoped queue envelope, on the same connection
+as the data access. PostgreSQL custom settings are not authentication and do
+not protect against a client that can execute arbitrary SQL as the app role.
+Pre-context widget and worker lookups need a tightly constrained locator;
+do not give the app role unscoped reads of tenant tables. Prove legacy
+bootstrap, migration/backup and app paths with the restricted runtime role
+before deciding how and when to activate policies. No onboarding yet.
