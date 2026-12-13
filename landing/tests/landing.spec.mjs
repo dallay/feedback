@@ -3,15 +3,26 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 const wcagTags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
+const analyticsScript = "https://analytics.ahrefs.com/analytics.js";
+
+test.beforeEach(async ({ page }) => {
+  // The rendered script can be present in production builds; never send test visits to Ahrefs.
+  await page.route(analyticsScript, (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ contentType: "text/javascript", body: "" })
+      : route.abort(),
+  );
+});
 
 test("sample is keyboard-operable and stays in the browser", async ({
   page,
 }) => {
   const requests = [];
   page.on("request", (request) =>
-    requests.push([request.method(), request.url()]),
+    requests.push([request.method(), request.url(), request.resourceType()]),
   );
   await page.goto("/");
+  const startupRequestCount = requests.length;
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(page.viewportSize().width);
@@ -39,11 +50,20 @@ test("sample is keyboard-operable and stays in the browser", async ({
   await expect(page.getByRole("status")).toContainText(example);
   const localOrigin = new URL(page.url()).origin;
   expect(
-    requests.filter(
-      ([method, url]) =>
+    requests.filter(([method, url, type], index) => {
+      if (
+        index < startupRequestCount &&
+        method === "GET" &&
+        type === "script" &&
+        url === analyticsScript
+      ) {
+        return false;
+      }
+      return (
         new URL(url).origin !== localOrigin ||
-        (method !== "GET" && !(method === "HEAD" && url === `${localOrigin}/`)),
-    ),
+        (method !== "GET" && !(method === "HEAD" && url === `${localOrigin}/`))
+      );
+    }),
   ).toEqual([]);
 });
 
