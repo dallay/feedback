@@ -1,0 +1,32 @@
+name: Private production deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - deploy/production/docker-compose.yml
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: margindrop-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository == 'dallay/feedback' && github.ref == 'refs/heads/main' && vars.MARGINDROP_AUTODEPLOY == 'true'
+    name: Request Dokploy deployment
+    permissions:
+      id-token: write
+    uses: dallay/common-actions/.github/workflows/private-deploy.yml@2914eb9522e67957a0b266f10132704d27389e80
+    with:
+      tailscale-auth-mode: oauth
+      deployment-payload: '{"ref":"refs/heads/main","head_commit":{"message":"Deploy Margindrop from GitHub Actions"},"commits":[]}'
+      extra-header-name: X-GitHub-Event
+      extra-header-value: push
+    secrets:
+      deployment-url: ${{ secrets.MARGINDROP_DEPLOYMENT_WEBHOOK_URL }}
+      tailscale-client-id-secret: ${{ secrets.MARGINDROP_TAILSCALE_CLIENT_ID }}
+      tailscale-tags-secret: ${{ secrets.MARGINDROP_TAILSCALE_TAGS }}
+      tailscale-oauth-secret: ${{ secrets.MARGINDROP_TAILSCALE_OAUTH_SECRET }}
