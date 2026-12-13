@@ -7,7 +7,7 @@ use laravel::prelude::*;
 use laravel::routing::Params;
 use url::Url;
 
-use super::workspace::PrivateWorkspace;
+use super::workspace::{FeedbackParams, PrivateWorkspace};
 use crate::jobs::SendFeedbackReply;
 use crate::models::{Feedback, FeedbackNote, FeedbackReply, FeedbackStatusEvent, User};
 
@@ -41,12 +41,14 @@ pub struct StoreFeedbackReply {
     pub idempotency_key: String,
 }
 
-pub async fn show(
+pub(crate) async fn show(
     Authenticated(user): Authenticated<User>,
-    Params((project_id, feedback_id)): Params<(u64, u64)>,
+    Params(params): Params<FeedbackParams>,
 ) -> laravel::Result<Page> {
-    let project = PrivateWorkspace::for_user(user.id).await?.project(project_id).await?;
-    let feedback = feedback_in_project(project_id, feedback_id).await?;
+    let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
+    let project = workspace.project(params.project_id).await?;
+    workspace.share(params.workspace.as_deref())?;
+    let feedback = feedback_in_project(params.project_id, params.feedback_id).await?;
     let notes = FeedbackNote::query()
         .filter(FeedbackNote::feedback_id.eq(feedback.id))
         .order_by(FeedbackNote::created_at.asc())
@@ -83,13 +85,16 @@ pub async fn show(
     ))
 }
 
-pub async fn store_note(
+pub(crate) async fn store_note(
     Authenticated(user): Authenticated<User>,
-    Params((project_id, feedback_id)): Params<(u64, u64)>,
+    Params(params): Params<FeedbackParams>,
     Valid(form): Valid<StoreFeedbackNote>,
 ) -> laravel::Result<Redirect> {
-    PrivateWorkspace::for_user(user.id).await?.project(project_id).await?;
-    let feedback = feedback_in_project(project_id, feedback_id).await?;
+    PrivateWorkspace::for_request(user.id, params.workspace.as_deref())
+        .await?
+        .project(params.project_id)
+        .await?;
+    let feedback = feedback_in_project(params.project_id, params.feedback_id).await?;
     let body = form.body.trim();
     if body.is_empty() {
         laravel::validation::invalid!(body => "Enter a private note.");
@@ -104,13 +109,16 @@ pub async fn store_note(
     Ok(Redirect::back())
 }
 
-pub async fn store_reply(
+pub(crate) async fn store_reply(
     Authenticated(user): Authenticated<User>,
-    Params((project_id, feedback_id)): Params<(u64, u64)>,
+    Params(params): Params<FeedbackParams>,
     Valid(form): Valid<StoreFeedbackReply>,
 ) -> laravel::Result<Redirect> {
-    PrivateWorkspace::for_user(user.id).await?.project(project_id).await?;
-    let feedback = feedback_in_project(project_id, feedback_id).await?;
+    PrivateWorkspace::for_request(user.id, params.workspace.as_deref())
+        .await?
+        .project(params.project_id)
+        .await?;
+    let feedback = feedback_in_project(params.project_id, params.feedback_id).await?;
     if feedback.reply_consent_at.is_none() {
         laravel::validation::invalid!(email => "This visitor did not opt in to an email reply.");
     }
@@ -170,13 +178,16 @@ pub async fn store_reply(
     Ok(Redirect::back())
 }
 
-pub async fn update_issue_link(
+pub(crate) async fn update_issue_link(
     Authenticated(user): Authenticated<User>,
-    Params((project_id, feedback_id)): Params<(u64, u64)>,
+    Params(params): Params<FeedbackParams>,
     Valid(form): Valid<UpdateFeedbackIssueLink>,
 ) -> laravel::Result<Redirect> {
-    PrivateWorkspace::for_user(user.id).await?.project(project_id).await?;
-    let mut feedback = feedback_in_project(project_id, feedback_id).await?;
+    PrivateWorkspace::for_request(user.id, params.workspace.as_deref())
+        .await?
+        .project(params.project_id)
+        .await?;
+    let mut feedback = feedback_in_project(params.project_id, params.feedback_id).await?;
 
     if let Some(issue_url) = form.external_issue_url.as_deref()
         && !is_supported_issue_url(issue_url)
@@ -192,17 +203,20 @@ pub async fn update_issue_link(
     Ok(Redirect::back())
 }
 
-pub async fn update_status(
+pub(crate) async fn update_status(
     Authenticated(user): Authenticated<User>,
-    Params((project_id, feedback_id)): Params<(u64, u64)>,
+    Params(params): Params<FeedbackParams>,
     Valid(form): Valid<UpdateFeedbackStatus>,
 ) -> laravel::Result<Redirect> {
     if !matches!(form.status.as_str(), "new" | "in progress" | "resolved") {
         laravel::validation::invalid!(status => "Choose new, in progress, or resolved.");
     }
 
-    PrivateWorkspace::for_user(user.id).await?.project(project_id).await?;
-    let feedback = feedback_in_project(project_id, feedback_id).await?;
+    PrivateWorkspace::for_request(user.id, params.workspace.as_deref())
+        .await?
+        .project(params.project_id)
+        .await?;
+    let feedback = feedback_in_project(params.project_id, params.feedback_id).await?;
     db::transaction_with_attempts(3, async |_| {
         let mut feedback = Feedback::query()
             .filter(Feedback::id.eq(feedback.id))
@@ -210,7 +224,7 @@ pub async fn update_status(
             .first()
             .await?
             .ok_or_else(|| laravel::abort(404))?;
-        if feedback.project_id != project_id {
+        if feedback.project_id != params.project_id {
             return Err(laravel::abort(404));
         }
 

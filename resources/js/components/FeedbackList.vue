@@ -14,6 +14,9 @@ import {
     type FeedbackStatus,
 } from '@/types/feedback';
 import { formatDate, t, type TranslationKey } from '@/i18n';
+import { useWorkspacePath } from '@/workspaces/paths';
+
+const workspacePath = useWorkspacePath();
 
 const statusKeys: Record<FeedbackStatus, TranslationKey> = {
     [FEEDBACK_STATUS.New]: 'status.new',
@@ -54,7 +57,11 @@ function updateStatus(id: number, status: unknown): void {
         return;
     }
 
-    router.patch(`/projects/${message.project_id}/feedback/${id}/status`, { status }, { preserveScroll: true });
+    router.patch(
+        workspacePath(`/projects/${message.project_id}/feedback/${id}/status`),
+        { status },
+        { preserveScroll: true },
+    );
 }
 
 function isFeedbackStatus(status: unknown): status is FeedbackStatus {
@@ -139,7 +146,7 @@ function categoryLabel(category: FeedbackCategory | null): string {
                     <TableCell class="align-top">
                         <Button as-child variant="ghost" size="sm">
                             <Link
-                                :href="`/projects/${message.project_id}/feedback/${message.id}`"
+                                :href="workspacePath(`/projects/${message.project_id}/feedback/${message.id}`)"
                                 :aria-label="`${t('feedback.openTriage')}: ${message.id}`"
                             >
                                 {{ t('feedback.openTriage') }}
