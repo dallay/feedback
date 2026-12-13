@@ -1,14 +1,14 @@
 {
-  "id": "/",
-  "name": "Margindrop",
-  "short_name": "Margindrop",
-  "start_url": "/dashboard",
-  "scope": "/",
-  "display": "standalone",
-  "theme_color": "#172821",
-  "background_color": "#172821",
-  "icons": [
-    { "src": "/brand/app-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/brand/app-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
-  ]
+    "id": "/",
+    "name": "Margindrop",
+    "short_name": "Margindrop",
+    "start_url": "/dashboard",
+    "scope": "/",
+    "display": "standalone",
+    "theme_color": "#172821",
+    "background_color": "#172821",
+    "icons": [
+        { "src": "/brand/app-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+        { "src": "/brand/app-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+    ]
 }

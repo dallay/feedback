@@ -1,14 +1,14 @@
 <!doctype html>
 <html lang="en" class="m-enter" data-type="software" data-site-kind="software">
     <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-        <meta name="text-scale" content="scale">
-        <meta name="theme-color" content="#edf1ec">
-        <link rel="icon" href="favicon.svg" type="image/svg+xml">
-        <meta name="page-type" content="software">
-        <meta name="site-kind" content="software">
-        <meta name="description" content="A project workspace with the Feedback widget embedded.">
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta name="text-scale" content="scale" />
+        <meta name="theme-color" content="#edf1ec" />
+        <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+        <meta name="page-type" content="software" />
+        <meta name="site-kind" content="software" />
+        <meta name="description" content="A project workspace with the Feedback widget embedded." />
         <title>Marea — project feedback workspace</title>
         <style>
             :root {
@@ -32,7 +32,7 @@
                 margin: 0;
                 background: var(--paper);
                 color: var(--ink);
-                font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+                font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
                 line-height: 1.6;
             }
 
@@ -90,7 +90,7 @@
                 text-decoration: none;
             }
 
-            .brand[aria-current="page"] {
+            .brand[aria-current='page'] {
                 text-decoration: underline;
                 text-decoration-color: var(--coral);
                 text-decoration-thickness: 2px;
@@ -148,7 +148,10 @@
                 font-size: 0.92rem;
                 font-weight: 650;
                 text-decoration: none;
-                transition: background-color 160ms ease, color 160ms ease, transform 160ms ease;
+                transition:
+                    background-color 160ms ease,
+                    color 160ms ease,
+                    transform 160ms ease;
             }
 
             .nav-cta:hover,
@@ -179,7 +182,7 @@
 
             h1,
             h2 {
-                font-family: Georgia, "Times New Roman", serif;
+                font-family: Georgia, 'Times New Roman', serif;
                 font-weight: 500;
                 letter-spacing: -0.045em;
                 line-height: 1.05;
@@ -229,7 +232,7 @@
                 z-index: -1;
                 border-radius: 48% 48% 12px 12px;
                 background: var(--soft-green);
-                content: "";
+                content: '';
             }
 
             .preview {
@@ -282,7 +285,7 @@
             .preview-title {
                 max-width: 12ch;
                 margin-block-end: 1.5rem;
-                font-family: Georgia, "Times New Roman", serif;
+                font-family: Georgia, 'Times New Roman', serif;
                 font-size: clamp(1.6rem, 3vw, 2.2rem);
                 font-weight: 500;
                 letter-spacing: -0.04em;
@@ -539,7 +542,6 @@
                 .preview-row strong {
                     text-align: end;
                 }
-
             }
 
             @media (prefers-reduced-motion: reduce) {
@@ -559,7 +561,7 @@
                 }
             }
         </style>
-        <link rel="stylesheet" href="motion.css">
+        <link rel="stylesheet" href="motion.css" />
     </head>
     <body>
         <header class="shell site-header">
@@ -567,7 +569,12 @@
             <a class="brand" href="#home" aria-label="Marea home" aria-current="page">
                 <span class="brand-mark" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none">
-                        <path d="M4 15.5c2.8-4 5.6-4 8.4 0s5.6 4 7.6.8M4 9.5c2.8-4 5.6-4 8.4 0s5.6 4 7.6.8" stroke="currentColor" stroke-linecap="round" stroke-width="2" />
+                        <path
+                            d="M4 15.5c2.8-4 5.6-4 8.4 0s5.6 4 7.6.8M4 9.5c2.8-4 5.6-4 8.4 0s5.6 4 7.6.8"
+                            stroke="currentColor"
+                            stroke-linecap="round"
+                            stroke-width="2"
+                        />
                     </svg>
                 </span>
                 Marea
@@ -601,7 +608,9 @@
                         <div class="preview-content">
                             <p class="preview-label">Your workspace</p>
                             <h2 id="preview-title" class="preview-title">Project overview</h2>
-                            <div class="preview-row"><strong>Website refresh</strong><span class="status">In progress</span></div>
+                            <div class="preview-row">
+                                <strong>Website refresh</strong><span class="status">In progress</span>
+                            </div>
                             <div class="preview-row"><span>Project notes</span><strong>Ready to review</strong></div>
                             <div class="preview-row"><span>Latest update</span><strong>Feedback received</strong></div>
                         </div>
@@ -614,20 +623,32 @@
                 <div class="setup-content">
                     <p>Serve this folder over HTTP and add its exact origin to your project’s allowed origins.</p>
                     <ol>
-                        <li>From the project root, run <code>npm run demo</code> and open the URL printed in the terminal.</li>
-                        <li>Add the exact origin printed by the server to your project. Use the port in that URL and do not add a trailing slash.</li>
-                        <li>Replace <code>data-project-id="1"</code> in each demo page with your project’s numeric ID.</li>
-                        <li>Set the loader URL to your app’s <code>APP_URL</code>. The local app is available at <code>http://127.0.0.1:9305</code>.</li>
+                        <li>
+                            From the project root, run <code>npm run demo</code> and open the URL printed in the
+                            terminal.
+                        </li>
+                        <li>
+                            Add the exact origin printed by the server to your project. Use the port in that URL and do
+                            not add a trailing slash.
+                        </li>
+                        <li>
+                            Replace <code>data-project-id="1"</code> in each demo page with your project’s numeric ID.
+                        </li>
+                        <li>
+                            Set the loader URL to your app’s <code>APP_URL</code>. The local app is available at
+                            <code>http://127.0.0.1:9305</code>.
+                        </li>
                     </ol>
                     <p>Each site loads the widget with this script:</p>
-                    <code class="snippet">&lt;script src="http://127.0.0.1:9305/feedback-loader.js" data-project-id="1" data-locale="en" async&gt;&lt;/script&gt;</code>
+                    <code class="snippet"
+                        >&lt;script src="http://127.0.0.1:9305/feedback-loader.js" data-project-id="1" data-locale="en"
+                        async&gt;&lt;/script&gt;</code
+                    >
                 </div>
             </details>
         </main>
 
-        <footer class="shell site-footer">
-            Marea
-        </footer>
+        <footer class="shell site-footer">Marea</footer>
 
         <script src="http://127.0.0.1:9305/feedback-loader.js" data-project-id="1" data-locale="en" async></script>
     </body>
