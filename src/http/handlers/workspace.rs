@@ -123,6 +123,14 @@ impl PrivateWorkspace {
         postgres_workspace::transaction(self.id, operation).await
     }
 
+    pub(super) async fn transaction_with_attempts<T>(
+        &self,
+        attempts: u32,
+        operation: impl AsyncFnOnce() -> laravel::Result<T> + Clone,
+    ) -> laravel::Result<T> {
+        postgres_workspace::transaction_with_attempts(attempts, self.id, operation).await
+    }
+
     pub(super) fn project_ids(&self) -> Builder {
         db::table("projects")
             .select(["id"])

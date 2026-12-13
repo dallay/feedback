@@ -1,5 +1,4 @@
 use laravel::auth::Authenticated;
-use laravel::db;
 use laravel::http::Redirect;
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
@@ -95,23 +94,26 @@ pub(crate) async fn store_note(
     Params(params): Params<FeedbackParams>,
     Valid(form): Valid<StoreFeedbackNote>,
 ) -> laravel::Result<Redirect> {
-    let project = PrivateWorkspace::for_request(user.id, params.workspace.as_deref())
-        .await?
-        .project(params.project_id)
-        .await?;
-    let workspace_id = project.workspace_id.ok_or_else(|| laravel::abort(404))?;
-    let feedback = feedback_in_project(params.project_id, params.feedback_id).await?;
-    let body = form.body.trim();
-    if body.is_empty() {
-        laravel::validation::invalid!(body => "Enter a private note.");
-    }
+    let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
+    workspace
+        .transaction(async || {
+            let project = workspace.project(params.project_id).await?;
+            let workspace_id = project.workspace_id.ok_or_else(|| laravel::abort(404))?;
+            let feedback = feedback_in_project(project.id, params.feedback_id).await?;
+            let body = form.body.trim();
+            if body.is_empty() {
+                laravel::validation::invalid!(body => "Enter a private note.");
+            }
 
-    create!(FeedbackNote {
-        feedback_id: feedback.id,
-        workspace_id: Some(workspace_id),
-        body,
-    })
-    .await?;
+            create!(FeedbackNote {
+                feedback_id: feedback.id,
+                workspace_id: Some(workspace_id),
+                body,
+            })
+            .await?;
+            Ok(())
+        })
+        .await?;
 
     Ok(Redirect::back())
 }
@@ -121,70 +123,69 @@ pub(crate) async fn store_reply(
     Params(params): Params<FeedbackParams>,
     Valid(form): Valid<StoreFeedbackReply>,
 ) -> laravel::Result<Redirect> {
-    let project = PrivateWorkspace::for_request(user.id, params.workspace.as_deref())
-        .await?
-        .project(params.project_id)
-        .await?;
-    let workspace_id = project.workspace_id.ok_or_else(|| laravel::abort(404))?;
-    let feedback = feedback_in_project(params.project_id, params.feedback_id).await?;
-    if feedback.reply_consent_at.is_none() {
-        laravel::validation::invalid!(email => "This visitor did not opt in to an email reply.");
-    }
-    let Some(recipient) = feedback
-        .email
-        .as_deref()
-        .map(str::trim)
-        .filter(|email| !email.is_empty())
-    else {
-        laravel::validation::invalid!(email => "This visitor did not provide an email address.");
-    };
+    let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
+    let job = workspace
+        .transaction(async || {
+            let project = workspace.project(params.project_id).await?;
+            let workspace_id = project.workspace_id.ok_or_else(|| laravel::abort(404))?;
+            let feedback = feedback_in_project(project.id, params.feedback_id).await?;
+            if feedback.reply_consent_at.is_none() {
+                laravel::validation::invalid!(email => "This visitor did not opt in to an email reply.");
+            }
+            let Some(recipient) = feedback
+                .email
+                .as_deref()
+                .map(str::trim)
+                .filter(|email| !email.is_empty())
+            else {
+                laravel::validation::invalid!(email => "This visitor did not provide an email address.");
+            };
 
-    let body = form.body.trim();
-    if body.is_empty() {
-        laravel::validation::invalid!(body => "Enter a reply.");
-    }
+            let body = form.body.trim();
+            if body.is_empty() {
+                laravel::validation::invalid!(body => "Enter a reply.");
+            }
 
-    let idempotency_key = form.idempotency_key.trim();
-    if idempotency_key.is_empty() {
-        laravel::validation::invalid!(idempotency_key => "Enter a valid request key.");
-    }
+            let idempotency_key = form.idempotency_key.trim();
+            if idempotency_key.is_empty() {
+                laravel::validation::invalid!(idempotency_key => "Enter a valid request key.");
+            }
 
-    if let Some(reply) = FeedbackReply::query()
-        .filter(FeedbackReply::feedback_id.eq(feedback.id))
-        .filter(FeedbackReply::idempotency_key.eq(idempotency_key))
-        .first()
-        .await?
-    {
-        if reply.status == "queued" {
-            SendFeedbackReply {
+            if let Some(reply) = FeedbackReply::query()
+                .filter(FeedbackReply::feedback_id.eq(feedback.id))
+                .filter(FeedbackReply::idempotency_key.eq(idempotency_key))
+                .first()
+                .await?
+            {
+                return Ok((reply.status == "queued").then_some(SendFeedbackReply {
+                    feedback_reply_id: reply.id,
+                    workspace_id: Some(workspace_id),
+                }));
+            }
+
+            let reply = create!(FeedbackReply {
+                feedback_id: feedback.id,
+                workspace_id: Some(workspace_id),
+                idempotency_key,
+                to_email: recipient,
+                subject: feedback_reply_subject(&feedback.message),
+                body,
+                status: "queued",
+                delivery_attempts: 0,
+            })
+            .await?;
+
+            Ok(Some(SendFeedbackReply {
                 feedback_reply_id: reply.id,
                 workspace_id: Some(workspace_id),
-            }
-            .dispatch()
-            .await?;
-        }
+            }))
+        })
+        .await?;
 
-        return Ok(Redirect::back());
+    // A synchronous queue can run the worker immediately; never dispatch within the write transaction.
+    if let Some(job) = job {
+        job.dispatch().await?;
     }
-
-    let reply = create!(FeedbackReply {
-        feedback_id: feedback.id,
-        workspace_id: Some(workspace_id),
-        idempotency_key,
-        to_email: recipient,
-        subject: feedback_reply_subject(&feedback.message),
-        body,
-        status: "queued",
-        delivery_attempts: 0,
-    })
-    .await?;
-
-    SendFeedbackReply {
-        feedback_reply_id: reply.id,
-        workspace_id: Some(workspace_id),
-    }
-    .dispatch()
-    .await?;
 
     Ok(Redirect::back())
 }
@@ -194,22 +195,25 @@ pub(crate) async fn update_issue_link(
     Params(params): Params<FeedbackParams>,
     Valid(form): Valid<UpdateFeedbackIssueLink>,
 ) -> laravel::Result<Redirect> {
-    PrivateWorkspace::for_request(user.id, params.workspace.as_deref())
-        .await?
-        .project(params.project_id)
+    let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
+    workspace
+        .transaction(async || {
+            let project = workspace.project(params.project_id).await?;
+            let mut feedback = feedback_in_project(project.id, params.feedback_id).await?;
+
+            if let Some(issue_url) = form.external_issue_url.as_deref()
+                && !is_supported_issue_url(issue_url)
+            {
+                laravel::validation::invalid!(external_issue_url => "Enter a valid HTTPS GitHub or Linear issue URL.");
+            }
+
+            update!(feedback {
+                external_issue_url: &form.external_issue_url
+            })
+            .await?;
+            Ok(())
+        })
         .await?;
-    let mut feedback = feedback_in_project(params.project_id, params.feedback_id).await?;
-
-    if let Some(issue_url) = form.external_issue_url.as_deref()
-        && !is_supported_issue_url(issue_url)
-    {
-        laravel::validation::invalid!(external_issue_url => "Enter a valid HTTPS GitHub or Linear issue URL.");
-    }
-
-    update!(feedback {
-        external_issue_url: &form.external_issue_url
-    })
-    .await?;
 
     Ok(Redirect::back())
 }
@@ -223,38 +227,33 @@ pub(crate) async fn update_status(
         laravel::validation::invalid!(status => "Choose new, in progress, or resolved.");
     }
 
-    let project = PrivateWorkspace::for_request(user.id, params.workspace.as_deref())
-        .await?
-        .project(params.project_id)
+    let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
+    workspace
+        .transaction_with_attempts(3, async || {
+            let project = workspace.project(params.project_id).await?;
+            let workspace_id = project.workspace_id.ok_or_else(|| laravel::abort(404))?;
+            let mut feedback = Feedback::query()
+                .filter(Feedback::id.eq(params.feedback_id) & Feedback::project_id.eq(project.id))
+                .lock_for_update()
+                .first()
+                .await?
+                .ok_or_else(|| laravel::abort(404))?;
+
+            if feedback.status != form.status {
+                let previous_status = feedback.status.clone();
+                update!(feedback { status: &form.status }).await?;
+                create!(FeedbackStatusEvent {
+                    feedback_id: feedback.id,
+                    workspace_id: Some(workspace_id),
+                    previous_status: &previous_status,
+                    new_status: &form.status,
+                })
+                .await?;
+            }
+
+            Ok(())
+        })
         .await?;
-    let workspace_id = project.workspace_id.ok_or_else(|| laravel::abort(404))?;
-    let feedback = feedback_in_project(params.project_id, params.feedback_id).await?;
-    db::transaction_with_attempts(3, async |_| {
-        let mut feedback = Feedback::query()
-            .filter(Feedback::id.eq(feedback.id))
-            .lock_for_update()
-            .first()
-            .await?
-            .ok_or_else(|| laravel::abort(404))?;
-        if feedback.project_id != params.project_id {
-            return Err(laravel::abort(404));
-        }
-
-        if feedback.status != form.status {
-            let previous_status = feedback.status.clone();
-            update!(feedback { status: &form.status }).await?;
-            create!(FeedbackStatusEvent {
-                feedback_id: feedback.id,
-                workspace_id: Some(workspace_id),
-                previous_status: &previous_status,
-                new_status: &form.status,
-            })
-            .await?;
-        }
-
-        Ok(())
-    })
-    .await?;
 
     Ok(Redirect::back())
 }
