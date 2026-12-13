@@ -134,6 +134,7 @@ jobs:
       packages: write
     outputs:
       ghcr_result: ${{ steps.verify-publication.outputs.ghcr_result }}
+      digest: ${{ steps.build-push.outputs.digest }}
       dockerhub_result: ${{ steps.verify-publication.outputs.dockerhub_result }}
     steps:
       - name: Check out main
@@ -406,9 +407,47 @@ jobs:
             exit 1
           fi
 
+  propose-production-promotion:
+    name: Open production promotion PR
+    needs: [verify-release, publish-images]
+    if: >-
+      github.repository == 'dallay/feedback' &&
+      (github.event_name == 'release' || github.ref == 'refs/heads/main') &&
+      needs.publish-images.result == 'success' &&
+      needs.publish-images.outputs.ghcr_result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    concurrency:
+      group: feedback-production-promotion
+      cancel-in-progress: false
+    steps:
+      - name: Check out trusted promotion helper from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Generate scoped GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          client-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Propose the verified GHCR digest
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          VERSION: ${{ needs.verify-release.outputs.version }}
+          DIGEST: ${{ needs.publish-images.outputs.digest }}
+        run: python3 scripts/propose-production-promotion.py
+
   release-summary:
     name: Release summary
-    needs: [verify-release, image-smoke, publish-images, update-latest]
+    needs: [verify-release, image-smoke, publish-images, update-latest, propose-production-promotion]
     if: always() && (github.event_name == 'release' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     steps:
@@ -424,6 +463,7 @@ jobs:
           LATEST_GHCR_RESULT: ${{ needs.update-latest.outputs.ghcr_result }}
           LATEST_DOCKERHUB_RESULT: ${{ needs.update-latest.outputs.dockerhub_result }}
           PUBLICATION_ENABLED: ${{ needs.verify-release.outputs.publication_enabled }}
+          PROMOTION_RESULT: ${{ needs.propose-production-promotion.result }}
         run: |
           {
             printf '## Margindrop release\n\n'
@@ -439,6 +479,7 @@ jobs:
               printf '| Docker Hub version | %s |\n' "${VERSION_DOCKERHUB_RESULT:-not verified}"
               printf '| Latest update job | %s |\n' "${LATEST_RESULT:-not verified}"
               printf '| GHCR latest | %s |\n' "${LATEST_GHCR_RESULT:-not verified}"
+            printf '| Production promotion | %s |\n' "$PROMOTION_RESULT"
               printf '| Docker Hub latest | %s |\n' "${LATEST_DOCKERHUB_RESULT:-not verified}"
             fi
           } >> "$GITHUB_STEP_SUMMARY"
