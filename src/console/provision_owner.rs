@@ -1,7 +1,9 @@
 use laravel::console::{Console, command};
+use laravel::db;
 use laravel::model::create;
 
 use crate::models::User;
+use crate::services::workspaces::grant_legacy_owner;
 
 #[command("owner:provision")]
 pub async fn provision_owner(console: &mut Console) -> laravel::Result<u8> {
@@ -53,10 +55,14 @@ pub async fn provision_owner(console: &mut Console) -> laravel::Result<u8> {
         return Ok(0);
     }
 
-    create!(User {
-        name: &name,
-        email: email.to_ascii_lowercase(),
-        password: &confirmation,
+    db::transaction(async |_| {
+        let user = create!(User {
+            name: &name,
+            email: email.to_ascii_lowercase(),
+            password: &confirmation,
+        })
+        .await?;
+        grant_legacy_owner(user.id).await
     })
     .await?;
 

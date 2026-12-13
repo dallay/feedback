@@ -4,6 +4,8 @@ use laravel::time::Timestamp;
 #[model]
 pub struct Project {
     pub id: u64,
+    #[serde(skip)]
+    pub workspace_id: Option<u64>,
     pub name: String,
     pub button_label_en: Option<String>,
     pub button_label_es: Option<String>,
