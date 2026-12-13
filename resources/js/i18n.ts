@@ -1,4 +1,5 @@
 import { ref } from 'vue';
+import { invitationMessages, type InvitationTranslationKey } from './invitations/messages.ts';
 
 export type Locale = 'en' | 'es';
 export type LocaleStorage = Pick<Storage, 'getItem' | 'setItem'>;
@@ -374,7 +375,7 @@ const en = {
     'widget.success': 'Feedback received.',
 } as const;
 
-export type TranslationKey = keyof typeof en | keyof typeof pairedMessages;
+export type TranslationKey = keyof typeof en | keyof typeof pairedMessages | InvitationTranslationKey;
 type CatalogKey = keyof typeof en;
 
 const es: Record<CatalogKey, string> = {
@@ -660,6 +661,10 @@ export function setLocale(next: Locale, persist = true, storage?: LocaleStorage)
 }
 
 export function translate(key: TranslationKey, locale: Locale): string {
+    if (key.startsWith('invitations.')) {
+        const name = key.slice('invitations.'.length) as keyof typeof invitationMessages;
+        return invitationMessages[name][locale];
+    }
     if (key in pairedMessages) {
         const messages = pairedMessages[key as keyof typeof pairedMessages];
         return messages[locale === 'en' ? 0 : 1];

@@ -2,7 +2,7 @@ use laravel::auth::Authenticate;
 use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
-use crate::http::handlers::{auth, dashboard, feedback, projects, webhooks, welcome, widget, workspace};
+use crate::http::handlers::{auth, dashboard, feedback, invitations, projects, webhooks, welcome, widget, workspace};
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
@@ -11,10 +11,26 @@ pub fn routes(route: &mut Router) {
     route.get("/login", auth::show_login);
     route.post("/login", auth::login).middleware(Throttle::per_minute(5));
 
+    route.middleware(invitations::InvitationsEnabled).group(|route| {
+        route.get("/invitations/accept", invitations::show_accept);
+        route
+            .post("/invitations/accept", invitations::redeem)
+            .middleware(Throttle::per_minute(5));
+    });
+
     route.middleware(Authenticate).group(|route| {
         route.get("/workspaces", workspace::index);
         private_routes(route);
-        route.prefix("/w/{workspace}").group(private_routes);
+        route.prefix("/w/{workspace}").group(|route| {
+            private_routes(route);
+            route.middleware(invitations::InvitationsEnabled).group(|route| {
+                route.get("/invitations", invitations::index);
+                route
+                    .post("/invitations", invitations::store)
+                    .middleware(Throttle::per_minute(5));
+                route.delete("/invitations/{invitation_id}", invitations::revoke);
+            });
+        });
         route.post("/logout", auth::logout);
     });
 

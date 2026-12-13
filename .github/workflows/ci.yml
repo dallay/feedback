@@ -47,6 +47,7 @@ jobs:
             BROADCAST_CONNECTION: log
             OTEL_SDK_DISABLED: 'true'
             INERTIA_SSR: 'false'
+            WORKSPACE_INVITATIONS_ENABLED: 'false'
 
         steps:
             - name: Check out source
@@ -130,6 +131,24 @@ jobs:
 
             - name: Run cross-origin widget smoke test
               run: pnpm run test:e2e
+
+            - name: Exercise enabled invitations with a synthetic mailbox token
+              env:
+                  WORKSPACE_INVITATIONS_ENABLED: 'true'
+                  QUEUE_CONNECTION: database
+              run: |
+                  token="$(cargo run --quiet -- ci:seed-invitation)"
+                  printf '::add-mask::%s\n' "$token"
+                  E2E_INVITATION_TOKEN="$token" pnpm run test:e2e e2e/invitations.spec.js
+
+            - name: Save invitation before and after screenshots
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: invitation-evidence-${{ github.run_id }}
+                  path: .tmp/invitation-evidence/*.png
+                  include-hidden-files: true
+                  if-no-files-found: error
+                  retention-days: 7
 
             - name: Generate frontend dependency SBOM
               run: pnpm sbom --sbom-format cyclonedx --lockfile-only --out feedback-frontend.cdx.json

@@ -1,4 +1,4 @@
-use app::models::{Feedback, FeedbackNote, Project, ProjectOrigin, User};
+use app::models::{Feedback, FeedbackNote, Project, ProjectOrigin, ProjectWebhook, User};
 use laravel::db::{self, values};
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -626,6 +626,24 @@ async fn public_widget_routes_work_under_restricted_postgres_role(app: Applicati
         origin: "https://south.example"
     })
     .await?;
+    let secret_ciphertext = laravel::crypt::encrypt_string("whsec_test")?;
+    create!(ProjectWebhook {
+        workspace_id: north.workspace_id,
+        project_id: north.id,
+        endpoint_url: "https://hooks.north.example/events",
+        secret_ciphertext: &secret_ciphertext,
+        active: true,
+    })
+    .await?;
+    create!(ProjectWebhook {
+        workspace_id: south.workspace_id,
+        project_id: south.id,
+        endpoint_url: "https://hooks.south.example/events",
+        secret_ciphertext: &secret_ciphertext,
+        active: true,
+    })
+    .await?;
+    let _queue = laravel::queue::fake();
 
     connection
         .query(include_str!("fixtures/public_widget_role.sql"))
@@ -689,5 +707,16 @@ async fn public_widget_routes_work_under_restricted_postgres_role(app: Applicati
     }
     app.assert_database_missing("feedbacks", json!({ "message": "Unauthorized" }))
         .await;
+    for (project, workspace_id) in [(&north, north.workspace_id), (&south, south.workspace_id)] {
+        app.assert_database_has(
+            "webhook_deliveries",
+            json!({
+                "project_id": project.id,
+                "workspace_id": workspace_id,
+                "event_type": "feedback.submitted",
+            }),
+        )
+        .await;
+    }
     Ok(())
 }
