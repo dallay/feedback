@@ -1,6 +1,6 @@
-use laravel::http::{IntoResponse, Json, NoContent, Response, StatusCode};
+use laravel::http::{IntoResponse, Json, NoContent, Request, Response, StatusCode};
 use laravel::inertia::{self, props};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::routing::Params;
 use serde_json::json;
@@ -62,6 +62,27 @@ pub async fn loader() -> Response {
     include_str!("../../../public/feedback-loader.js")
         .with_header("content-type", "text/javascript; charset=utf-8")
         .with_header("cache-control", "public, max-age=300")
+}
+
+pub async fn record_presence(Params(project_id): Params<u64>, request: Request) -> laravel::Result<NoContent> {
+    let Some(origin) = request.header("origin").map(str::to_owned) else {
+        return Err(laravel::abort(403));
+    };
+    let Some(mut project_origin) = ProjectOrigin::first_where(
+        ProjectOrigin::project_id.eq(project_id) & ProjectOrigin::origin.eq(origin.as_str()),
+    )
+    .await?
+    else {
+        return Err(laravel::abort(403));
+    };
+
+    let last_seen_at = laravel::now();
+    update!(project_origin {
+        last_seen_at: &last_seen_at
+    })
+    .await?;
+
+    Ok(NoContent)
 }
 
 pub async fn submit(Params(project_id): Params<u64>, Valid(form): Valid<SubmitFeedback>) -> laravel::Result<Response> {

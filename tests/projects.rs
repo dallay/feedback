@@ -46,11 +46,38 @@ async fn authenticated_owner_can_create_a_project(app: Application) -> laravel::
     app.post("/projects")
         .acting_as(&owner)
         .from("/projects")
-        .form([("name", "Product site")])
+        .form([("name", "Product site"), ("origin", ALLOWED_ORIGIN)])
         .await
-        .assert_redirect();
+        .assert_redirect_to(format!(
+            "/projects/{}",
+            Project::first_where(Project::name.eq("Product site"))
+                .await?
+                .expect("project was created")
+                .id
+        ));
 
     app.assert_database_has("projects", json!({ "name": "Product site" }))
+        .await;
+    app.assert_database_has("project_origins", json!({ "origin": ALLOWED_ORIGIN }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn project_creation_rejects_an_origin_with_a_path_without_partial_data(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+
+    app.post("/projects")
+        .acting_as(&owner)
+        .from("/projects")
+        .form([("name", "Invalid project"), ("origin", "https://customer.example/shop")])
+        .await
+        .assert_redirect_back_with_errors(&["origin"]);
+
+    app.assert_database_missing("projects", json!({ "name": "Invalid project" }))
+        .await;
+    app.assert_database_missing("project_origins", json!({ "origin": "https://customer.example/shop" }))
         .await;
 
     Ok(())
@@ -75,6 +102,11 @@ async fn project_details_show_only_feedback_for_that_project(app: Application) -
     let owner = User::factory().create().await?;
     let selected_project = Project::factory().create().await?;
     let other_project = Project::factory().create().await?;
+    create!(ProjectOrigin {
+        project_id: selected_project.id,
+        origin: ALLOWED_ORIGIN,
+    })
+    .await?;
     let selected_feedback = create!(Feedback {
         project_id: selected_project.id,
         message: "Selected project message",
@@ -98,7 +130,49 @@ async fn project_details_show_only_feedback_for_that_project(app: Application) -
         .assert_inertia()
         .component("Projects/Show")
         .equals("messages.0.id", selected_feedback.id)
-        .missing("messages.1");
+        .missing("messages.1")
+        .equals("origins.0.origin", ALLOWED_ORIGIN)
+        .equals("origins.0.last_seen_at", serde_json::Value::Null)
+        .equals("hasFeedback", true);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn first_feedback_state_is_independent_of_active_filters(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let project = Project::factory().create().await?;
+    create!(ProjectOrigin {
+        project_id: project.id,
+        origin: ALLOWED_ORIGIN,
+    })
+    .await?;
+    let project_path = format!("/projects/{}?search=no-match", project.id);
+
+    app.get(&project_path)
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .component("Projects/Show")
+        .equals("hasFeedback", false)
+        .equals("pagination.total", 0);
+
+    create!(Feedback {
+        project_id: project.id,
+        message: "Stored feedback",
+        category: None,
+        email: None,
+        status: "new",
+    })
+    .await?;
+
+    app.get(&project_path)
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .component("Projects/Show")
+        .equals("hasFeedback", true)
+        .equals("pagination.total", 0);
 
     Ok(())
 }

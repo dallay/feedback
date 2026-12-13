@@ -172,6 +172,12 @@ h2 {
   line-height: 1.45;
   margin: 1.35rem 0 1.8rem;
 }
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
 .button {
   display: inline-flex;
   min-height: 49px;
@@ -193,6 +199,18 @@ h2 {
   color: var(--sheet);
   background: var(--ink);
   cursor: pointer;
+}
+.hero-feedback {
+  color: var(--paper);
+  background: transparent;
+  border-color: #9baa9a;
+  cursor: pointer;
+}
+.hero-feedback:not(:disabled):hover {
+  background: #2c4939;
+}
+.hero-feedback[hidden] {
+  display: none;
 }
 .button:disabled {
   opacity: 0.8;
@@ -514,6 +532,13 @@ footer {
   }
   .lede {
     margin-block: 1.1rem 1.25rem;
+  }
+  .hero-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .hero-actions .button {
+    width: 100%;
   }
   .board {
     min-height: 245px;

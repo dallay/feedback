@@ -1,3 +1,4 @@
+use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
@@ -15,11 +16,13 @@ pub struct ProjectFeedbackFilter {
     search: Option<String>,
 }
 
-#[laravel::input(fills = Project)]
+#[laravel::input]
 #[validate(authenticated)]
 pub struct StoreProject {
     #[validate(required, max_length(120))]
     pub name: String,
+    #[validate(required, max_length(512))]
+    pub origin: String,
 }
 
 #[laravel::input]
@@ -51,9 +54,23 @@ pub async fn index() -> laravel::Result<Page> {
 }
 
 pub async fn store(Valid(form): Valid<StoreProject>) -> laravel::Result<Redirect> {
-    create!(Project { ..form }).await?;
+    let Some(origin) = exact_http_origin(&form.origin) else {
+        laravel::validation::invalid!(origin => "Enter an exact HTTP or HTTPS origin without a path.");
+    };
 
-    Ok(Redirect::to("/projects"))
+    let project_id = db::transaction_with_attempts(3, async |_| {
+        let project = create!(Project { name: &form.name }).await?;
+        create!(ProjectOrigin {
+            project_id: project.id,
+            origin: &origin,
+        })
+        .await?;
+
+        Ok(project.id)
+    })
+    .await?;
+
+    Ok(Redirect::to(format!("/projects/{project_id}")))
 }
 
 pub async fn update_appearance(
@@ -139,6 +156,11 @@ pub async fn show(
         .order_by(ProjectOrigin::origin.asc())
         .get()
         .await?;
+    let has_feedback = Feedback::query()
+        .filter(Feedback::project_id.eq(project.id))
+        .count()
+        .await?
+        > 0;
     let selected_status = filter
         .status
         .filter(|status| is_feedback_filter_status(status))
@@ -186,6 +208,7 @@ pub async fn show(
         props! {
             project,
             origins,
+            hasFeedback => has_feedback,
             messages,
             pagination,
             selectedStatus => selected_status,

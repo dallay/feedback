@@ -10,6 +10,12 @@ pub fn routes(route: &mut Router) {
         .post("/feedback/{project_id}", widget::submit)
         .middleware(FeedbackOrigin);
     route
+        .post("/widget-presence/{project_id}", widget::record_presence)
+        .middleware(FeedbackOrigin);
+    route
         .options("/feedback/{project_id}", widget::preflight)
+        .middleware(FeedbackOrigin);
+    route
+        .options("/widget-presence/{project_id}", widget::preflight)
         .middleware(FeedbackOrigin);
 }

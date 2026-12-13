@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref, type CSSProperties } from 'vue';
 import { Head } from '@inertiajs/vue3';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -38,6 +38,7 @@ const accentStyle: CSSProperties = {
     borderColor: 'var(--feedback-panel-accent)',
 };
 
+const panelDialog = ref<HTMLDialogElement | null>(null);
 const parentOrigin = ref<string | null>(null);
 const message = ref('');
 const email = ref('');
@@ -64,6 +65,73 @@ function hasFieldError(payload: Record<string, unknown>, field: 'message' | 'ema
     return typeof error === 'string';
 }
 
+function openPanel(): void {
+    const dialog = panelDialog.value;
+    if (!dialog) {
+        return;
+    }
+
+    if (typeof dialog.showPopover === 'function') {
+        if (!dialog.matches(':popover-open')) {
+            dialog.showPopover();
+        }
+    } else if (!dialog.open) {
+        dialog.show();
+    }
+}
+
+function closePanelFromParent(): void {
+    const dialog = panelDialog.value;
+    if (!dialog) {
+        return;
+    }
+
+    if (typeof dialog.hidePopover === 'function' && dialog.matches(':popover-open')) {
+        dialog.hidePopover();
+    } else if (dialog.open) {
+        dialog.close();
+    }
+}
+
+function requestPanelClose(): void {
+    const dialog = panelDialog.value;
+    if (dialog && typeof dialog.hidePopover === 'function' && dialog.matches(':popover-open')) {
+        dialog.hidePopover();
+        return;
+    }
+
+    if (dialog?.open) {
+        dialog.close();
+    }
+    notifyParentOfClose();
+}
+
+function handlePanelToggle(event: Event): void {
+    if ((event as ToggleEvent).newState === 'closed') {
+        notifyParentOfClose();
+    }
+}
+
+function handlePanelKeydown(event: KeyboardEvent): void {
+    const dialog = panelDialog.value;
+    const isSelectEvent = event.composedPath().some((target) => {
+        return target instanceof Element && target.matches('[data-slot="select-content"]');
+    });
+
+    if (event.key !== 'Escape' || isSelectEvent || !dialog || (!dialog.open && !dialog.matches(':popover-open'))) {
+        return;
+    }
+
+    event.preventDefault();
+    requestPanelClose();
+}
+
+function notifyParentOfClose(): void {
+    if (parentOrigin.value) {
+        window.parent.postMessage({ type: 'feedback:close' }, parentOrigin.value);
+    }
+}
+
 function updateCategory(value: unknown): void {
     if (!isFeedbackCategory(value)) {
         return;
@@ -84,11 +152,21 @@ function handleParentMessage(event: MessageEvent<unknown>): void {
         return;
     }
 
-    if (
-        event.origin !== parentOrigin.value ||
-        event.data.type !== 'feedback:response' ||
-        typeof event.data.ok !== 'boolean'
-    ) {
+    if (event.origin !== parentOrigin.value) {
+        return;
+    }
+
+    if (event.data.type === 'feedback:open') {
+        openPanel();
+        return;
+    }
+
+    if (event.data.type === 'feedback:close') {
+        closePanelFromParent();
+        return;
+    }
+
+    if (event.data.type !== 'feedback:response' || typeof event.data.ok !== 'boolean') {
         return;
     }
 
@@ -176,6 +254,7 @@ function submit(): void {
 
 onMounted(() => {
     window.addEventListener('message', handleParentMessage);
+    document.addEventListener('keydown', handlePanelKeydown);
 
     for (const origin of props.allowedOrigins) {
         window.parent.postMessage({ type: 'feedback:ready' }, origin);
@@ -183,6 +262,7 @@ onMounted(() => {
 });
 onUnmounted(() => {
     window.removeEventListener('message', handleParentMessage);
+    document.removeEventListener('keydown', handlePanelKeydown);
     if (responseTimeout) {
         clearTimeout(responseTimeout);
     }
@@ -191,99 +271,120 @@ onUnmounted(() => {
 
 <template>
     <Head :title="t('widget.title')" />
-    <main class="min-h-screen bg-background p-4 text-foreground" :style="panelStyle">
-        <Card class="mx-auto w-full max-w-lg" :style="panelStyle">
-            <CardHeader>
-                <CardTitle>{{ t('widget.title') }}</CardTitle>
-                <CardDescription>{{ t('widget.description') }}</CardDescription>
-            </CardHeader>
-            <CardContent class="flex flex-col gap-4">
-                <p v-if="!parentOrigin" role="status" class="text-sm text-muted-foreground">
-                    {{ t('widget.openAllowed') }}
-                </p>
-                <form v-else class="flex flex-col gap-5" @submit.prevent="submit">
-                    <FieldGroup>
-                        <Field :data-invalid="categoryError ? 'true' : undefined">
-                            <FieldLabel for="feedback-category">{{ t('widget.categoryLabel') }}</FieldLabel>
-                            <Select :model-value="selectedCategory" @update:model-value="updateCategory">
-                                <SelectTrigger
-                                    id="feedback-category"
-                                    :aria-invalid="Boolean(categoryError)"
-                                    class="w-full"
-                                >
-                                    <SelectValue :placeholder="t('widget.categoryPlaceholder')" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectGroup>
-                                        <SelectItem value="bug">{{ t('category.bug') }}</SelectItem>
-                                        <SelectItem value="feature">{{ t('category.feature') }}</SelectItem>
-                                        <SelectItem value="question">{{ t('category.question') }}</SelectItem>
-                                        <SelectItem value="praise">{{ t('category.praise') }}</SelectItem>
-                                    </SelectGroup>
-                                </SelectContent>
-                            </Select>
-                            <FieldError v-if="categoryError">{{ categoryError }}</FieldError>
-                        </Field>
-                        <Field :data-invalid="messageError ? 'true' : undefined">
-                            <FieldLabel for="feedback-message">{{ t('widget.messageLabel') }}</FieldLabel>
-                            <Textarea
-                                id="feedback-message"
-                                required
-                                maxlength="2000"
-                                rows="5"
-                                :placeholder="t('widget.messagePlaceholder')"
-                                :model-value="message"
-                                :aria-invalid="Boolean(messageError)"
-                                @update:model-value="message = String($event)"
-                            />
-                            <FieldError v-if="messageError">{{ messageError }}</FieldError>
-                        </Field>
-                        <Field :data-invalid="emailError ? 'true' : undefined">
-                            <FieldLabel for="feedback-email">{{ t('widget.emailLabel') }}</FieldLabel>
-                            <Input
-                                id="feedback-email"
-                                type="email"
-                                maxlength="254"
-                                autocomplete="email"
-                                :placeholder="t('widget.emailPlaceholder')"
-                                :model-value="email"
-                                :aria-invalid="Boolean(emailError)"
-                                @update:model-value="email = String($event)"
-                            />
-                            <FieldError v-if="emailError">{{ emailError }}</FieldError>
-                        </Field>
-                        <Field>
-                            <div class="flex items-start gap-3">
-                                <input
-                                    id="feedback-reply-consent"
-                                    v-model="replyConsent"
-                                    type="checkbox"
-                                    class="mt-1 size-4 shrink-0 accent-primary"
-                                    aria-describedby="feedback-reply-consent-description"
-                                />
-                                <div class="flex flex-col gap-1">
-                                    <label for="feedback-reply-consent" class="w-fit text-sm font-normal leading-snug">
-                                        {{ t('widget.replyConsent') }}
-                                    </label>
-                                    <p id="feedback-reply-consent-description" class="text-sm text-muted-foreground">
-                                        {{ t('widget.replyConsentDescription') }}
-                                    </p>
-                                </div>
-                            </div>
-                        </Field>
-                    </FieldGroup>
-                    <Alert v-if="requestError" variant="destructive">
-                        <AlertTitle>{{ t('widget.submitFailed') }}</AlertTitle>
-                        <AlertDescription>{{ requestError }}</AlertDescription>
-                    </Alert>
-                    <p v-if="successMessage" role="status" class="text-sm text-muted-foreground">
-                        {{ successMessage }}
-                    </p>
-                    <Button type="submit" :disabled="isSubmitting" :style="accentStyle">
-                        {{ isSubmitting ? t('widget.sending') : t('widget.send') }}
+    <dialog
+        ref="panelDialog"
+        popover="manual"
+        aria-labelledby="feedback-widget-title"
+        class="m-0 h-full w-full max-h-none max-w-none overflow-y-auto border-0 bg-transparent p-0 text-foreground"
+        @toggle="handlePanelToggle"
+    >
+        <main class="min-h-full bg-background p-4 text-foreground" :style="panelStyle">
+            <Card class="mx-auto w-full max-w-lg" :style="panelStyle">
+                <CardHeader class="flex flex-row items-start justify-between gap-3 space-y-0">
+                    <div class="grid min-w-0 gap-1.5">
+                        <h1 id="feedback-widget-title" class="text-base leading-snug font-medium cn-font-heading">
+                            {{ t('widget.title') }}
+                        </h1>
+                        <CardDescription>{{ t('widget.description') }}</CardDescription>
+                    </div>
+                    <Button type="button" variant="ghost" size="sm" class="shrink-0" @click="requestPanelClose">
+                        {{ t('widget.close') }}
                     </Button>
-                </form>
-            </CardContent>
-        </Card>
-    </main>
+                </CardHeader>
+                <CardContent class="flex flex-col gap-4">
+                    <p v-if="!parentOrigin" role="status" class="text-sm text-muted-foreground">
+                        {{ t('widget.openAllowed') }}
+                    </p>
+                    <form v-else class="flex flex-col gap-5" @submit.prevent="submit">
+                        <FieldGroup>
+                            <Field :data-invalid="categoryError ? 'true' : undefined">
+                                <FieldLabel for="feedback-category">{{ t('widget.categoryLabel') }}</FieldLabel>
+                                <Select :model-value="selectedCategory" @update:model-value="updateCategory">
+                                    <SelectTrigger
+                                        id="feedback-category"
+                                        :aria-invalid="Boolean(categoryError)"
+                                        class="w-full"
+                                    >
+                                        <SelectValue :placeholder="t('widget.categoryPlaceholder')" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectGroup>
+                                            <SelectItem value="bug">{{ t('category.bug') }}</SelectItem>
+                                            <SelectItem value="feature">{{ t('category.feature') }}</SelectItem>
+                                            <SelectItem value="question">{{ t('category.question') }}</SelectItem>
+                                            <SelectItem value="praise">{{ t('category.praise') }}</SelectItem>
+                                        </SelectGroup>
+                                    </SelectContent>
+                                </Select>
+                                <FieldError v-if="categoryError">{{ categoryError }}</FieldError>
+                            </Field>
+                            <Field :data-invalid="messageError ? 'true' : undefined">
+                                <FieldLabel for="feedback-message">{{ t('widget.messageLabel') }}</FieldLabel>
+                                <Textarea
+                                    id="feedback-message"
+                                    required
+                                    maxlength="2000"
+                                    rows="5"
+                                    :placeholder="t('widget.messagePlaceholder')"
+                                    :model-value="message"
+                                    :aria-invalid="Boolean(messageError)"
+                                    @update:model-value="message = String($event)"
+                                />
+                                <FieldError v-if="messageError">{{ messageError }}</FieldError>
+                            </Field>
+                            <Field :data-invalid="emailError ? 'true' : undefined">
+                                <FieldLabel for="feedback-email">{{ t('widget.emailLabel') }}</FieldLabel>
+                                <Input
+                                    id="feedback-email"
+                                    type="email"
+                                    maxlength="254"
+                                    autocomplete="email"
+                                    :placeholder="t('widget.emailPlaceholder')"
+                                    :model-value="email"
+                                    :aria-invalid="Boolean(emailError)"
+                                    @update:model-value="email = String($event)"
+                                />
+                                <FieldError v-if="emailError">{{ emailError }}</FieldError>
+                            </Field>
+                            <Field>
+                                <div class="flex items-start gap-3">
+                                    <input
+                                        id="feedback-reply-consent"
+                                        v-model="replyConsent"
+                                        type="checkbox"
+                                        class="mt-1 size-4 shrink-0 accent-primary"
+                                        aria-describedby="feedback-reply-consent-description"
+                                    />
+                                    <div class="flex flex-col gap-1">
+                                        <label
+                                            for="feedback-reply-consent"
+                                            class="w-fit text-sm font-normal leading-snug"
+                                        >
+                                            {{ t('widget.replyConsent') }}
+                                        </label>
+                                        <p
+                                            id="feedback-reply-consent-description"
+                                            class="text-sm text-muted-foreground"
+                                        >
+                                            {{ t('widget.replyConsentDescription') }}
+                                        </p>
+                                    </div>
+                                </div>
+                            </Field>
+                        </FieldGroup>
+                        <Alert v-if="requestError" variant="destructive">
+                            <AlertTitle>{{ t('widget.submitFailed') }}</AlertTitle>
+                            <AlertDescription>{{ requestError }}</AlertDescription>
+                        </Alert>
+                        <p v-if="successMessage" role="status" class="text-sm text-muted-foreground">
+                            {{ successMessage }}
+                        </p>
+                        <Button type="submit" :disabled="isSubmitting" :style="accentStyle">
+                            {{ isSubmitting ? t('widget.sending') : t('widget.send') }}
+                        </Button>
+                    </form>
+                </CardContent>
+            </Card>
+        </main>
+    </dialog>
 </template>

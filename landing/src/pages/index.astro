@@ -46,7 +46,12 @@ const rows = [
             <p class="label"><span aria-hidden="true"></span> Website feedback, privately</p>
             <h1 id="headline">A small button.<br /> <em>A direct line.</em></h1>
             <p class="lede">Let visitors report a bug, ask a question or suggest a change without making an account. Their notes land in your private inbox.</p>
-            <a class="button button-primary" href="#try">Try the sample <span aria-hidden="true">↓</span></a>
+            <div class="hero-actions">
+              <a class="button button-primary" href="#try">Try the no-save demo</a>
+              <button class="button hero-feedback" id="real-feedback-button" type="button" hidden>
+                Send feedback about Margindrop
+              </button>
+            </div>
           </div>
           <div class="app-frame" data-enter>
             <div class="app-chrome"><span class="dots" aria-hidden="true">● ● ●</span><strong>Margindrop / Inbox</strong><span>Sample data</span></div>
@@ -120,6 +125,12 @@ const rows = [
     <footer><div class="wrap footer-inner"><a class="wordmark" href="#top" aria-label="Margindrop home"><img src={mark} width="30" height="30" alt="" /> Margindrop<span>.</span></a><a href={repo}>Source on GitHub <span aria-hidden="true">↗</span></a></div></footer>
     <script>
       const embed = document.querySelector("#widget-embed");
+      const realFeedbackButton = document.querySelector<HTMLButtonElement>("#real-feedback-button");
+
+      realFeedbackButton?.addEventListener("click", () => {
+        window.dispatchEvent(new CustomEvent("margindrop:open", { detail: { trigger: realFeedbackButton } }));
+      });
+
       if (embed) {
         void updateExampleOrigin(embed);
       }
@@ -159,6 +170,16 @@ const rows = [
               widget.dataset.locale = document.documentElement.lang;
               widget.async = true;
               primeLauncher(widget);
+              widget.addEventListener("load", () => {
+                if (realFeedbackButton) {
+                  realFeedbackButton.hidden = false;
+                }
+              });
+              widget.addEventListener("error", () => {
+                if (realFeedbackButton) {
+                  realFeedbackButton.hidden = true;
+                }
+              });
               document.body.append(widget);
             }
           }
