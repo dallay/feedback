@@ -17,7 +17,10 @@ pub struct Login {
 
 #[laravel::auth::page(login)]
 pub async fn show_login() -> Page {
-    inertia::render("Auth/Login", props! {})
+    inertia::render(
+        "Auth/Login",
+        props! { socialPreviewOrigin => super::social_preview::origin() },
+    )
 }
 
 pub async fn login(auth: Auth<User>, Valid(form): Valid<Login>) -> laravel::Result<Redirect> {
