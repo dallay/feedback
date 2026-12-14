@@ -49,7 +49,20 @@ if not re.search(r"\bload_dashboard\s*\(", dashboard):
 if re.search(r"\b(?:db|dashboard_metrics)::|::query\s*\(|\.(?:transaction|paginate)\s*\(", dashboard):
     violations.append("dashboard controller must not implement database reads")
 
-for folder in ("feedback/domain", "feedback/application"):
+projects = (src / "http/handlers/projects.rs").read_text()
+for endpoint, next_endpoint, port in (
+    ("index", "store", "list"),
+    ("show", "store_origin", "load_project_detail"),
+):
+    body = projects.split(f"pub(crate) async fn {endpoint}(", 1)[1].split(
+        f"\npub(crate) async fn {next_endpoint}(", 1
+    )[0]
+    if not re.search(rf"\b{port}\s*\(", body):
+        violations.append(f"project {endpoint} must delegate its reads")
+    if re.search(r"::(?:query|first_where)\s*\(|\.transaction|\binbox_page\s*\(", body):
+        violations.append(f"project {endpoint} must not implement database reads")
+
+for folder in ("feedback/domain", "feedback/application", "projects/application"):
     for path in sorted((src / folder).rglob("*.rs")):
         if re.search(r"\blaravel::|\bsqlx::|\binfrastructure::|\bcrate::models\b", path.read_text()):
             violations.append(f"{path.relative_to(ROOT)} depends on infrastructure")

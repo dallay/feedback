@@ -8,8 +8,9 @@ use url::Url;
 use super::webhooks::WebhookSecretFlash;
 use super::workspace::{OriginParams, PrivateWorkspace, ProjectParams, WorkspaceParams};
 use crate::feedback::application::load_dashboard::InboxFilters;
-use crate::feedback::infrastructure::laravel_dashboard::inbox_page;
-use crate::models::{Feedback, Project, ProjectOrigin, ProjectWebhook, User, WebhookDelivery};
+use crate::models::{Project, ProjectOrigin, User};
+use crate::projects::application::read_project::{DeliveryHistory, load_project_detail};
+use crate::projects::infrastructure::laravel_project_reads::{LaravelProjectReads, LaravelProjectSnapshot};
 
 #[laravel::query]
 pub struct ProjectFeedbackFilter {
@@ -56,15 +57,11 @@ pub(crate) async fn index(
 ) -> laravel::Result<Page> {
     let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
     workspace.share(&user, params.workspace.as_deref()).await?;
-    let projects = workspace
-        .transaction(async || {
-            Project::query()
-                .filter(Project::id.is_in(workspace.project_ids()))
-                .order_by(Project::created_at.desc())
-                .get()
-                .await
-        })
-        .await?;
+    let projects = LaravelProjectReads {
+        workspace_id: workspace.verified_id(),
+    }
+    .list()
+    .await?;
 
     Ok(inertia::render("Projects/Index", props! { projects }))
 }
@@ -199,23 +196,19 @@ pub(crate) async fn show(
         filter.category.as_deref(),
         filter.search.as_deref(),
     );
-    let (project, origins, has_feedback, paginator) = workspace
-        .transaction(async || {
-            let project = workspace.project(params.project_id).await?;
-            let origins = ProjectOrigin::query()
-                .filter(ProjectOrigin::project_id.eq(project.id))
-                .order_by(ProjectOrigin::origin.asc())
-                .get()
-                .await?;
-            let has_feedback = Feedback::query()
-                .filter(Feedback::project_id.eq(project.id))
-                .count()
-                .await?
-                > 0;
-            let paginator = inbox_page(Feedback::project_id.eq(project.id), &filters).await?;
-            Ok((project, origins, has_feedback, paginator))
-        })
-        .await?;
+    let reader = LaravelProjectReads {
+        workspace_id: workspace.verified_id(),
+    };
+    let can_manage_webhooks = workspace.is_owner();
+    let owner_history = can_manage_webhooks.then(|| DeliveryHistory::from_query(filter.deliveries.as_deref()));
+    let detail = load_project_detail(&reader, params.project_id, &filters, owner_history).await?;
+    let LaravelProjectSnapshot {
+        project,
+        origins,
+        has_feedback,
+        paginator,
+    } = detail.project;
+    let webhook_panel = detail.webhook_panel.unwrap_or_default();
     let paginator = paginator.with_query_string();
     let pagination = json!({
         "currentPage": paginator.current_page(),
@@ -226,64 +219,6 @@ pub(crate) async fn show(
         "nextUrl": paginator.next_page_url(),
     });
     let messages = paginator.into_items();
-    let can_manage_webhooks = workspace.is_owner();
-    let show_failed = can_manage_webhooks && filter.deliveries.as_deref() == Some("failed");
-    let (webhook, webhook_deliveries, webhook_history) = if can_manage_webhooks {
-        let workspace_id = workspace.owner_workspace_id()?;
-        workspace
-            .transaction(async || {
-                let webhook = ProjectWebhook::first_where(
-                    ProjectWebhook::project_id.eq(params.project_id)
-                        & ProjectWebhook::workspace_id.eq(Some(workspace_id)),
-                )
-                .await?;
-                let query = WebhookDelivery::query()
-                    .filter(
-                        WebhookDelivery::workspace_id.eq(Some(workspace_id))
-                            & WebhookDelivery::project_id.eq(params.project_id),
-                    )
-                    .order_by(WebhookDelivery::created_at.desc())
-                    .order_by(WebhookDelivery::id.desc());
-                let (deliveries, history) = if show_failed {
-                    let page = query
-                        .filter(WebhookDelivery::delivery_status.eq("failed"))
-                        .paginate(10)
-                        .page_name("delivery_page")
-                        .await?
-                        .with_query_string();
-                    let links = json!({
-                        "previousUrl": page.previous_page_url(),
-                        "nextUrl": page.next_page_url(),
-                    });
-                    (page.into_items(), Some(links))
-                } else {
-                    (query.limit(10).get().await?, None)
-                };
-                let deliveries = deliveries
-                    .into_iter()
-                    .map(|delivery| {
-                        json!({
-                            "id": delivery.id,
-                            "project_id": delivery.project_id,
-                            "feedback_id": delivery.feedback_id,
-                            "event_type": delivery.event_type,
-                            "category": delivery.category,
-                            "previous_status": delivery.previous_status,
-                            "status": delivery.status,
-                            "delivery_status": delivery.delivery_status,
-                            "attempts": delivery.attempts,
-                            "failure_detail": delivery.failure_detail,
-                            "created_at": delivery.created_at,
-                            "delivered_at": delivery.delivered_at,
-                        })
-                    })
-                    .collect::<Vec<_>>();
-                Ok((webhook, deliveries, history))
-            })
-            .await?
-    } else {
-        (None, Vec::new(), None)
-    };
     let webhook_secret = can_manage_webhooks
         .then(|| {
             request
@@ -306,9 +241,9 @@ pub(crate) async fn show(
             selectedCategory => filters.category.as_str(),
             selectedSearch => filters.search.unwrap_or(""),
             canManageWebhooks => can_manage_webhooks,
-            webhook,
-            webhookDeliveries => webhook_deliveries,
-            webhookHistory => webhook_history,
+            webhook => webhook_panel.webhook,
+            webhookDeliveries => webhook_panel.deliveries,
+            webhookHistory => webhook_panel.history,
         },
     );
     Ok(match webhook_secret {
