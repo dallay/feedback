@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { Languages } from '@lucide/vue';
 import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
@@ -30,7 +30,7 @@ function updateLocale(locale: unknown): void {
 <template>
     <DropdownMenu>
         <DropdownMenuTrigger as-child>
-            <Button variant="outline" size="sm" :aria-label="languageButtonLabel">
+            <Button :aria-label="languageButtonLabel" size="sm" variant="outline">
                 <Languages aria-hidden="true" />
                 {{ currentLocale.toUpperCase() }}
             </Button>

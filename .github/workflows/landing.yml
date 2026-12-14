@@ -2,17 +2,17 @@ name: Landing
 
 on:
   pull_request:
-    branches: [ main ]
+    branches: [main]
     paths:
-      - 'landing/**'
-      - 'assets/fonts/**'
-      - '.github/workflows/landing.yml'
+      - "landing/**"
+      - "assets/fonts/**"
+      - ".github/workflows/landing.yml"
   push:
-    branches: [ main ]
+    branches: [main]
     paths:
-      - 'landing/**'
-      - 'assets/fonts/**'
-      - '.github/workflows/landing.yml'
+      - "landing/**"
+      - "assets/fonts/**"
+      - ".github/workflows/landing.yml"
   workflow_dispatch:
 
 permissions:
@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      ASTRO_TELEMETRY_DISABLED: '1'
+      ASTRO_TELEMETRY_DISABLED: "1"
     defaults:
       run:
         working-directory: landing
@@ -96,7 +96,7 @@ jobs:
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions: { }
+    permissions: {}
     concurrency:
       group: margindrop-pages-production
       cancel-in-progress: false
@@ -130,7 +130,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: '4.173.1'
+          wranglerVersion: "4.173.1"
           command: pages deploy dist --project-name=${{ vars.LANDING_PAGES_PROJECT }} --branch=main --commit-hash=${{ github.sha }}
       - name: Verify published HTML, social image, favicon and not-found status
         shell: bash
