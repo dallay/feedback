@@ -1,4 +1,5 @@
 use super::workspace::{PrivateWorkspace, WorkspaceParams};
+use crate::feedback::infrastructure::dashboard_metrics::{self, MetricsRange};
 use crate::models::{Feedback, User};
 use laravel::auth::Authenticated;
 use laravel::http::{IntoResponse, Query, Redirect, Response};
@@ -13,6 +14,7 @@ pub struct DashboardFilter {
     status: Option<String>,
     category: Option<String>,
     search: Option<String>,
+    days: Option<String>,
 }
 
 pub(crate) async fn show(
@@ -39,7 +41,8 @@ pub(crate) async fn show(
         .search
         .map(|search| search.trim().to_owned())
         .filter(|search| !search.is_empty());
-    let paginator = workspace
+    let range = MetricsRange::from(filter.days.as_deref());
+    let (paginator, metrics) = workspace
         .transaction(async || {
             let mut query = Feedback::query()
                 .filter(Feedback::project_id.is_in(workspace.project_ids()))
@@ -61,10 +64,11 @@ pub(crate) async fn show(
                 category => query = query.filter(Feedback::category.eq(Some(category.to_owned()))),
             }
 
-            query.paginate(INBOX_PAGE_SIZE).await
+            let metrics = dashboard_metrics::load(workspace.project_ids(), range).await?;
+            Ok((query.paginate(INBOX_PAGE_SIZE).await?, metrics))
         })
-        .await?
-        .with_query_string();
+        .await?;
+    let paginator = paginator.with_query_string();
     let pagination = json!({
         "currentPage": paginator.current_page(),
         "lastPage": paginator.last_page(),
@@ -80,6 +84,7 @@ pub(crate) async fn show(
         props! {
             ownerName => &owner.name,
             messages,
+            metrics,
             pagination,
             selectedStatus => selected_status,
             selectedCategory => selected_category,

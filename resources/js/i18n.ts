@@ -1,4 +1,5 @@
 import { ref } from 'vue';
+import { dashboardMessages } from './dashboard/messages.ts';
 import { invitationMessages, type InvitationTranslationKey } from './invitations/messages.ts';
 
 export type Locale = 'en' | 'es';
@@ -15,6 +16,7 @@ const reproductionContextLabels = {
 } as const;
 
 const pairedMessages = {
+    ...dashboardMessages,
     'workspaces.title': ['Workspaces', 'Espacios de trabajo'],
     'workspaces.description': [
         'Choose a workspace to open its projects and inbox.',

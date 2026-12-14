@@ -691,3 +691,81 @@ async fn public_widget_routes_work_under_restricted_postgres_role(app: Applicati
         .await;
     Ok(())
 }
+
+#[laravel::test]
+async fn dashboard_metrics_follow_the_authorized_workspace_and_ignore_inbox_search(
+    app: Application,
+) -> laravel::Result<()> {
+    app.travel_to("2026-12-14T12:00:00Z".parse::<laravel::time::Timestamp>().unwrap());
+    let north = User::factory().create().await?;
+    let south = User::factory().create().await?;
+    let north_id = member(&north, "metrics-north", "owner").await?;
+    let south_id = member(&south, "metrics-south", "owner").await?;
+    let north_site = create!(Project {
+        name: "North",
+        workspace_id: Some(north_id)
+    })
+    .await?;
+    let south_site = create!(Project {
+        name: "South",
+        workspace_id: Some(south_id)
+    })
+    .await?;
+    for (project_id, workspace_id, status) in [
+        (north_site.id, north_id, "new"),
+        (north_site.id, north_id, "in progress"),
+        (north_site.id, north_id, "resolved"),
+        (south_site.id, south_id, "resolved"),
+    ] {
+        create!(Feedback {
+            project_id: project_id,
+            workspace_id: Some(workspace_id),
+            message: "Synthetic report",
+            status: status
+        })
+        .await?;
+    }
+    let old_report = create!(Feedback {
+        project_id: north_site.id,
+        workspace_id: Some(north_id),
+        message: "Earlier report",
+        status: "resolved",
+    })
+    .await?;
+    db::table("feedbacks")
+        .filter(db::col("id").eq(old_report.id))
+        .update(values! { created_at: "2026-12-01T10:00:00Z".parse::<laravel::time::Timestamp>().unwrap() })
+        .await?;
+    app.get("/w/metrics-north/dashboard?days=30")
+        .acting_as(&north)
+        .await
+        .assert_inertia()
+        .equals("metrics.received", 4)
+        .equals("metrics.resolved", 2)
+        .equals("metrics.activity.16.count", 1)
+        .equals("metrics.activity.29.count", 3);
+    app.get("/w/metrics-north/dashboard?search=not-found&days=7")
+        .acting_as(&north)
+        .await
+        .assert_inertia()
+        .equals("pagination.total", 0)
+        .equals("metrics.days", 7)
+        .equals("metrics.received", 3)
+        .equals("metrics.new", 1)
+        .equals("metrics.inProgress", 1)
+        .equals("metrics.resolved", 1)
+        .equals("metrics.activity.0.count", 0)
+        .equals("metrics.activity.6.count", 3);
+    app.get("/w/metrics-south/dashboard")
+        .acting_as(&north)
+        .await
+        .assert_not_found();
+    app.get("/w/metrics-south/dashboard?days=999")
+        .acting_as(&south)
+        .await
+        .assert_inertia()
+        .equals("metrics.days", 30)
+        .equals("metrics.received", 1)
+        .equals("metrics.resolved", 1);
+    Ok(())
+}
