@@ -2,6 +2,8 @@
 import { router } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import AppLayout from '@/layouts/AppLayout.vue';
+import DashboardOverview from '@/components/DashboardOverview.vue';
+import type { DashboardMetrics, MetricsDays } from '@/types/dashboard-metrics';
 import FeedbackList from '@/components/FeedbackList.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -24,6 +26,7 @@ const workspacePath = useWorkspacePath();
 const props = defineProps<{
     ownerName: string;
     messages: FeedbackMessage[];
+    metrics: DashboardMetrics;
     pagination: FeedbackPagination;
     selectedStatus: FeedbackFilter;
     selectedCategory: FeedbackCategoryFilter;
@@ -34,10 +37,21 @@ const selectedStatus = ref<FeedbackFilter>(props.selectedStatus);
 const selectedCategory = ref<FeedbackCategoryFilter>(props.selectedCategory);
 const search = ref(props.selectedSearch);
 
+function changeRange(days: MetricsDays): void {
+    if (days !== props.metrics.days) {
+        visitDashboard(days);
+    }
+}
+
 function searchMessages(): void {
+    visitDashboard(props.metrics.days);
+}
+
+function visitDashboard(days: MetricsDays): void {
     router.get(
         workspacePath('/dashboard'),
         {
+            days,
             status: selectedStatus.value,
             category: selectedCategory.value,
             search: search.value.trim() || undefined,
@@ -52,11 +66,7 @@ function filterMessages(value: unknown): void {
     }
 
     selectedStatus.value = value;
-    router.get(
-        workspacePath('/dashboard'),
-        { status: value, category: selectedCategory.value, search: search.value.trim() || undefined },
-        { preserveState: true, preserveScroll: true, replace: true },
-    );
+    visitDashboard(props.metrics.days);
 }
 
 function filterCategory(value: unknown): void {
@@ -65,11 +75,7 @@ function filterCategory(value: unknown): void {
     }
 
     selectedCategory.value = value;
-    router.get(
-        workspacePath('/dashboard'),
-        { status: selectedStatus.value, category: value, search: search.value.trim() || undefined },
-        { preserveState: true, preserveScroll: true, replace: true },
-    );
+    visitDashboard(props.metrics.days);
 }
 
 function isFeedbackFilter(value: unknown): value is FeedbackFilter {
@@ -87,7 +93,8 @@ function isFeedbackFilter(value: unknown): value is FeedbackFilter {
         :title="t('nav.inbox')"
         :description="`${t('dashboard.greeting')} ${props.ownerName}. ${t('dashboard.description')}`"
     >
-        <section data-tour="dashboard-inbox" class="flex flex-col gap-4">
+        <DashboardOverview :metrics="props.metrics" @range-change="changeRange" />
+        <section id="dashboard-messages" tabindex="-1" data-tour="dashboard-inbox" class="flex flex-col gap-4">
             <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <h2 class="text-lg font-medium">{{ t('dashboard.messages') }}</h2>
                 <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
