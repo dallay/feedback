@@ -65,10 +65,26 @@ changes still produce no timeline entry or delivery. The boundary check covers
 both feedback write entry points, and the PostgreSQL tests exercise concurrent
 transitions, isolation, and rollback when history or delivery persistence fails.
 
+## Before / after: private notes and issue links
+
+```text
+Before: Inbox HTTP → workspace transaction + note / link validation + write
+After:  Inbox HTTP → AnnotateFeedback → FeedbackAnnotationStore → Laravel adapter
+                              ↓                                       ↓
+                        domain validation                  authorized project transaction
+```
+
+The membership still comes from the authenticated account. The store resolves
+the requested report inside the authorized project before invoking validation;
+a request targeting the wrong project continues to return not found even when
+the edit is invalid. The domain owns note trimming and the GitHub/Linear URL
+policy. The adapter only persists the validated edit and maps its errors to the
+existing form messages. No external URL fetch, webhook or email is introduced.
+
 ## Migration sequence
 
 1. Feedback intake: move submission validation and the write behind a port.
-2. Inbox: status transitions are extracted. Next extract notes, issue linking,
+2. Inbox: status transitions, notes and issue links are extracted. Next extract
    duplicate links and queued replies; move scoped
    query projections behind read ports without changing tenant filters.
 3. Projects and widget configuration: extract project/origin policies and write
