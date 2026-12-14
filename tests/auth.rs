@@ -44,6 +44,7 @@ async fn owner_can_sign_in_with_valid_credentials(app: Application) -> laravel::
 async fn failed_login_attempts_are_limited_per_guest_ip(app: Application) -> laravel::Result<()> {
     let owner = app::testing::legacy_owner().await?;
 
+    app.freeze_time();
     for _ in 0..5 {
         app.post("/login")
             .from("/login")
@@ -100,8 +101,16 @@ async fn cross_site_login_and_logout_are_rejected_and_session_cookie_is_restrict
         .find(|cookie| cookie.starts_with(&format!("{session_cookie}=")))
         .expect("the login page should set the session cookie");
     let cookie_attributes = cookie_header.to_ascii_lowercase();
-    assert!(cookie_attributes.contains("httponly"));
-    assert!(cookie_attributes.contains("samesite="));
+    assert!(
+        cookie_attributes
+            .split(';')
+            .any(|attribute| attribute.trim() == "httponly")
+    );
+    assert!(
+        cookie_attributes
+            .split(';')
+            .any(|attribute| attribute.trim() == "samesite=lax")
+    );
 
     app.post("/login")
         .with_cookies_from(&login_page)
@@ -132,6 +141,31 @@ async fn cross_site_login_and_logout_are_rejected_and_session_cookie_is_restrict
         .assert_ok();
 
     Ok(())
+}
+
+#[laravel::test]
+async fn session_cookie_is_secure_when_the_flag_is_enabled() {
+    let app = app::testing::configure()
+        .with_env("SESSION_SECURE_COOKIE", "true")
+        .create();
+    app.scope(async || {
+        let response = app.get("/login").await;
+        let name = session_cookie_name(&response);
+        let attributes = response
+            .headers()
+            .get_all("set-cookie")
+            .iter()
+            .filter_map(|cookie| cookie.to_str().ok())
+            .find(|cookie| cookie.starts_with(&format!("{name}=")))
+            .expect("expected the session cookie");
+        assert!(
+            attributes
+                .split(';')
+                .skip(1)
+                .any(|attribute| attribute.trim().eq_ignore_ascii_case("secure"))
+        );
+    })
+    .await;
 }
 
 #[laravel::test]

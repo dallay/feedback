@@ -142,6 +142,12 @@ async fn preflight_returns_cors_only_for_an_exact_allowed_origin(app: Applicatio
 #[laravel::test]
 async fn invalid_widget_origins_do_not_consume_a_shared_ip_quota(app: Application) -> laravel::Result<()> {
     let project = app::testing::legacy_project().await?;
+    create!(ProjectOrigin {
+        project_id: project.id,
+        origin: "https://customer.example",
+    })
+    .await?;
+    app.freeze_time();
     let path = format!("/api/feedback/{}", project.id);
 
     for _ in 0..61 {
@@ -150,6 +156,12 @@ async fn invalid_widget_origins_do_not_consume_a_shared_ip_quota(app: Applicatio
             .await
             .assert_status(403);
     }
+
+    app.post(&path)
+        .header("origin", "https://customer.example")
+        .json(json!({ "message": "Valid feedback after rejected requests." }))
+        .await
+        .assert_created();
 
     Ok(())
 }

@@ -649,44 +649,68 @@ async fn owner_cannot_preview_a_reply_without_visitor_consent(app: Application) 
 }
 
 #[laravel::test]
-async fn reply_submissions_are_throttled_after_five_requests_per_minute(app: Application) -> laravel::Result<()> {
-    let owner = app::testing::legacy_owner().await?;
-    let project = app::testing::legacy_project().await?;
-    let feedback = create_feedback_with_email_and_consent(project.id, Some("visitor@example.com"), true).await?;
-    let detail_path = format!("/projects/{}/feedback/{}", project.id, feedback.id);
-    let mail = laravel::mail::fake();
-    let queue = laravel::queue::fake();
+async fn reply_submissions_are_throttled_without_charging_workspace_creation() -> laravel::Result<()> {
+    const OPERATOR_ID: u64 = 730_002;
+    let app = app::testing::configure()
+        .with_env("WORKSPACE_CREATOR_USER_ID", OPERATOR_ID.to_string())
+        .create();
+    app.scope(async || {
+        let owner = create!(app::models::User {
+            id: OPERATOR_ID,
+            name: "Reply operator",
+            email: "reply-operator@example.test",
+            password: "synthetic-password",
+        })
+        .await?;
+        app.freeze_time();
+        let project = app::testing::legacy_project().await?;
+        let workspace_id = project.workspace_id.expect("legacy project has a workspace");
+        laravel::db::table("workspace_memberships")
+            .insert(laravel::db::values! { workspace_id: workspace_id, user_id: owner.id, role: "owner" })
+            .await?;
+        let feedback = create_feedback_with_email_and_consent(project.id, Some("visitor@example.com"), true).await?;
+        let detail_path = format!("/projects/{}/feedback/{}", project.id, feedback.id);
+        let mail = laravel::mail::fake();
+        let queue = laravel::queue::fake();
 
-    for key in [
-        "reply-rate-limit-1",
-        "reply-rate-limit-2",
-        "reply-rate-limit-3",
-        "reply-rate-limit-4",
-        "reply-rate-limit-5",
-    ] {
+        for key in [
+            "reply-rate-limit-1",
+            "reply-rate-limit-2",
+            "reply-rate-limit-3",
+            "reply-rate-limit-4",
+            "reply-rate-limit-5",
+        ] {
+            app.post(format!("{detail_path}/replies"))
+                .acting_as(&owner)
+                .from(&detail_path)
+                .form([("body", "Thanks for sharing this."), ("idempotency_key", key)])
+                .await
+                .assert_redirect();
+        }
+
         app.post(format!("{detail_path}/replies"))
             .acting_as(&owner)
             .from(&detail_path)
-            .form([("body", "Thanks for sharing this."), ("idempotency_key", key)])
+            .form([
+                ("body", "Thanks for sharing this."),
+                ("idempotency_key", "reply-rate-limit-6"),
+            ])
             .await
-            .assert_redirect();
-    }
+            .assert_status(429);
 
-    app.post(format!("{detail_path}/replies"))
-        .acting_as(&owner)
-        .from(&detail_path)
-        .form([
-            ("body", "Thanks for sharing this."),
-            ("idempotency_key", "reply-rate-limit-6"),
-        ])
-        .await
-        .assert_status(429);
+        app.assert_database_count("feedback_replies", 5).await;
+        queue.assert_pushed_times::<app::jobs::SendFeedbackReply>(5);
+        mail.assert_not_sent::<laravel::mail::Message>();
 
-    app.assert_database_count("feedback_replies", 5).await;
-    queue.assert_pushed_times::<app::jobs::SendFeedbackReply>(5);
-    mail.assert_not_sent::<laravel::mail::Message>();
+        app.post("/workspaces")
+            .acting_as(&owner)
+            .form([("name", "Separate quota"), ("slug", "separate-quota")])
+            .await
+            .assert_redirect_to("/w/separate-quota/dashboard");
 
-    Ok(())
+        Ok(())
+    })
+    .await
 }
 
 #[laravel::test]

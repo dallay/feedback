@@ -68,7 +68,7 @@ fn private_routes(route: &mut Router) {
             "/projects/{project_id}/feedback/{feedback_id}/replies",
             feedback::store_reply,
         )
-        .middleware(Throttle::per_minute(5));
+        .middleware(Throttle::per_minute(5).bucket("feedback-replies"));
     route.patch(
         "/projects/{project_id}/feedback/{feedback_id}/issue-link",
         feedback::update_issue_link,
@@ -78,7 +78,7 @@ fn private_routes(route: &mut Router) {
             "/projects/{project_id}/feedback/{feedback_id}/status",
             feedback::update_status,
         )
-        .middleware(Throttle::per_minute(60));
+        .middleware(Throttle::per_minute(60).bucket("feedback-status"));
     route.post(
         "/projects/{project_id}/feedback/{feedback_id}/duplicates",
         feedback::link_duplicate,

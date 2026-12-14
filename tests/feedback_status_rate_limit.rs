@@ -27,6 +27,7 @@ async fn status_change_webhooks_are_throttled_per_authenticated_user(app: Applic
     let queue = laravel::queue::fake();
     let status_path = format!("/projects/{}/feedback/{}/status", project.id, feedback.id);
 
+    app.freeze_time();
     app.patch(&status_path)
         .acting_as(&owner)
         .from("/dashboard")

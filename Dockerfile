@@ -22,11 +22,14 @@ RUN cargo build --release --locked
 
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS runtime
 
+# Bootstrap HTTPS with the CA bundle from the digest-pinned Debian-based build stage.
+COPY --from=frontend-build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+
 RUN rm -f /etc/apt/sources.list.d/debian.sources \
     && printf '%s\n' \
-        'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20261214T000000Z/ bookworm main' \
-        'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20261214T000000Z/ bookworm-updates main' \
-        'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-security/20261214T000000Z/ bookworm-security main' \
+        'deb [check-valid-until=no] https://snapshot.debian.org/archive/debian/20261214T000000Z/ bookworm main' \
+        'deb [check-valid-until=no] https://snapshot.debian.org/archive/debian/20261214T000000Z/ bookworm-updates main' \
+        'deb [check-valid-until=no] https://snapshot.debian.org/archive/debian-security/20261214T000000Z/ bookworm-security main' \
         > /etc/apt/sources.list \
     && apt-get update \
     && apt-get install --no-install-recommends -y ca-certificates=20250419~deb12u2 \
