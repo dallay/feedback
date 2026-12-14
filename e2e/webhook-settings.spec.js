@@ -53,3 +53,60 @@ test('owner can configure a signed webhook and view its signing key only once', 
     await page.getByRole('button', { name: 'Disable endpoint' }).click();
     await expect(page.getByText('Disabled', { exact: true })).toBeVisible();
 });
+
+test('owner sees failed delivery states and cannot retry with an inactive webhook', async ({ page }) => {
+    await page.addInitScript(() => window.localStorage.setItem('feedback.locale', 'en'));
+    await page.goto(`${appUrl}/login`);
+    await page.getByLabel('Email').fill('ci-owner@example.com');
+    await page.getByLabel('Password').fill('ci-e2e-password');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page).toHaveURL(`${appUrl}/dashboard`);
+    await page.goto(`${appUrl}/projects`);
+    await page.getByLabel('Project name').fill('Empty failed deliveries test');
+    await page.getByLabel('Website origin').fill('https://failed-deliveries.example');
+    await page.getByRole('button', { name: 'Create project' }).click();
+    await expect(page).toHaveURL(/\/projects\/\d+$/);
+    const projectId = Number(new URL(page.url()).pathname.split('/').at(-1));
+
+    await page.getByLabel('HTTPS endpoint URL').fill('https://hooks.example.test/events');
+    await page.getByRole('button', { name: 'Save endpoint' }).click();
+    await page.getByRole('link', { name: 'Failed deliveries' }).click();
+    await expect(page).toHaveURL(/deliveries=failed$/);
+    await expect(page.getByText('No failed deliveries.', { exact: true })).toBeVisible();
+
+    await page.getByRole('link', { name: 'Recent deliveries' }).click();
+    await expect(page).toHaveURL(/\/projects\/\d+$/);
+    await page.getByRole('button', { name: 'Disable endpoint' }).click();
+    await expect(page.getByText('Disabled', { exact: true })).toBeVisible();
+    await page.route('**/projects/**', async (route) => {
+        const url = new URL(route.request().url());
+        if (url.searchParams.get('deliveries') !== 'failed') {
+            await route.continue();
+            return;
+        }
+
+        const response = await route.fetch();
+        const pageData = await response.json();
+        pageData.props.webhookDeliveries = [
+            {
+                id: 999999,
+                project_id: projectId,
+                feedback_id: 1,
+                event_type: 'feedback.submitted',
+                category: 'bug',
+                previous_status: null,
+                status: 'new',
+                delivery_status: 'failed',
+                attempts: 3,
+                failure_detail: 'delivery failed',
+                created_at: new Date().toISOString(),
+                delivered_at: null,
+            },
+        ];
+        await route.fulfill({ response, json: pageData });
+    });
+    await page.getByRole('link', { name: 'Failed deliveries' }).click();
+    await expect(page).toHaveURL(/deliveries=failed$/);
+    await expect(page.getByRole('button', { name: 'Retry delivery' })).toBeDisabled();
+    await expect(page.getByText('Activate the webhook endpoint before retrying.', { exact: true })).toBeVisible();
+});

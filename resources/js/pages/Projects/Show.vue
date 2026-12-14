@@ -520,7 +520,13 @@ function refreshStatus(): void {
                             </Link>
                         </div>
                         <p v-if="props.webhookDeliveries.length === 0" class="text-sm text-muted-foreground">
-                            {{ t('projectShow.webhookDeliveriesEmpty') }}
+                            {{
+                                t(
+                                    props.webhookHistory
+                                        ? 'projectShow.webhookFailedEmpty'
+                                        : 'projectShow.webhookDeliveriesEmpty',
+                                )
+                            }}
                         </p>
                         <ul v-else class="flex flex-col gap-3">
                             <li
@@ -543,18 +549,36 @@ function refreshStatus(): void {
                                         {{ t('projectShow.webhookFailure') }}
                                     </p>
                                 </div>
-                                <Button
+                                <div
                                     v-if="delivery.delivery_status === 'failed'"
-                                    variant="outline"
-                                    :disabled="retryingWebhookDeliveryId === delivery.id"
-                                    @click="retryWebhookDelivery(delivery.id)"
+                                    class="flex flex-col items-start gap-2"
                                 >
-                                    {{
-                                        retryingWebhookDeliveryId === delivery.id
-                                            ? t('projectShow.webhookRetrying')
-                                            : t('projectShow.webhookRetry')
-                                    }}
-                                </Button>
+                                    <p
+                                        v-if="props.webhook?.active !== true"
+                                        :id="`webhook-retry-help-${delivery.id}`"
+                                        class="text-sm text-muted-foreground"
+                                    >
+                                        {{ t('projectShow.webhookRetryRequiresActive') }}
+                                    </p>
+                                    <Button
+                                        variant="outline"
+                                        :aria-describedby="
+                                            props.webhook?.active !== true
+                                                ? `webhook-retry-help-${delivery.id}`
+                                                : undefined
+                                        "
+                                        :disabled="
+                                            retryingWebhookDeliveryId === delivery.id || props.webhook?.active !== true
+                                        "
+                                        @click="retryWebhookDelivery(delivery.id)"
+                                    >
+                                        {{
+                                            retryingWebhookDeliveryId === delivery.id
+                                                ? t('projectShow.webhookRetrying')
+                                                : t('projectShow.webhookRetry')
+                                        }}
+                                    </Button>
+                                </div>
                             </li>
                         </ul>
                         <div v-if="props.webhookHistory" class="flex gap-4 text-sm">
