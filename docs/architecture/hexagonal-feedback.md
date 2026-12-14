@@ -113,12 +113,27 @@ does not enqueue again. Queue I/O runs only after the store commits and receives
 only the reply/workspace IDs. The delivery worker rechecks consent as before.
 Both the preview and the stored reply use the same domain subject function.
 
+## Before / after: private report detail
+
+```text
+Before: Inbox HTTP → scoped queries + duplicate count + reply preview
+After:  Inbox HTTP → LoadFeedbackDetail → scoped reader → Laravel queries
+                            ↓
+                     count and reply policy
+```
+
+The HTTP adapter keeps authenticated membership and Inertia prop mapping.
+The reader still selects the report, its canonical group, notes, status history
+and replies in the same workspace transaction. Related reports expose only their
+summary. The application calculates the group size and uses the same recipient
+policy as reply scheduling; no request, page prop or database schema changes.
+
 ## Migration sequence
 
 1. Feedback intake: move submission validation and the write behind a port.
-2. Inbox: status, notes, issue links, duplicate grouping and reply scheduling are
-   extracted. Next move scoped query projections behind read ports without
-   changing tenant filters.
+2. Inbox: status, notes, issue links, duplicate grouping, reply scheduling and
+   the private report detail are extracted. Next move other scoped query
+   projections behind read ports without changing tenant filters.
 3. Projects and widget configuration: extract project/origin policies and write
    use cases. Keep product changes, such as a new project lifecycle, separate.
 4. Workspace and remaining capabilities: review membership, auth, presence and

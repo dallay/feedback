@@ -1,4 +1,4 @@
-"""Guard feedback write entry points and the framework-free core."""
+"""Guard feedback entry points and the framework-free core."""
 
 from pathlib import Path
 import re
@@ -19,7 +19,7 @@ if re.search(r"\b(?:postgres_workspace|db)::|\bcreate!|active_project_webhook_id
     violations.append("widget submit must not implement persistence or webhook delivery")
 
 handler = (src / "http/handlers/feedback.rs").read_text()
-change = handler.split("pub(crate) async fn update_status(", 1)[1].split("\nasync fn feedback_in_project(", 1)[0]
+change = handler.split("pub(crate) async fn update_status(", 1)[1].split("\nasync fn annotation_store(", 1)[0]
 if not (src / "feedback/application/change_status.rs").is_file() or not re.search(
     r"\bchange_status\s*\(", change
 ):
@@ -28,6 +28,7 @@ if re.search(r"\bdb::|\bcreate!|\bupdate!|\.transaction|\.dispatch\s*\(", change
     violations.append("feedback status controller must not implement persistence")
 
 for controller, next_controller, use_case in (
+    ("show", "link_duplicate", "load_feedback_detail"),
     ("link_duplicate", "unlink_duplicate", "group_duplicate"),
     ("unlink_duplicate", "store_note", "ungroup_duplicate"),
     ("store_note", "store_reply", "add_private_note"),
@@ -39,7 +40,7 @@ for controller, next_controller, use_case in (
     )[0]
     if not re.search(rf"\b{use_case}\s*\(", body):
         violations.append(f"{controller} must delegate to the application use case")
-    if re.search(r"\bdb::|\bcreate!|\bupdate!|\.transaction|\.dispatch\s*\(", body):
+    if re.search(r"\bdb::|\bcreate!|\bupdate!|::(?:query|first_where)\s*\(|\.transaction|\.dispatch\s*\(", body):
         violations.append(f"{controller} must not implement persistence")
 
 for folder in ("feedback/domain", "feedback/application"):
