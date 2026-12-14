@@ -88,7 +88,7 @@ pub(crate) async fn index(
     let slug = params.workspace.as_deref().ok_or_else(|| laravel::abort(404))?;
     let workspace = PrivateWorkspace::for_request(owner.id, Some(slug)).await?;
     let workspace_id = workspace.owner_workspace_id()?;
-    workspace.share(Some(slug))?;
+    workspace.share(&owner, Some(slug)).await?;
     let list = db::table("workspace_invitations")
         .select([
             col("id"),

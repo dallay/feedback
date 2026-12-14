@@ -64,7 +64,7 @@ pub(crate) async fn show(
     Params(params): Params<FeedbackParams>,
 ) -> laravel::Result<Page> {
     let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
-    workspace.share(params.workspace.as_deref())?;
+    workspace.share(&user, params.workspace.as_deref()).await?;
     let (project, feedback, canonical_feedback_id, related_feedback, notes, status_events, replies) = workspace
         .transaction(async || {
             let project = workspace.project(params.project_id).await?;
