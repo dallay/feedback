@@ -1,0 +1,325 @@
+---
+import { Image } from "astro:assets";
+import { render } from "astro:content";
+import newsreader from "../../../assets/fonts/newsreader-latin.woff2?url";
+import sourceSans from "../../../assets/fonts/source-sans-3-latin.woff2?url";
+import overview from "../assets/changelog-workspace-overview.png";
+import {
+  type ChangelogLocale,
+  changelogFeedPath,
+  changelogPath,
+  publishedChangelog,
+} from "../lib/changelog";
+import "../styles/landing.css";
+
+interface Props {
+  locale: ChangelogLocale;
+}
+
+const { locale } = Astro.props;
+const isSpanish = locale === "es";
+const alternative = isSpanish ? "en" : "es";
+const repo = "https://github.com/dallay/feedback";
+if (!Astro.site) throw new Error("Missing changelog site URL.");
+const site = Astro.site;
+const absolute = (path: string) => new URL(path, site).href;
+const canonical = absolute(changelogPath(locale));
+const copy = isSpanish
+  ? {
+      heading: "Novedades",
+      label: "Registro de cambios",
+      description: "Las mejoras de Margindrop, con ejemplos de lo que cambia al usarlo.",
+      skip: "Saltar al contenido",
+      home: "Inicio",
+      navigation: "Navegación principal",
+      timeline: "Historial de versiones",
+      example: "Captura con datos de ejemplo",
+      release: "Notas técnicas en GitHub",
+      categories: { feature: "Nuevo", improvement: "Mejora", fix: "Corrección" },
+    }
+  : {
+      heading: "What’s new",
+      label: "Product changelog",
+      description: "What’s changed in Margindrop, with examples of what it means when you use it.",
+      skip: "Skip to content",
+      home: "Home",
+      navigation: "Main navigation",
+      timeline: "Release timeline",
+      example: "Screenshot with sample data",
+      release: "Technical notes on GitHub",
+      categories: { feature: "New", improvement: "Improvement", fix: "Fix" },
+    };
+const formatter = new Intl.DateTimeFormat(isSpanish ? "es-ES" : "en-GB", {
+  dateStyle: "long",
+  timeZone: "UTC",
+});
+const entries = await Promise.all(
+  (await publishedChangelog(locale)).map(async (entry) => ({
+    data: entry.data,
+    ...(await render(entry)),
+  })),
+);
+---
+
+<!doctype html>
+<html lang={locale}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={copy.description} />
+    <meta name="theme-color" content="#172821" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Margindrop" />
+    <meta property="og:title" content={`${copy.heading} | Margindrop`} />
+    <meta property="og:description" content={copy.description} />
+    <meta property="og:url" content={canonical} />
+    <link rel="preload" href={newsreader} as="font" type="font/woff2" crossorigin="anonymous" />
+    <link rel="preload" href={sourceSans} as="font" type="font/woff2" crossorigin="anonymous" />
+    <link rel="canonical" href={canonical} />
+    <link rel="alternate" hreflang="en" href={absolute(changelogPath("en"))} />
+    <link rel="alternate" hreflang="es" href={absolute(changelogPath("es"))} />
+    <link rel="alternate" hreflang="x-default" href={absolute(changelogPath("en"))} />
+    <link rel="alternate" type="application/json" title="Margindrop changelog feed" href={absolute(changelogFeedPath(locale))} />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>{copy.heading} | Margindrop</title>
+  </head>
+  <body>
+    <a class="skip" href="#main">{copy.skip}</a>
+    <header class="masthead">
+      <div class="wrap mast-inner">
+        <a class="wordmark" href="/" aria-label={`Margindrop · ${copy.home}`}><img src="/mark.svg" width="34" height="34" alt="" /> Margindrop<span>.</span></a>
+        <nav class="release-nav" aria-label={copy.navigation}>
+          <a href="/">{copy.home}</a>
+          <a href={changelogPath(alternative)} hreflang={alternative} lang={alternative}>{isSpanish ? "English" : "Español"}</a>
+        </nav>
+      </div>
+    </header>
+    <main id="main">
+      <header class="release-hero">
+        <div class="wrap release-intro">
+          <div>
+            <p class="eyebrow release-kicker">{copy.label}</p>
+            <h1>{copy.heading}</h1>
+            <p class="release-intro-copy">{copy.description}</p>
+          </div>
+          <div class="release-stamp" aria-hidden="true"><img src="/mark.svg" width="64" height="64" alt="" /></div>
+        </div>
+      </header>
+      <section class="paper release-paper" aria-label={copy.timeline}>
+        <div class="wrap release-timeline">
+          {entries.map(({ data, Content }) => (
+            <article id={data.entryId} class="release-entry" aria-labelledby={`${data.entryId}-title`}>
+              <div class="release-meta">
+                <time datetime={data.date}>{formatter.format(new Date(`${data.date}T00:00:00Z`))}</time>
+                <span class="release-version">v{data.version}</span>
+              </div>
+              <div class="release-story">
+                <p class="release-category">{copy.categories[data.category]}</p>
+                <h2 id={`${data.entryId}-title`}><a href={`#${data.entryId}`}>{data.title}</a></h2>
+                <p class="release-summary">{data.summary}</p>
+                {data.screenshot === "workspace-overview" && (
+                  <figure>
+                    <Image src={overview} alt={data.screenshotAlt ?? ""} widths={[480, 768, 1100, 1440]} sizes="(max-width: 700px) 90vw, 780px" format="webp" />
+                    <figcaption>{copy.example}</figcaption>
+                  </figure>
+                )}
+                <div class="release-body"><Content /></div>
+                <a class="release-source" href={`${repo}/releases/tag/v${data.version}`}>{copy.release}<span class="visually-hidden"> v{data.version}</span><span aria-hidden="true"> ↗</span></a>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+    </main>
+    <footer>
+      <div class="wrap footer-inner">
+        <a class="wordmark" href="/" aria-label={`Margindrop · ${copy.home}`}><img src="/mark.svg" width="30" height="30" alt="" /> Margindrop<span>.</span></a>
+        <nav class="release-nav" aria-label={isSpanish ? "Pie de página" : "Footer"}>
+          <a href={`${repo}/releases`}>GitHub <span aria-hidden="true">↗</span></a>
+          <a href={changelogFeedPath(locale)}>JSON</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>
+
+<style>
+  .release-hero {
+    background: radial-gradient(ellipse at 82% 50%, #304e3e, transparent 62%);
+    border-bottom: 4px solid var(--lime);
+  }
+
+  .release-intro {
+    align-items: end;
+    display: flex;
+    gap: 2rem;
+    justify-content: space-between;
+    max-width: 1030px;
+    padding-block: clamp(3.2rem, 8vw, 7rem);
+  }
+
+  .release-kicker {
+    color: var(--lime);
+    line-height: 1.35;
+    margin: 0 0 1.25rem;
+  }
+
+  .release-intro h1 {
+    font-family: var(--serif);
+    font-size: clamp(4rem, 10vw, 8rem);
+    font-weight: 500;
+    letter-spacing: -0.07em;
+    line-height: 0.88;
+    margin: 0;
+  }
+
+  .release-intro-copy {
+    color: var(--soft);
+    font-size: clamp(1.05rem, 2.5vw, 1.35rem);
+    line-height: 1.55;
+    margin: 1.25rem 0 0;
+    max-width: 45ch;
+  }
+
+  .release-stamp {
+    align-items: center;
+    border: 1px solid #688b72;
+    border-radius: 0.9rem;
+    display: grid;
+    flex: 0 0 auto;
+    height: 7rem;
+    justify-items: center;
+    transform: rotate(7deg);
+    width: 7rem;
+  }
+
+  .release-paper {
+    padding-block: clamp(2.4rem, 6vw, 5rem);
+  }
+
+  .release-timeline {
+    max-width: 1030px;
+  }
+
+  .release-entry {
+    display: grid;
+    gap: clamp(1.5rem, 4vw, 3.5rem);
+    grid-template-columns: minmax(9rem, 0.8fr) minmax(0, 4fr);
+    padding-block: 0 3.5rem;
+    scroll-margin-top: 1rem;
+  }
+
+  .release-entry + .release-entry {
+    border-top: 1px solid var(--line);
+    padding-block-start: 3.25rem;
+  }
+
+  .release-meta {
+    align-items: start;
+    color: var(--muted);
+    display: flex;
+    flex-direction: column;
+    font-size: 0.96rem;
+    font-weight: 600;
+    gap: 0.55rem;
+    padding-block-start: 0.2rem;
+  }
+
+  .release-version,
+  .release-category {
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    display: inline-flex;
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    padding: 0.26rem 0.6rem;
+  }
+
+  .release-category {
+    background: var(--lime);
+    border-color: transparent;
+    color: var(--ink);
+    margin: 0 0 0.85rem;
+  }
+
+  .release-story h2 {
+    font-family: var(--serif);
+    font-size: clamp(2.15rem, 5vw, 3.8rem);
+    font-weight: 500;
+    letter-spacing: -0.047em;
+    line-height: 1;
+    margin: 0 0 0.7rem;
+    text-wrap: balance;
+  }
+
+  .release-story h2 a {
+    text-decoration: none;
+  }
+
+  .release-story h2 a:hover,
+  .release-story h2 a:focus-visible {
+    text-decoration: underline;
+  }
+
+  .release-summary,
+  .release-body {
+    font-size: 1.08rem;
+    line-height: 1.55;
+    max-width: 64ch;
+  }
+
+  .release-summary {
+    color: var(--muted);
+    margin: 0 0 1.4rem;
+  }
+
+  .release-story figure {
+    background: var(--sheet);
+    border: 1px solid var(--line);
+    border-radius: 0.7rem;
+    margin: 0 0 1.4rem;
+    overflow: hidden;
+  }
+
+  .release-story figure img {
+    display: block;
+    height: auto;
+    width: 100%;
+  }
+
+  .release-story figcaption {
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 0.9rem;
+    padding: 0.55rem 0.8rem;
+  }
+
+  .release-source {
+    align-items: center;
+    color: var(--muted);
+    display: inline-flex;
+    font-size: 0.95rem;
+    font-weight: 600;
+    gap: 0.4rem;
+    min-height: 44px;
+  }
+
+  @media (max-width: 640px) {
+    .release-entry {
+      gap: 1rem;
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .release-meta {
+      align-items: center;
+      flex-direction: row;
+      flex-wrap: wrap;
+      gap: 0.7rem;
+    }
+
+    .release-stamp {
+      display: none;
+    }
+  }
+</style>

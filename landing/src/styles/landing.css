@@ -843,3 +843,16 @@ footer .footer-inner {
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 620px) {
+  .masthead:has(.home-nav) .mast-inner {
+    align-items: start;
+    flex-direction: column;
+    gap: 0;
+    padding-top: 0.55rem;
+  }
+
+  .home-nav {
+    flex-wrap: wrap;
+  }
+}

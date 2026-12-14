@@ -104,3 +104,17 @@ corresponding
 `AHREFS_*` environment variables emit neither tag. The authenticated application, feedback
 widget and 404 page do not contain this component. Check installation in the Ahrefs Dashboard after
 the Cloudflare Pages deployment.
+
+## Public product changelog
+
+Write each published update once per locale in
+`src/content/changelog/{en,es}/`. Match the entry ID, release version, date, and
+category across both translations. Describe what changed for the person using
+Margindrop rather than copying the generated technical log. Use a sanitized
+capture of an actual feature with sample data when it explains the change.
+
+The two static chronology pages and `/changelog.json` / `/es/changelog.json`
+come from the same collection. The JSON contract exposes stable IDs, plain-text
+summaries, and anchored URLs for future use in the app. Preview and release
+rollouts are separate; don't describe a feature as available on the hosted
+instance until that deployment is verified.
