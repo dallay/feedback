@@ -13,6 +13,26 @@ cat > "$tmp_dir/bin/gh" <<'GH'
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ "$1" == api && "$2" == repos/dallay/feedback/* ]]; then
+  sha="$(printf '%040d' 1)"
+  case "$2" in
+    */releases/tags/v1.1.0)
+      printf '%s\n' '{"tag_name":"v1.1.0","draft":false,"prerelease":false}'
+      ;;
+    */commits/v1.1.0) printf '%s\n' "$sha" ;;
+    */actions/runs/99)
+      printf '{"path":".github/workflows/release.yml","event":"release","head_repository":{"full_name":"dallay/feedback"},"head_sha":"%s","run_attempt":1}\n' "$sha"
+      ;;
+    */actions/runs/99/jobs\?filter=all\&per_page=100)
+      result=success
+      if [[ "$MOCK_DOCKER_MODE" == failed-smoke ]]; then result=failure; fi
+      printf '{"total_count":3,"jobs":[{"name":"Verify release tag and CI","conclusion":"success","run_attempt":1,"id":1},{"name":"Build and smoke-test release image","conclusion":"success","run_attempt":1,"id":2},{"name":"Build and smoke-test release image","conclusion":"%s","run_attempt":2,"id":3}]}\n' "$result"
+      ;;
+    *) exit 1 ;;
+  esac
+  exit 0
+fi
+
 if [[ "$1" == 'release' && "$2" == 'list' ]]; then
   printf '%s\n' 'v1.1.0' 'v1.0.0'
   if [[ "${MOCK_DOCKER_MODE:-}" == 'listing-error' ]]; then
@@ -61,6 +81,35 @@ GH
 cat > "$tmp_dir/bin/docker" <<'DOCKER'
 #!/usr/bin/env bash
 set -euo pipefail
+
+if [[ "${MOCK_DOCKER_MODE:-}" == retry-* || "${MOCK_DOCKER_MODE:-}" == failed-smoke ]]; then
+  case "$1 $2" in
+    'buildx imagetools')
+      if [[ "$4" == --raw ]]; then
+        printf '{"manifests":[{"digest":"sha256:%064d","platform":{"os":"linux","architecture":"amd64"}},{"digest":"sha256:%064d","platform":{"os":"linux","architecture":"arm64"}}]}\n' 3 4
+      else
+        version_digest=2
+        if [[ "$MOCK_DOCKER_MODE" == retry-moved ]]; then
+          if [[ -f "$RETRY_SEEN" ]]; then version_digest=5; fi
+          : > "$RETRY_SEEN"
+        fi
+        printf 'sha256:%064d\n' "$version_digest"
+      fi
+      ;;
+    'pull --platform') : ;;
+    'image inspect')
+      if [[ "$4" == *image.revision* ]]; then
+        revision=1
+        if [[ "$MOCK_DOCKER_MODE" == retry-wrong-revision ]]; then revision=9; fi
+        printf '%040d\n' "$revision"
+      else
+        printf '%s\n' '1.1.0'
+      fi
+      ;;
+    *) exit 1 ;;
+  esac
+  exit 0
+fi
 
 reference="${@: -1}"
 case "$MOCK_DOCKER_MODE:$reference" in
@@ -201,4 +250,22 @@ assert_failure 'fails closed if listing releases returns an error' run_latest_se
 [[ ! -s "$tmp_dir/output" ]]
 
 GHCR_LOGIN=failure assert_failure 'fails closed if a registry login failed' run_latest_selection matching
+[[ ! -s "$tmp_dir/output" ]]
+
+run_promotion_retry() {
+  : > "$tmp_dir/output"
+  rm -f "$tmp_dir/retry-seen"
+  MOCK_DOCKER_MODE="$1" RELEASE_TAG=v1.1.0 RELEASE_RUN_ID=99 \
+    RETRY_SEEN="$tmp_dir/retry-seen" GITHUB_OUTPUT="$tmp_dir/output" \
+    bash "$script_dir/verify-published-promotion-image.sh"
+}
+
+assert_success 'retry verifies existing GHCR digest and both architectures without a build' run_promotion_retry retry-valid
+assert_output_contains 'version=1.1.0'
+assert_output_contains "$(printf 'digest=sha256:%064d' 2)"
+assert_failure 'retry rejects an image from a different commit' run_promotion_retry retry-wrong-revision
+[[ ! -s "$tmp_dir/output" ]]
+assert_failure 'retry rejects a moved tag during inspection' run_promotion_retry retry-moved
+[[ ! -s "$tmp_dir/output" ]]
+assert_failure 'retry rejects a release without a passing smoke test' run_promotion_retry failed-smoke
 [[ ! -s "$tmp_dir/output" ]]
