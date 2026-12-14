@@ -176,6 +176,11 @@ impl PrivateWorkspace {
         }
     }
 
+    /// Only available after resolving a membership from the authenticated account.
+    pub(super) fn verified_id(&self) -> u64 {
+        self.id
+    }
+
     pub(super) fn is_owner(&self) -> bool {
         self.role == "owner"
     }
