@@ -144,9 +144,11 @@ const rows = [
   async&gt;
 &lt;/script&gt;</code></pre>
               <p>Copy the working snippet and project ID from your Margindrop dashboard.</p>
-              <button class="button copy-button" id="copy-embed" type="button">Copy snippet</button>
-              <span class="visually-hidden" id="copy-status" aria-live="polite"></span>
-              <a class="button button-primary" href={docs}>Read the integration guide <span aria-hidden="true">↗</span></a>
+              <div class="snippet-actions">
+                <a class="button button-primary" href={docs}>Read the integration guide <span aria-hidden="true">↗</span></a>
+                <button class="button button-ghost copy-button" id="copy-embed" type="button">Copy snippet</button>
+                <span class="visually-hidden" id="copy-status" aria-live="polite"></span>
+              </div>
             </div>
           </div>
         </div>
