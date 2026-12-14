@@ -29,6 +29,7 @@ class PromotionTests(unittest.TestCase):
 
     def test_invalid_or_retargeted_version_and_ambiguous_pin_fail(self):
         for args in [(SOURCE, "0.9.0", NEXT), (SOURCE, "latest", NEXT), (SOURCE, "٠.١.٢", NEXT),
+                     (SOURCE, "1٠.0.0", NEXT),
                      (SOURCE, "0.10.0", "latest"),
                      (SOURCE * 2, "0.10.0", NEXT), ("#\n" + SOURCE, "0.10.0", NEXT)]:
             with self.subTest(args=args), self.assertRaises(ValueError):
