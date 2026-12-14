@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './owner-auth.js';
 
 const appUrl = process.env.APP_URL ?? 'http://127.0.0.1:8000';
 const projectId = process.env.E2E_PROJECT_ID;
@@ -109,11 +109,7 @@ test('allowed widget submissions reach the owner inbox and other origins are rej
     await expect(widgetToggle).toHaveAttribute('aria-expanded', 'false');
     await expect(widgetToggle).toBeFocused();
 
-    await page.goto(`${appUrl}/login`);
-    await page.getByLabel('Email').fill('ci-owner@example.com');
-    await page.getByLabel('Password').fill('ci-e2e-password');
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL(`${appUrl}/dashboard`);
+    await page.goto(`${appUrl}/dashboard`);
     await expect(page.getByText(allowedMessage, { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Close tour' }).click();
     const feedbackRow = page.getByRole('row').filter({ hasText: allowedMessage });
@@ -196,11 +192,7 @@ test('legacy embeds can omit optional reproduction context and still submit text
 
 test('owner guided tour keeps its popover within a mobile viewport', async ({ page }) => {
     await page.addInitScript(() => window.localStorage.setItem('feedback.locale', 'en'));
-    await page.goto(`${appUrl}/login`);
-    await page.getByLabel('Email').fill('ci-owner@example.com');
-    await page.getByLabel('Password').fill('ci-e2e-password');
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL(`${appUrl}/dashboard`);
+    await page.goto(`${appUrl}/dashboard`);
 
     const popover = page.locator('.driver-popover');
     await expect(popover).toBeVisible();
@@ -241,11 +233,7 @@ test('owner triage does not offer a reply shortcut for an address without consen
     await widget.getByRole('button', { name: 'Send feedback' }).click();
     expect((await submission).status()).toBe(201);
 
-    await page.goto(`${appUrl}/login`);
-    await page.getByLabel('Email').fill('ci-owner@example.com');
-    await page.getByLabel('Password').fill('ci-e2e-password');
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL(`${appUrl}/dashboard`);
+    await page.goto(`${appUrl}/dashboard`);
     const closeTour = page.getByRole('button', { name: 'Close tour' });
     await expect(closeTour).toBeVisible();
     await closeTour.click();
@@ -264,11 +252,7 @@ test('owner can create a project, install the widget, and verify first feedback'
     const feedbackMessage = `First setup feedback ${randomUUID()}`;
 
     await page.addInitScript(() => window.localStorage.setItem('feedback.locale', 'en'));
-    await page.goto(`${appUrl}/login`);
-    await page.getByLabel('Email').fill('ci-owner@example.com');
-    await page.getByLabel('Password').fill('ci-e2e-password');
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL(`${appUrl}/dashboard`);
+    await page.goto(`${appUrl}/dashboard`);
 
     await page.goto(`${appUrl}/projects`);
     await expect(page.getByRole('link', { name: 'Margindrop' })).toHaveAttribute('href', '/dashboard');

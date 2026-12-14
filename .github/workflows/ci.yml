@@ -94,7 +94,7 @@ jobs:
               run: pnpm run lint:frontend
 
             - name: Lint Playwright test
-              run: pnpm exec vp lint e2e/widget-smoke.spec.js e2e/webhook-settings.spec.js playwright.config.js --type-aware --deny-warnings
+              run: pnpm exec vp lint e2e/owner-auth.js e2e/widget-smoke.spec.js e2e/webhook-settings.spec.js playwright.config.js --type-aware --deny-warnings
 
             - name: Check frontend and E2E formatting
               run: pnpm run format:frontend

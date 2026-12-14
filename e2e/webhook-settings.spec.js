@@ -1,14 +1,10 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './owner-auth.js';
 
 const appUrl = process.env.APP_URL ?? 'http://127.0.0.1:8000';
 
 test('owner can configure a signed webhook and view its signing key only once', async ({ page }) => {
     await page.addInitScript(() => window.localStorage.setItem('feedback.locale', 'en'));
-    await page.goto(`${appUrl}/login`);
-    await page.getByLabel('Email').fill('ci-owner@example.com');
-    await page.getByLabel('Password').fill('ci-e2e-password');
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL(`${appUrl}/dashboard`);
+    await page.goto(`${appUrl}/dashboard`);
     const closeTour = page.getByRole('button', { name: 'Close tour' });
     if (await closeTour.isVisible()) {
         await closeTour.click();
@@ -56,11 +52,7 @@ test('owner can configure a signed webhook and view its signing key only once', 
 
 test('owner sees failed delivery states and cannot retry with an inactive webhook', async ({ page }) => {
     await page.addInitScript(() => window.localStorage.setItem('feedback.locale', 'en'));
-    await page.goto(`${appUrl}/login`);
-    await page.getByLabel('Email').fill('ci-owner@example.com');
-    await page.getByLabel('Password').fill('ci-e2e-password');
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL(`${appUrl}/dashboard`);
+    await page.goto(`${appUrl}/dashboard`);
     await page.goto(`${appUrl}/projects`);
     await page.getByLabel('Project name').fill('Empty failed deliveries test');
     await page.getByLabel('Website origin').fill('https://failed-deliveries.example');
