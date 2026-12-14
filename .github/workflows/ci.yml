@@ -19,7 +19,7 @@ jobs:
         timeout-minutes: 45
         services:
             postgres:
-                image: postgres:17-alpine
+                image: postgres:19-alpine
                 env:
                     POSTGRES_DB: feedback_test
                     POSTGRES_USER: postgres
