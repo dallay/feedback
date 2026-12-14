@@ -43,15 +43,33 @@ persists feedback and any delivery record together, and dispatches only after
 commit. Clients cannot supply a workspace ID. No route, schema, rate limit,
 queue payload, or response contract changes.
 
-Run `python3 scripts/check-feedback-intake-boundary.py` to verify the entry point
+Run `python3 scripts/check-feedback-boundaries.py` to verify the entry point
 and guard the feedback domain/application against direct framework dependencies.
 The framework-free unit tests check normalization, validation and store errors;
 the existing HTTP and PostgreSQL suites cover the integration and tenant scope.
 
+## Before / after: inbox status changes
+
+```text
+Before: Inbox HTTP → status rule + transaction + history + delivery record → queue
+After:  Inbox HTTP → ChangeStatus → FeedbackStatusStore → Laravel adapter
+                         ↓                                      ↓
+                     domain state                   scoped transaction → queue
+```
+
+The HTTP adapter validates the typed status and supplies the workspace from
+the authenticated membership. The persistence adapter preserves the scoped
+project lookup, locked prior state, three transaction attempts, and atomic
+status/history/delivery write. It dispatches only after commit; repeated status
+changes still produce no timeline entry or delivery. The boundary check covers
+both feedback write entry points, and the PostgreSQL tests exercise concurrent
+transitions, isolation, and rollback when history or delivery persistence fails.
+
 ## Migration sequence
 
 1. Feedback intake: move submission validation and the write behind a port.
-2. Inbox: extract status, notes, issue linking and queued replies; move scoped
+2. Inbox: status transitions are extracted. Next extract notes, issue linking,
+   duplicate links and queued replies; move scoped
    query projections behind read ports without changing tenant filters.
 3. Projects and widget configuration: extract project/origin policies and write
    use cases. Keep product changes, such as a new project lifecycle, separate.
