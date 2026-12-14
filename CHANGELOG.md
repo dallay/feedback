@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.6.0](https://github.com/dallay/feedback/compare/v0.5.0...v0.6.0) (2026-12-14)
+
+
+### Features
+
+* add workspace and account sidebar menus ([a2db7db](https://github.com/dallay/feedback/commit/a2db7dbf09c98c21836dff33089535f818b9ca7a))
+* restrict beta workspace provisioning to one account ([637026d](https://github.com/dallay/feedback/commit/637026df0ea8e74505ed9786a916f3ac834fbeed))
+* restrict beta workspace provisioning to one account ([01295cd](https://github.com/dallay/feedback/commit/01295cdf047d45ab112ca5558c9406732298ba7d))
+
+
+### Code Refactoring
+
+* isolate workspace creation translations ([f945447](https://github.com/dallay/feedback/commit/f945447e5f7b53126f0925af81e66d9fe2452a78))
+
+
+### Tests
+
+* make beta operator fixture independent of database sequence ([822dd02](https://github.com/dallay/feedback/commit/822dd0203d6d8fbc90bb83f9905a693efa4dbd5b))
+
+
+### Chores
+
+* **deploy:** promote Margindrop v0.4.0 ([9078469](https://github.com/dallay/feedback/commit/907846996c3e32b808dfc1e75cd11775bc04c541))
+* **deploy:** promote Margindrop v0.4.0 ([19219f4](https://github.com/dallay/feedback/commit/19219f43cf0f828653b10d0731ad083286d40003))
+* **dev:** add local PostgreSQL Compose setup ([4526bab](https://github.com/dallay/feedback/commit/4526babbd625cfb5371c5168944e9e4555735107))
+
 ## [0.5.0](https://github.com/dallay/feedback/compare/v0.4.0...v0.5.0) (2026-12-14)
 
 
