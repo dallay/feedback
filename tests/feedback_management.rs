@@ -649,6 +649,47 @@ async fn owner_cannot_preview_a_reply_without_visitor_consent(app: Application) 
 }
 
 #[laravel::test]
+async fn reply_submissions_are_throttled_after_five_requests_per_minute(app: Application) -> laravel::Result<()> {
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
+    let feedback = create_feedback_with_email_and_consent(project.id, Some("visitor@example.com"), true).await?;
+    let detail_path = format!("/projects/{}/feedback/{}", project.id, feedback.id);
+    let mail = laravel::mail::fake();
+    let queue = laravel::queue::fake();
+
+    for key in [
+        "reply-rate-limit-1",
+        "reply-rate-limit-2",
+        "reply-rate-limit-3",
+        "reply-rate-limit-4",
+        "reply-rate-limit-5",
+    ] {
+        app.post(format!("{detail_path}/replies"))
+            .acting_as(&owner)
+            .from(&detail_path)
+            .form([("body", "Thanks for sharing this."), ("idempotency_key", key)])
+            .await
+            .assert_redirect();
+    }
+
+    app.post(format!("{detail_path}/replies"))
+        .acting_as(&owner)
+        .from(&detail_path)
+        .form([
+            ("body", "Thanks for sharing this."),
+            ("idempotency_key", "reply-rate-limit-6"),
+        ])
+        .await
+        .assert_status(429);
+
+    app.assert_database_count("feedback_replies", 5).await;
+    queue.assert_pushed_times::<app::jobs::SendFeedbackReply>(5);
+    mail.assert_not_sent::<laravel::mail::Message>();
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn repeated_reply_requests_with_the_same_key_create_one_reply(app: Application) -> laravel::Result<()> {
     let owner = app::testing::legacy_owner().await?;
     let project = app::testing::legacy_project().await?;

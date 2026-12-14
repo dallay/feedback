@@ -63,18 +63,22 @@ fn private_routes(route: &mut Router) {
         "/projects/{project_id}/feedback/{feedback_id}/notes",
         feedback::store_note,
     );
-    route.post(
-        "/projects/{project_id}/feedback/{feedback_id}/replies",
-        feedback::store_reply,
-    );
+    route
+        .post(
+            "/projects/{project_id}/feedback/{feedback_id}/replies",
+            feedback::store_reply,
+        )
+        .middleware(Throttle::per_minute(5));
     route.patch(
         "/projects/{project_id}/feedback/{feedback_id}/issue-link",
         feedback::update_issue_link,
     );
-    route.patch(
-        "/projects/{project_id}/feedback/{feedback_id}/status",
-        feedback::update_status,
-    );
+    route
+        .patch(
+            "/projects/{project_id}/feedback/{feedback_id}/status",
+            feedback::update_status,
+        )
+        .middleware(Throttle::per_minute(60));
     route.post(
         "/projects/{project_id}/feedback/{feedback_id}/duplicates",
         feedback::link_duplicate,
