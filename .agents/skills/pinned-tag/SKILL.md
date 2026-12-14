@@ -28,6 +28,10 @@ use of full commit SHAs instead of mutable tags.
   SHA.
 - You need to verify if a tag exists before updating a manifest or CI workflow.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:871e9d5900df9e1e3e906b381d7d41845844d7f9f3bf10b6117a37c9f519c3a2 -->
+
 ## Critical Patterns
 
 - **Immutability for Actions**: For GitHub Actions, always prefer the full 40-character commit SHA
@@ -37,8 +41,8 @@ use of full commit SHAs instead of mutable tags.
       peeled"
       reference pointing directly to the commit object. **ALWAYS use this one**.
     - **Lightweight Tags**: Return only one entry, which is the commit SHA.
-    - **Selection Logic**: When resolving, always sort the results and take the last one to ensure
-      `^{}` is preferred over the tag object SHA.
+    - **Selection Logic**: Select the exact peeled ref ending in `^{}` when it exists. Otherwise,
+      use the exact tag ref for a lightweight tag.
 - **Verification**: Always verify the resolved SHA belongs to the expected tag before applying
   changes.
 
@@ -48,9 +52,13 @@ use of full commit SHAs instead of mutable tags.
 
    ```bash
    # Example: Resolve 'v2' tag for actions/checkout
-   # This command ensures that for annotated tags, the commit SHA (peeled tag ^{}) is selected
-   # by sorting and taking the last entry (where ^{} alphabetically follows the base tag).
-   git ls-remote --tags https://github.com/actions/checkout.git | rg "refs/tags/v2(\^\{\})?$" | sort | tail -n 1 | awk '{print $1}'
+   # Prefer the peeled commit SHA, then fall back to the lightweight tag SHA.
+   git ls-remote --tags https://github.com/actions/checkout.git |
+     awk -v ref='refs/tags/v2' '
+       $2 == ref { tag = $1 }
+       $2 == (ref "^{}") { peeled = $1 }
+       END { if (peeled || tag) print (peeled ? peeled : tag) }
+     '
    ```
 
 2. **List all remote tags**:
@@ -62,7 +70,7 @@ use of full commit SHAs instead of mutable tags.
 3. **Check for specific tag existence**:
 
    ```bash
-   git ls-remote --tags https://github.com/owner/repo.git | rg "refs/tags/v1.2.3"
+   git ls-remote --tags https://github.com/owner/repo.git | rg '\trefs/tags/v1\.2\.3$'
    ```
 
 ## Workflow for GitHub Actions
@@ -72,8 +80,10 @@ use of full commit SHAs instead of mutable tags.
    tag.
 3. **Apply Patch**: Replace the tag with the SHA and add the tag name as a comment for readability.
 
-- *Before*: `uses: actions/checkout@v3`
-- *After*: `uses: actions/checkout@f43a0e5ff2bd294095638e18286ca9a3d1956744 # v3`
+- *Before*: `uses: actions/checkout@v3.6.0`
+- *After*: `uses: actions/checkout@f43a0e5ff2bd294095638e18286ca9a3d1956744 # v3.6.0`
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Limitations
 
