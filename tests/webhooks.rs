@@ -61,6 +61,12 @@ fn assert_webhook_signature(request: &WebhookRequest, secret: &[u8]) {
         .expect("signature verifies for the exact body");
 }
 
+fn test_webhook_secret() -> String {
+    let mut secret = [0; 32];
+    getrandom::fill(&mut secret).expect("test secret generation should succeed");
+    format!("whsec_{}", hex::encode(secret))
+}
+
 #[laravel::test]
 async fn owner_can_create_a_project_webhook_endpoint(app: Application) -> laravel::Result<()> {
     let owner = app::testing::legacy_owner().await?;
@@ -205,7 +211,8 @@ async fn feedback_submission_creates_a_minimal_workspace_scoped_webhook_event(ap
         origin: ALLOWED_ORIGIN,
     })
     .await?;
-    let secret_ciphertext = laravel::crypt::encrypt_string("whsec_test")?;
+    let secret = test_webhook_secret();
+    let secret_ciphertext = laravel::crypt::encrypt_string(&secret)?;
     create!(ProjectWebhook {
         workspace_id: Some(workspace_id),
         project_id: project.id,
@@ -259,7 +266,8 @@ async fn webhook_delivery_is_signed_and_excludes_private_feedback_content(app: A
         origin: ALLOWED_ORIGIN,
     })
     .await?;
-    let secret_ciphertext = laravel::crypt::encrypt_string("whsec_test")?;
+    let secret = test_webhook_secret();
+    let secret_ciphertext = laravel::crypt::encrypt_string(&secret)?;
     create!(ProjectWebhook {
         workspace_id: Some(workspace_id),
         project_id: project.id,
@@ -310,7 +318,7 @@ async fn webhook_delivery_is_signed_and_excludes_private_feedback_content(app: A
             assert!(!request.body.contains(private_value));
         }
 
-        assert_webhook_signature(request, b"whsec_test");
+        assert_webhook_signature(request, secret.as_bytes());
     }
     app.assert_database_has(
         "webhook_deliveries",
@@ -337,7 +345,8 @@ async fn webhook_retries_stop_after_three_failed_attempts(app: Application) -> l
         origin: ALLOWED_ORIGIN,
     })
     .await?;
-    let secret_ciphertext = laravel::crypt::encrypt_string("whsec_test")?;
+    let secret = test_webhook_secret();
+    let secret_ciphertext = laravel::crypt::encrypt_string(&secret)?;
     create!(ProjectWebhook {
         workspace_id: Some(workspace_id),
         project_id: project.id,
@@ -439,7 +448,8 @@ async fn webhook_delivery_never_calls_a_private_dns_destination(app: Application
         origin: ALLOWED_ORIGIN,
     })
     .await?;
-    let secret_ciphertext = laravel::crypt::encrypt_string("whsec_test")?;
+    let secret = test_webhook_secret();
+    let secret_ciphertext = laravel::crypt::encrypt_string(&secret)?;
     create!(ProjectWebhook {
         workspace_id: Some(workspace_id),
         project_id: project.id,
@@ -484,7 +494,8 @@ async fn feedback_status_transitions_create_signed_webhook_events_without_noop_e
     let owner = app::testing::legacy_owner().await?;
     let project = app::testing::legacy_project().await?;
     let workspace_id = project.workspace_id.expect("legacy project has a workspace");
-    let secret_ciphertext = laravel::crypt::encrypt_string("whsec_test")?;
+    let secret = test_webhook_secret();
+    let secret_ciphertext = laravel::crypt::encrypt_string(&secret)?;
     create!(ProjectWebhook {
         workspace_id: Some(workspace_id),
         project_id: project.id,
@@ -557,7 +568,7 @@ async fn feedback_status_transitions_create_signed_webhook_events_without_noop_e
             assert_eq!(body["data"]["status"], status);
             assert!(!request.body.contains("Private feedback content"));
             assert!(!request.body.contains("visitor@example.test"));
-            assert_webhook_signature(request, b"whsec_test");
+            assert_webhook_signature(request, secret.as_bytes());
         }
     }
 
@@ -571,7 +582,8 @@ async fn feedback_status_change_rolls_back_when_webhook_event_cannot_be_persiste
     let owner = app::testing::legacy_owner().await?;
     let project = app::testing::legacy_project().await?;
     let workspace_id = project.workspace_id.expect("legacy project has a workspace");
-    let secret_ciphertext = laravel::crypt::encrypt_string("whsec_test")?;
+    let secret = test_webhook_secret();
+    let secret_ciphertext = laravel::crypt::encrypt_string(&secret)?;
     create!(ProjectWebhook {
         workspace_id: Some(workspace_id),
         project_id: project.id,
