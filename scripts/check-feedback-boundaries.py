@@ -24,13 +24,14 @@ if not (src / "feedback/application/change_status.rs").is_file() or not re.searc
     r"\bchange_status\s*\(", change
 ):
     violations.append("feedback status must delegate to the application use case")
-if re.search(r"\bdb::|\bcreate!|\bupdate!|\.transaction", change):
+if re.search(r"\bdb::|\bcreate!|\bupdate!|\.transaction|\.dispatch\s*\(", change):
     violations.append("feedback status controller must not implement persistence")
 
 for controller, next_controller, use_case in (
     ("link_duplicate", "unlink_duplicate", "group_duplicate"),
     ("unlink_duplicate", "store_note", "ungroup_duplicate"),
     ("store_note", "store_reply", "add_private_note"),
+    ("store_reply", "update_issue_link", "schedule_reply"),
     ("update_issue_link", "update_status", "set_issue_link"),
 ):
     body = handler.split(f"pub(crate) async fn {controller}(", 1)[1].split(
@@ -38,7 +39,7 @@ for controller, next_controller, use_case in (
     )[0]
     if not re.search(rf"\b{use_case}\s*\(", body):
         violations.append(f"{controller} must delegate to the application use case")
-    if re.search(r"\bdb::|\bcreate!|\bupdate!|\.transaction", body):
+    if re.search(r"\bdb::|\bcreate!|\bupdate!|\.transaction|\.dispatch\s*\(", body):
         violations.append(f"{controller} must not implement persistence")
 
 for folder in ("feedback/domain", "feedback/application"):
