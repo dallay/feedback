@@ -1,6 +1,7 @@
 import { ref } from 'vue';
 import { dashboardMessages } from './dashboard/messages.ts';
 import { invitationMessages, type InvitationTranslationKey } from './invitations/messages.ts';
+import { workspaceCreationMessages } from './workspaces/creation-messages.ts';
 
 export type Locale = 'en' | 'es';
 export type LocaleStorage = Pick<Storage, 'getItem' | 'setItem'>;
@@ -17,6 +18,7 @@ const reproductionContextLabels = {
 
 const pairedMessages = {
     ...dashboardMessages,
+    ...workspaceCreationMessages,
     'workspaces.switch': ['Switch workspace', 'Cambiar de espacio'],
     'nav.account': ['Account menu', 'Menú de cuenta'],
     'workspaces.title': ['Workspaces', 'Espacios de trabajo'],

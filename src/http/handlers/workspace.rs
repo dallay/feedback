@@ -1,13 +1,21 @@
 use laravel::auth::Authenticated;
 use laravel::db::{self, Builder, FromRow, col};
+use laravel::http::{Middleware, Next, Redirect, Request, Response};
 use laravel::inertia::{self, Page, props};
+use laravel::validation::Valid;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 pub(super) const LAST_WORKSPACE: &str = "last_workspace";
 
+use crate::config::workspace_provisioning;
 use crate::feedback::infrastructure::postgres_workspace;
 use crate::models::{Project, User};
+use crate::services::workspaces::LaravelWorkspaceProvisioning;
+use crate::workspace_provisioning::{
+    application::{Creation, WorkspaceProvisioningStore},
+    domain::{InvalidDraft, WorkspaceDraft, valid_slug},
+};
 
 #[derive(Deserialize)]
 pub(crate) struct WorkspaceParams {
@@ -76,6 +84,7 @@ fn share_navigation(user: &User, active: Option<&PrivateWorkspace>, items: &[Pri
         json!({
             "active": active,
             "items": items,
+        "canCreate": workspace_provisioning::allowed(user.id),
             "account": { "name": user.name, "email": user.email },
         }),
     )
@@ -200,12 +209,46 @@ impl PrivateWorkspace {
     }
 }
 
-fn valid_slug(slug: &str) -> bool {
-    !slug.is_empty()
-        && slug.len() <= 80
-        && !slug.starts_with('-')
-        && !slug.ends_with('-')
-        && slug
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+pub(crate) struct WorkspaceCreatorOnly;
+
+impl Middleware for WorkspaceCreatorOnly {
+    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+        if !request
+            .user::<User>()
+            .await?
+            .is_some_and(|user| workspace_provisioning::allowed(user.id))
+        {
+            return Err(laravel::abort(404));
+        }
+        Ok(next.run(request).await)
+    }
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct CreateWorkspace {
+    #[validate(required, max_length(120))]
+    pub name: String,
+    #[validate(required, max_length(80))]
+    pub slug: String,
+}
+
+pub(crate) async fn create_form(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+    share_navigation(&user, None, &PrivateWorkspace::listed(user.id).await?)?;
+    Ok(inertia::render("Workspaces/Create", props! {}))
+}
+
+pub(crate) async fn create(
+    Authenticated(user): Authenticated<User>,
+    Valid(form): Valid<CreateWorkspace>,
+) -> laravel::Result<Redirect> {
+    let draft = match WorkspaceDraft::new(&form.name, &form.slug) {
+        Ok(draft) => draft,
+        Err(InvalidDraft::Name) => laravel::validation::invalid!(name => "Enter a workspace name."),
+        Err(InvalidDraft::Slug) => laravel::validation::invalid!(slug => "Use lowercase letters, numbers and hyphens."),
+    };
+    match LaravelWorkspaceProvisioning.create_with_owner(&draft, user.id).await? {
+        Creation::Created => Ok(Redirect::to(format!("/w/{}/dashboard", draft.slug))),
+        Creation::SlugTaken => laravel::validation::invalid!(slug => "Choose a different workspace slug."),
+    }
 }

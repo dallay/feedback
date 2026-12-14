@@ -9,6 +9,7 @@ interface WorkspaceLabel {
 interface WorkspaceNavigation {
     active: WorkspaceLabel | null;
     items: WorkspaceLabel[];
+    canCreate?: boolean;
     account: { name: string; email: string };
 }
 
