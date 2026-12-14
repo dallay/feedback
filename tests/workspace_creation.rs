@@ -1,5 +1,6 @@
 use app::models::User;
 use laravel::db::{self, values};
+use laravel::model::create;
 use laravel::testing::prelude::*;
 
 #[laravel::test]
@@ -17,12 +18,19 @@ async fn workspace_creation_is_disabled_without_an_explicit_operator(app: Applic
 
 #[laravel::test]
 async fn only_the_selected_beta_account_can_create_and_owns_the_new_workspace() -> laravel::Result<()> {
+    // PostgreSQL sequences are not reset by concurrent test transactions.
+    const OPERATOR_ID: u64 = 730_001;
     let app = app::testing::configure()
-        .with_env("WORKSPACE_CREATOR_USER_ID", "1")
+        .with_env("WORKSPACE_CREATOR_USER_ID", OPERATOR_ID.to_string())
         .create();
     app.scope(async || {
-        let operator = User::factory().create().await?;
-        assert_eq!(operator.id, 1);
+        let operator = create!(User {
+            id: OPERATOR_ID,
+            name: "Beta operator",
+            email: "workspace-operator@example.test",
+            password: "synthetic-password",
+        })
+        .await?;
         let other_owner = User::factory().create().await?;
         let other_workspace = db::table("workspaces")
             .insert_get_id(values! { name: "Other", slug: "other-space" }, "id")
