@@ -35,7 +35,10 @@
   const status = document.querySelector<HTMLElement>("#beta-status");
   const button = form?.querySelector<HTMLButtonElement>("button");
 
-  if (section && form && status && button) {
+  if (
+    window.location.origin === "https://feedback.profiletailors.com" &&
+    section && form && status && button
+  ) {
     fetch(endpoint, { cache: "no-store" }).then((response) => {
       if (response.status === 204) section.hidden = false;
     }).catch(() => { /* Keep the form hidden while unavailable. */ });

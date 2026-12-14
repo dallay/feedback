@@ -39,7 +39,19 @@ function fixture() {
   };
 }
 test("defaults off without configuration", async () => {
-  assert.equal((await onRequestGet({ env: {} })).status, 503);
+  assert.equal(
+    (await onRequestGet({ env: {}, request: new Request(origin) })).status,
+    200,
+  );
+  assert.equal(
+    (
+      await onRequestGet({
+        env: {},
+        request: new Request("https://preview.example"),
+      })
+    ).status,
+    404,
+  );
   assert.equal(
     (await onRequestPost({ env: {}, request: post("tester@example.test") }))
       .status,

@@ -51,12 +51,9 @@ async function clientKey(secret, bucket, ip) {
 }
 
 export async function onRequestGet({ env, request }) {
-  if (
-    !env.BETA_WAITLIST ||
-    !env.BETA_WAITLIST_KEY ||
-    new URL(request.url).origin !== SITE
-  )
-    return response(503);
+  if (new URL(request.url).origin !== SITE) return response(404);
+  // A deliberately disabled form is not a failed browser request.
+  if (!env.BETA_WAITLIST || !env.BETA_WAITLIST_KEY) return response(200);
   try {
     await env.BETA_WAITLIST.prepare(
       "SELECT email FROM beta_waitlist WHERE 1 = 0",
