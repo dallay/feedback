@@ -1,5 +1,18 @@
 use laravel::testing::prelude::*;
 
+fn session_cookie_name(response: &laravel::testing::TestResponse) -> String {
+    response
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|cookie| cookie.to_str().ok())
+        .find_map(|cookie| {
+            let (name, _) = cookie.split_once('=')?;
+            name.to_ascii_lowercase().contains("session").then(|| name.to_owned())
+        })
+        .expect("the response should set a session cookie")
+}
+
 #[laravel::test]
 async fn dashboard_requires_owner_login(app: Application) {
     app.get("/dashboard").await.assert_redirect_to("/login");
@@ -23,6 +36,126 @@ async fn owner_can_sign_in_with_valid_credentials(app: Application) -> laravel::
         .form([("email", owner.email.as_str()), ("password", "password")])
         .await
         .assert_redirect_to("/dashboard");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn failed_login_attempts_are_limited_per_guest_ip(app: Application) -> laravel::Result<()> {
+    let owner = app::testing::legacy_owner().await?;
+
+    for _ in 0..5 {
+        app.post("/login")
+            .from("/login")
+            .form([("email", owner.email.as_str()), ("password", "wrong-password")])
+            .await
+            .assert_redirect_to("/login");
+    }
+
+    app.post("/login")
+        .from("/login")
+        .form([("email", "unknown@example.com"), ("password", "wrong-password")])
+        .await
+        .assert_status(429);
+
+    app.get("/dashboard").await.assert_redirect_to("/login");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn login_rotates_the_pre_authentication_session(app: Application) -> laravel::Result<()> {
+    let owner = app::testing::legacy_owner().await?;
+    let login_page = app.get("/login").await;
+    let session_cookie = session_cookie_name(&login_page);
+    assert!(login_page.cookie(&session_cookie).is_some());
+
+    app.post("/login")
+        .with_cookies_from(&login_page)
+        .from("/login")
+        .form([("email", owner.email.as_str()), ("password", "password")])
+        .await
+        .assert_redirect_to("/dashboard");
+
+    app.get("/dashboard")
+        .with_cookies_from(&login_page)
+        .await
+        .assert_redirect_to("/login");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn cross_site_login_and_logout_are_rejected_and_session_cookie_is_restricted(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = app::testing::legacy_owner().await?;
+    let login_page = app.get("/login").await;
+    let session_cookie = session_cookie_name(&login_page);
+    let cookie_header = login_page
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|cookie| cookie.to_str().ok())
+        .find(|cookie| cookie.starts_with(&format!("{session_cookie}=")))
+        .expect("the login page should set the session cookie");
+    let cookie_attributes = cookie_header.to_ascii_lowercase();
+    assert!(cookie_attributes.contains("httponly"));
+    assert!(cookie_attributes.contains("samesite="));
+
+    app.post("/login")
+        .with_cookies_from(&login_page)
+        .header("sec-fetch-site", "cross-site")
+        .from("/login")
+        .form([("email", owner.email.as_str()), ("password", "password")])
+        .await
+        .assert_forbidden();
+
+    let login_response = app
+        .post("/login")
+        .with_cookies_from(&login_page)
+        .from("/login")
+        .form([("email", owner.email.as_str()), ("password", "password")])
+        .await;
+    login_response.assert_redirect_to("/dashboard");
+
+    app.post("/logout")
+        .with_cookies_from(&login_response)
+        .header("sec-fetch-site", "cross-site")
+        .from("/dashboard")
+        .await
+        .assert_forbidden();
+
+    app.get("/dashboard")
+        .with_cookies_from(&login_response)
+        .await
+        .assert_ok();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn logout_invalidates_the_authenticated_session(app: Application) -> laravel::Result<()> {
+    let owner = app::testing::legacy_owner().await?;
+    let login_response = app
+        .post("/login")
+        .from("/login")
+        .form([("email", owner.email.as_str()), ("password", "password")])
+        .await;
+    login_response.assert_redirect_to("/dashboard");
+    let session_cookie = session_cookie_name(&login_response);
+    assert!(login_response.cookie(&session_cookie).is_some());
+
+    app.post("/logout")
+        .with_cookies_from(&login_response)
+        .from("/dashboard")
+        .await
+        .assert_redirect_to("/login");
+
+    app.get("/dashboard")
+        .with_cookies_from(&login_response)
+        .await
+        .assert_redirect_to("/login");
 
     Ok(())
 }
