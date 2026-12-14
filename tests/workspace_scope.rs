@@ -798,3 +798,50 @@ async fn dashboard_metrics_follow_the_authorized_workspace_and_ignore_inbox_sear
         .equals("metrics.resolved", 1);
     Ok(())
 }
+
+#[laravel::test]
+async fn sidebar_lists_only_the_current_accounts_workspaces(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let other = User::factory().create().await?;
+    member(&user, "sidebar-north", "owner").await?;
+    member(&user, "sidebar-south", "member").await?;
+    member(&other, "sidebar-hidden", "owner").await?;
+    app.get("/w/sidebar-south/dashboard")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("workspaceNavigation.active.slug", "sidebar-south")
+        .equals("workspaceNavigation.items.0.slug", "sidebar-north")
+        .equals("workspaceNavigation.items.1.slug", "sidebar-south")
+        .equals("workspaceNavigation.account.email", user.email);
+    Ok(())
+}
+
+#[laravel::test]
+async fn dashboard_remembers_only_an_authorized_workspace_and_preserves_explicit_urls(
+    app: Application,
+) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let other = User::factory().create().await?;
+    member(&user, "remember-north", "owner").await?;
+    member(&user, "remember-south", "member").await?;
+    member(&other, "remember-hidden", "owner").await?;
+    let recent = json!({ "last_workspace": "remember-south" });
+    app.get("/dashboard")
+        .acting_as(&user)
+        .with_session(&recent)
+        .await
+        .assert_redirect_to("/w/remember-south/dashboard");
+    app.get("/w/remember-north/dashboard")
+        .acting_as(&user)
+        .with_session(&recent)
+        .await
+        .assert_inertia()
+        .equals("workspaceNavigation.active.slug", "remember-north");
+    app.get("/dashboard")
+        .acting_as(&user)
+        .with_session(json!({ "last_workspace": "remember-hidden" }))
+        .await
+        .assert_redirect_to("/workspaces");
+    Ok(())
+}

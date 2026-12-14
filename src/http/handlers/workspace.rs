@@ -2,6 +2,9 @@ use laravel::auth::Authenticated;
 use laravel::db::{self, Builder, FromRow, col};
 use laravel::inertia::{self, Page, props};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
+
+pub(super) const LAST_WORKSPACE: &str = "last_workspace";
 
 use crate::feedback::infrastructure::postgres_workspace;
 use crate::models::{Project, User};
@@ -50,8 +53,8 @@ pub(super) struct PrivateWorkspace {
 }
 
 pub(crate) async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
-    let mut workspaces = PrivateWorkspace::memberships(user.id).get::<PrivateWorkspace>().await?;
-    workspaces.retain(|workspace| valid_slug(&workspace.slug));
+    let workspaces = PrivateWorkspace::listed(user.id).await?;
+    share_navigation(&user, None, &workspaces)?;
     let invitation_workspaces = if crate::config::invitations::enabled() {
         workspaces
             .iter()
@@ -65,6 +68,17 @@ pub(crate) async fn index(Authenticated(user): Authenticated<User>) -> laravel::
         "Workspaces/Index",
         props! { workspaces, invitationWorkspaces => invitation_workspaces },
     ))
+}
+
+fn share_navigation(user: &User, active: Option<&PrivateWorkspace>, items: &[PrivateWorkspace]) -> laravel::Result<()> {
+    inertia::share(
+        "workspaceNavigation",
+        json!({
+            "active": active,
+            "items": items,
+            "account": { "name": user.name, "email": user.email },
+        }),
+    )
 }
 
 impl PrivateWorkspace {
@@ -83,6 +97,23 @@ impl PrivateWorkspace {
             .filter(col("workspace_memberships.user_id").eq(user_id))
             .order_by(col("workspaces.name").asc())
             .order_by(col("workspaces.slug").asc())
+    }
+
+    async fn listed(user_id: u64) -> laravel::Result<Vec<Self>> {
+        let mut workspaces = Self::memberships(user_id).get::<Self>().await?;
+        workspaces.retain(|workspace| valid_slug(&workspace.slug));
+        Ok(workspaces)
+    }
+
+    pub(super) async fn remembered_path(user_id: u64, slug: &str) -> laravel::Result<Option<String>> {
+        if !valid_slug(slug) {
+            return Ok(None);
+        }
+        let workspace = Self::memberships(user_id)
+            .filter(col("workspaces.slug").eq(slug))
+            .first::<Self>()
+            .await?;
+        Ok(workspace.map(|workspace| format!("/w/{}/dashboard", workspace.slug)))
     }
 
     pub(super) async fn has_multiple(user_id: u64) -> laravel::Result<bool> {
@@ -119,8 +150,9 @@ impl PrivateWorkspace {
         }
     }
 
-    pub(super) fn share(&self, slug: Option<&str>) -> laravel::Result<()> {
-        inertia::share("workspaceBase", self.base(slug))
+    pub(super) async fn share(&self, user: &User, slug: Option<&str>) -> laravel::Result<()> {
+        inertia::share("workspaceBase", self.base(slug))?;
+        share_navigation(user, Some(self), &Self::listed(user.id).await?)
     }
 
     pub(super) fn project_url(&self, slug: Option<&str>, project_id: u64) -> String {

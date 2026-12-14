@@ -1,8 +1,8 @@
-use super::workspace::{PrivateWorkspace, WorkspaceParams};
+use super::workspace::{LAST_WORKSPACE, PrivateWorkspace, WorkspaceParams};
 use crate::feedback::infrastructure::dashboard_metrics::{self, MetricsRange};
 use crate::models::{Feedback, User};
 use laravel::auth::Authenticated;
-use laravel::http::{IntoResponse, Query, Redirect, Response};
+use laravel::http::{IntoResponse, Query, Redirect, Request, Response};
 use laravel::inertia::{self, props};
 use laravel::routing::Params;
 use serde_json::json;
@@ -21,13 +21,28 @@ pub(crate) async fn show(
     Authenticated(owner): Authenticated<User>,
     Params(params): Params<WorkspaceParams>,
     Query(filter): Query<DashboardFilter>,
+    request: Request,
 ) -> laravel::Result<Response> {
     let slug = params.workspace.as_deref();
     if slug.is_none() && PrivateWorkspace::has_multiple(owner.id).await? {
+        let remembered = request
+            .session()
+            .ok()
+            .and_then(|session| session.get::<String>(LAST_WORKSPACE));
+        if let Some(remembered) = remembered
+            && let Some(path) = PrivateWorkspace::remembered_path(owner.id, &remembered).await?
+        {
+            return Ok(Redirect::to(path).into_response());
+        }
         return Ok(Redirect::to("/workspaces").into_response());
     }
     let workspace = PrivateWorkspace::for_request(owner.id, slug).await?;
-    workspace.share(slug)?;
+    workspace.share(&owner, slug).await?;
+    if let Some(slug) = slug
+        && let Ok(session) = request.session()
+    {
+        session.put(LAST_WORKSPACE, slug);
+    }
 
     let selected_status = filter
         .status
