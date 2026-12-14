@@ -28,6 +28,8 @@ if re.search(r"\bdb::|\bcreate!|\bupdate!|\.transaction", change):
     violations.append("feedback status controller must not implement persistence")
 
 for controller, next_controller, use_case in (
+    ("link_duplicate", "unlink_duplicate", "group_duplicate"),
+    ("unlink_duplicate", "store_note", "ungroup_duplicate"),
     ("store_note", "store_reply", "add_private_note"),
     ("update_issue_link", "update_status", "set_issue_link"),
 ):
