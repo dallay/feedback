@@ -1,17 +1,17 @@
-use laravel::db::{self, values};
 use laravel::http::{IntoResponse, Json, NoContent, Request, Response, StatusCode};
 use laravel::inertia::{self, props};
-use laravel::model::{create, update};
+use laravel::model::update;
 use laravel::routing::Params;
 use laravel::validation::ValidRequest;
 use serde_json::json;
 
+use crate::feedback::application::submit_feedback::{SubmitFeedbackError, submit_feedback};
 use crate::feedback::domain::reproduction_context::{ReproductionContext, Viewport};
+use crate::feedback::domain::submission::{InvalidSubmission, Submission};
+use crate::feedback::infrastructure::laravel_feedback_intake::LaravelFeedbackIntake;
 use crate::feedback::infrastructure::postgres_workspace;
-use crate::jobs::SendWebhookDelivery;
-use crate::models::{Feedback, Project, ProjectOrigin};
+use crate::models::{Project, ProjectOrigin};
 use crate::services::widget_scope::{WidgetScope, with_public_project};
-use crate::webhooks::laravel_adapter::active_project_webhook_id;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -126,98 +126,29 @@ pub async fn submit(Params(project_id): Params<u64>, input: ValidRequest<SubmitF
     let (form, request) = input.into_parts();
     let scope = WidgetScope::from_request(&request, project_id)?;
     let origin = request.header("origin").ok_or_else(|| laravel::abort(403))?;
-    if form
-        .category
-        .as_deref()
-        .is_some_and(|category| !is_feedback_category(category))
-    {
-        laravel::validation::invalid!(category => "Choose a supported feedback category.");
-    }
-
-    if form.reply_consent == Some(true) && form.email.as_deref().is_none_or(str::is_empty) {
-        laravel::validation::invalid!(email => "Provide a valid email address to request a reply.");
-    }
-
-    let reproduction_context = form.reproduction_context.map(ReproductionContext::from);
-    if reproduction_context
-        .as_ref()
-        .is_some_and(|context| form.category.as_deref() != Some("bug") || !context.is_valid())
-    {
-        laravel::validation::invalid!(reproduction_context => "Choose a safe reproduction context for a bug report.");
-    }
-
-    let reply_consent_at = if form.reply_consent == Some(true) {
-        Some(laravel::now())
-    } else {
-        None
+    let submission = Submission {
+        message: form.message,
+        category: form.category,
+        email: form.email,
+        reply_consent: form.reply_consent == Some(true),
+        reproduction_context: form.reproduction_context.map(Into::into),
     };
-    let reproduction_context = reproduction_context.filter(|context| !context.is_empty());
-    let delivery_job = postgres_workspace::transaction(scope.workspace_id, async || {
-        scope.lock(origin).await?;
-        let feedback = create!(Feedback {
-            project_id: scope.project_id,
-            workspace_id: Some(scope.workspace_id),
-            message: &form.message,
-            category: form.category,
-            email: form.email.filter(|email| !email.is_empty()),
-            reply_consent_at,
-            reproduction_path: reproduction_context
-                .as_ref()
-                .and_then(|context| context.page_path.clone()),
-            reproduction_app_version: reproduction_context
-                .as_ref()
-                .and_then(|context| context.app_version.clone()),
-            reproduction_viewport_width: reproduction_context
-                .as_ref()
-                .and_then(|context| context.viewport.as_ref())
-                .map(|viewport| i32::from(viewport.width)),
-            reproduction_viewport_height: reproduction_context
-                .as_ref()
-                .and_then(|context| context.viewport.as_ref())
-                .map(|viewport| i32::from(viewport.height)),
-            status: "new",
-        })
-        .await?;
 
-        if let Some(project_webhook_id) = active_project_webhook_id(scope.project_id, scope.workspace_id).await? {
-            let now = laravel::now();
-            let delivery_id = db::table("webhook_deliveries")
-                .insert_get_id(
-                    values! {
-                        workspace_id: scope.workspace_id,
-                        project_webhook_id: project_webhook_id,
-                        project_id: scope.project_id,
-                        feedback_id: feedback.id,
-                        event_type: "feedback.submitted",
-                        category: feedback.category,
-                        previous_status: None::<String>,
-                        status: feedback.status.as_str(),
-                        delivery_status: "queued",
-                        attempts: 0,
-                        failure_detail: None::<String>,
-                        delivery_started_at: None::<laravel::time::Timestamp>,
-                        delivered_at: None::<laravel::time::Timestamp>,
-                        created_at: now.clone(),
-                        updated_at: now,
-                    },
-                    "id",
-                )
-                .await?;
-            let webhook_delivery_id = u64::try_from(delivery_id).map_err(|_| laravel::abort(500))?;
-            return Ok(Some(SendWebhookDelivery::new(webhook_delivery_id, scope.workspace_id)));
+    match submit_feedback(&LaravelFeedbackIntake { scope, origin }, submission).await {
+        Ok(()) => {}
+        Err(SubmitFeedbackError::Invalid(InvalidSubmission::Category)) => {
+            laravel::validation::invalid!(category => "Choose a supported feedback category.");
         }
-        Ok(None)
-    })
-    .await?;
-    if let Some(job) = delivery_job {
-        job.dispatch_recoverably().await;
+        Err(SubmitFeedbackError::Invalid(InvalidSubmission::MissingReplyEmail)) => {
+            laravel::validation::invalid!(email => "Provide a valid email address to request a reply.");
+        }
+        Err(SubmitFeedbackError::Invalid(InvalidSubmission::ReproductionContext)) => {
+            laravel::validation::invalid!(reproduction_context => "Choose a safe reproduction context for a bug report.");
+        }
+        Err(SubmitFeedbackError::Store(error)) => return Err(error),
     }
 
     Ok(Json(json!({ "message": "Feedback received." })).with_status(StatusCode::CREATED))
-}
-
-fn is_feedback_category(category: &str) -> bool {
-    matches!(category, "bug" | "feature" | "question" | "praise")
 }
 
 pub async fn preflight() -> NoContent {

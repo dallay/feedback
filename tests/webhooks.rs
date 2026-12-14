@@ -289,7 +289,22 @@ async fn feedback_submission_creates_a_minimal_workspace_scoped_webhook_event(ap
         }),
     )
     .await;
-    queue.assert_pushed::<app::jobs::SendWebhookDelivery>();
+    queue.assert_pushed_times::<app::jobs::SendWebhookDelivery>(1);
+
+    // Force the second write to fail: neither a partial report nor a new job may survive.
+    laravel::db::query!("DROP TABLE webhook_deliveries").statement().await?;
+    app.post(format!("/api/feedback/{}", project.id))
+        .header("origin", ALLOWED_ORIGIN)
+        .json(json!({ "message": "Submission with failed delivery record" }))
+        .await
+        .assert_status(500);
+
+    app.assert_database_missing(
+        "feedbacks",
+        json!({ "project_id": project.id, "message": "Submission with failed delivery record" }),
+    )
+    .await;
+    queue.assert_pushed_times::<app::jobs::SendWebhookDelivery>(1);
 
     Ok(())
 }
