@@ -47,7 +47,7 @@ actionlint .github/workflows/private-autodeploy.yml
 ## Promote a release to production
 
 ```text
-Release Please PR merge → stable tag → release CI and image smoke test
+Release Please PR merge → stable tag → Release dispatch on main → tag CI and image smoke test
     → registry publication and digest verification → signed Compose-only promotion PR
     → human merge + successful main CI → private Dokploy webhook from Fénix
 ```
@@ -58,7 +58,9 @@ silently
 replace a digest for the same version. Compose-only changes are excluded from Release Please so
 merging
 a promotion does not create another application release. Existing releases are not automatically
-backfilled when this automation is first installed.
+backfilled when this automation is first installed. If the dispatch fails after the stable release
+is created, run **Release** manually on `main` with that exact tag as `release_tag`. The tag selects
+the source commit to build, not the workflow definition.
 
 Each release gets its own promotion branch. A successful CI run for the current head of a newer
 image-only bot PR retires older image-only bot promotions with a link to the successor. A build
@@ -68,7 +70,7 @@ and rollback compatibility, and merges it.
 
 If publication completed but promotion failed, run **Retry production promotion** on `main`
 with the stable tag and the original **Release** workflow run ID. It verifies the original
-tag/CI and image-smoke results, checks GHCR's immutable digest and both architectures' revision
+tag/CI and image-smoke results (and successful publication for a main dispatch), checks GHCR's immutable digest and both architectures' revision
 and version, and proposes the existing image without rebuilding, republishing, or deploying.
 The retry does not treat the moving `:latest` alias as a deployment source.
 

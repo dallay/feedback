@@ -1,8 +1,7 @@
 name: Release
+run-name: Release ${{ inputs.release_tag }}
 
 on:
-    release:
-        types: [published]
     workflow_dispatch:
         inputs:
             release_tag:
@@ -14,13 +13,13 @@ permissions:
     contents: read
 
 concurrency:
-    group: release-${{ github.workflow }}-${{ github.ref }}
+    group: release-${{ github.workflow }}-${{ github.ref }}-${{ inputs.release_tag }}
     cancel-in-progress: false
 
 jobs:
     verify-release:
         name: Verify release tag and CI
-        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+        if: github.ref == 'refs/heads/main'
         runs-on: ubuntu-latest
         timeout-minutes: 50
         permissions:
@@ -36,7 +35,7 @@ jobs:
               id: resolve
               shell: bash
               env:
-                  RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.event.release.tag_name }}
+                  RELEASE_TAG: ${{ inputs.release_tag }}
               run: |
                   set -euo pipefail
                   if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -126,7 +125,10 @@ jobs:
     publish-images:
         name: Publish image to GHCR and Docker Hub
         needs: [verify-release, image-smoke]
-        if: needs.image-smoke.result == 'success' && needs.verify-release.outputs.publication_enabled == 'true'
+        if: >-
+            github.ref == 'refs/heads/main' &&
+            needs.image-smoke.result == 'success' &&
+            needs.verify-release.outputs.publication_enabled == 'true'
         runs-on: ubuntu-latest
         permissions:
             contents: read
@@ -270,7 +272,9 @@ jobs:
     update-latest:
         name: Update latest tag for newest stable release
         needs: [verify-release, publish-images]
-        if: needs.publish-images.result == 'success'
+        if: >-
+            github.ref == 'refs/heads/main' &&
+            needs.publish-images.result == 'success'
         runs-on: ubuntu-latest
         concurrency:
             group: release-latest-${{ github.repository }}
@@ -411,7 +415,7 @@ jobs:
         needs: [verify-release, publish-images]
         if: >-
             github.repository == 'dallay/feedback' &&
-            (github.event_name == 'release' || github.ref == 'refs/heads/main') &&
+            github.ref == 'refs/heads/main' &&
             needs.publish-images.result == 'success' &&
             needs.publish-images.outputs.ghcr_result == 'success'
         runs-on: ubuntu-latest
@@ -449,7 +453,7 @@ jobs:
     release-summary:
         name: Release summary
         needs: [verify-release, image-smoke, publish-images, update-latest, propose-production-promotion]
-        if: always() && (github.event_name == 'release' || github.event_name == 'workflow_dispatch')
+        if: always() && github.ref == 'refs/heads/main'
         runs-on: ubuntu-latest
         steps:
             - name: Write release summary

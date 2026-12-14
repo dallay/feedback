@@ -21,12 +21,27 @@ if [[ "$1" == api && "$2" == repos/dallay/feedback/* ]]; then
       ;;
     */commits/v1.1.0) printf '%s\n' "$sha" ;;
     */actions/runs/99)
+      case "$MOCK_DOCKER_MODE" in
+        retry-dispatch-*)
+          event=workflow_dispatch
+          branch=main
+          title="Release v1.1.0"
+          if [[ "$MOCK_DOCKER_MODE" == retry-dispatch-wrong-tag ]]; then title="Release v1.2.0"; fi
+          if [[ "$MOCK_DOCKER_MODE" == retry-dispatch-wrong-branch ]]; then branch="feature"; fi
+          if [[ "$MOCK_DOCKER_MODE" == retry-dispatch-wrong-event ]]; then event=push; fi
+          printf '{"path":".github/workflows/release.yml","event":"%s","head_repository":{"full_name":"dallay/feedback"},"head_branch":"%s","display_title":"%s","head_sha":"%040d","run_attempt":1}\n' "$event" "$branch" "$title" 7
+          ;;
+        *)
       printf '{"path":".github/workflows/release.yml","event":"release","head_repository":{"full_name":"dallay/feedback"},"head_sha":"%s","run_attempt":1}\n' "$sha"
+          ;;
+      esac
       ;;
     */actions/runs/99/jobs\?filter=all\&per_page=100)
       result=success
       if [[ "$MOCK_DOCKER_MODE" == failed-smoke ]]; then result=failure; fi
-      printf '{"total_count":3,"jobs":[{"name":"Verify release tag and CI","conclusion":"success","run_attempt":1,"id":1},{"name":"Build and smoke-test release image","conclusion":"success","run_attempt":1,"id":2},{"name":"Build and smoke-test release image","conclusion":"%s","run_attempt":2,"id":3}]}\n' "$result"
+      published=success
+      if [[ "$MOCK_DOCKER_MODE" == retry-dispatch-unpublished ]]; then published=skipped; fi
+      printf '{"total_count":4,"jobs":[{"name":"Verify release tag and CI","conclusion":"success","run_attempt":1,"id":1},{"name":"Build and smoke-test release image","conclusion":"success","run_attempt":1,"id":2},{"name":"Build and smoke-test release image","conclusion":"%s","run_attempt":2,"id":3},{"name":"Publish image to GHCR and Docker Hub","conclusion":"%s","run_attempt":2,"id":4}]}\n' "$result" "$published"
       ;;
     *) exit 1 ;;
   esac
@@ -269,3 +284,10 @@ assert_failure 'retry rejects a moved tag during inspection' run_promotion_retry
 [[ ! -s "$tmp_dir/output" ]]
 assert_failure 'retry rejects a release without a passing smoke test' run_promotion_retry failed-smoke
 [[ ! -s "$tmp_dir/output" ]]
+
+assert_success 'retry binds a successful main dispatch to the requested tag and image, not the main SHA' run_promotion_retry retry-dispatch-valid
+assert_output_contains 'version=1.1.0'
+assert_failure 'retry rejects a dispatch for another tag' run_promotion_retry retry-dispatch-wrong-tag
+assert_failure 'retry rejects a dispatch from a different branch' run_promotion_retry retry-dispatch-wrong-branch
+assert_failure 'retry rejects a different trigger even on main' run_promotion_retry retry-dispatch-wrong-event
+assert_failure 'retry rejects a dispatch that did not publish' run_promotion_retry retry-dispatch-unpublished

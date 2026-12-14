@@ -21,18 +21,22 @@ jq -e --arg tag "$tag" '.tag_name == $tag and (.draft or .prerelease | not)' <<<
 sha="$(gh api "$prefix/commits/$tag" --jq .sha)"
 [[ "$sha" =~ ^[a-f0-9]{40}$ ]] || fail "could not resolve release commit"
 run="$(gh api "$prefix/actions/runs/$run_id")"
-jq -e --arg repo "$repo" --arg sha "$sha" '
+jq -e --arg repo "$repo" --arg sha "$sha" --arg tag "$tag" '
   .path == ".github/workflows/release.yml"
-  and .event == "release" and .head_repository.full_name == $repo
-  and .head_sha == $sha
-' <<<"$run" >/dev/null || fail "run is not the release workflow for this commit"
-gh api "$prefix/actions/runs/$run_id/jobs?filter=all&per_page=100" | jq -e '
+  and .head_repository.full_name == $repo
+  and ((.event == "release" and .head_sha == $sha)
+    or (.event == "workflow_dispatch" and .head_branch == "main" and .display_title == ("Release " + $tag)))
+' <<<"$run" >/dev/null || fail "run is not the trusted release workflow for this tag"
+event="$(jq -er .event <<<"$run")"
+gh api "$prefix/actions/runs/$run_id/jobs?filter=all&per_page=100" | jq -e --arg event "$event" '
   if .total_count != (.jobs | length) then error("Incomplete release jobs") else
     [.jobs | group_by(.name)[] | max_by([.run_attempt // 0, .id])
-     | select(.conclusion == "success") | .name]
-    | index("Verify release tag and CI") != null and index("Build and smoke-test release image") != null
+     | select(.conclusion == "success") | .name] as $success
+    | ($success | index("Verify release tag and CI") != null)
+      and ($success | index("Build and smoke-test release image") != null)
+      and ($event != "workflow_dispatch" or ($success | index("Publish image to GHCR and Docker Hub") != null))
   end
-' >/dev/null || fail "release CI or image smoke did not pass"
+' >/dev/null || fail "release CI, image smoke or required publication did not pass"
 
 image="ghcr.io/$repo"
 digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$image:$version")"
