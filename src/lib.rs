@@ -14,5 +14,6 @@ pub mod services;
 pub mod testing;
 pub mod webhooks;
 pub mod workspace_invitations;
+mod workspace_provisioning;
 
 pub use app::{configure, create};

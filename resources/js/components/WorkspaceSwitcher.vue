@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import { Check, ChevronsUpDown, Layers } from '@lucide/vue';
+import { Check, ChevronsUpDown, Layers, Plus } from '@lucide/vue';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -43,6 +43,12 @@ const navigation = useWorkspaceNavigation();
                 </Link>
             </DropdownMenuItem>
             <DropdownMenuSeparator v-if="navigation.items.length" />
+            <DropdownMenuItem v-if="navigation.canCreate" as-child>
+                <Link href="/workspaces/new" class="min-h-11">
+                    <Plus aria-hidden="true" />
+                    {{ t('workspaces.create') }}
+                </Link>
+            </DropdownMenuItem>
             <DropdownMenuItem as-child>
                 <Link href="/workspaces" class="min-h-11">{{ t('workspaces.title') }}</Link>
             </DropdownMenuItem>

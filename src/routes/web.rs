@@ -20,6 +20,12 @@ pub fn routes(route: &mut Router) {
 
     route.middleware(Authenticate).group(|route| {
         route.get("/workspaces", workspace::index);
+        route.middleware(workspace::WorkspaceCreatorOnly).group(|route| {
+            route.get("/workspaces/new", workspace::create_form);
+            route
+                .post("/workspaces", workspace::create)
+                .middleware(Throttle::per_minute(5));
+        });
         private_routes(route);
         route.prefix("/w/{workspace}").group(|route| {
             private_routes(route);

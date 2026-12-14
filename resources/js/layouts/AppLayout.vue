@@ -26,7 +26,7 @@ defineProps<{
 
 const page = usePage();
 const workspacePath = useWorkspacePath();
-const choosingWorkspace = computed(() => page.component === 'Workspaces/Index');
+const choosingWorkspace = computed(() => ['Workspaces/Index', 'Workspaces/Create'].includes(page.component));
 const unavailableStorage: OwnerTourStorage = {
     getItem: () => {
         throw new Error('Storage unavailable');

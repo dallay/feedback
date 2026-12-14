@@ -427,3 +427,17 @@ pilot, verify the real database worker and least-privilege roles in staging,
 then enable both processes only for a controlled test. To stop the pilot,
 turn the flag off on both processes and restart/drain the worker; an already
 in-flight provider call cannot be cancelled by changing configuration.
+
+## Private beta workspace creation
+
+The creation routes are off by default. To enable them, the deployment operator
+must configure `WORKSPACE_CREATOR_USER_ID` as the immutable database ID of the
+one existing account authorized to run the pilot. Confirm that account in the
+live environment rather than copying an ID from another database. Do not equate
+being an owner of a workspace with permission to provision a new one.
+
+The router checks the authenticated account before parsing the form. The
+storage adapter creates the empty workspace and its first owner membership in
+one transaction. It does not create user accounts, send email, enable
+invitations, or change membership in an existing workspace. Clear the setting or
+set it to `0` to stop further creation without deleting existing spaces.
