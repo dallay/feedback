@@ -312,10 +312,10 @@ function refreshStatus(): void {
                             class="overflow-x-auto rounded-lg bg-muted p-4 text-sm"
                         ><code>{{ loaderSnippet }}</code></pre>
                         <div class="flex flex-wrap items-center gap-3">
-                            <Button variant="outline" @click="copySnippet">{{ t('projectShow.copySnippet') }}</Button>
-                            <output class="text-sm text-muted-foreground">{{
-                                copyMessageKey ? t(copyMessageKey) : ''
-                            }}</output>
+                            <Button variant="outline" @click="copySnippet">{{ t('projectShow.copySnippet') }} </Button>
+                            <output class="text-sm text-muted-foreground"
+                                >{{ copyMessageKey ? t(copyMessageKey) : '' }}
+                            </output>
                         </div>
                         <p class="text-sm text-muted-foreground">{{ t('projectShow.embedDescription') }}</p>
                     </section>
@@ -337,9 +337,9 @@ function refreshStatus(): void {
                                     <Badge variant="outline" class="w-fit break-all">{{ origin.origin }}</Badge>
                                     <p v-if="origin.last_seen_at" class="text-sm text-muted-foreground">
                                         {{ t('projectShow.lastDetected') }}
-                                        <time :datetime="origin.last_seen_at">{{
-                                            formatDate(origin.last_seen_at)
-                                        }}</time>
+                                        <time :datetime="origin.last_seen_at"
+                                            >{{ formatDate(origin.last_seen_at) }}
+                                        </time>
                                     </p>
                                     <p v-else class="text-sm text-muted-foreground">
                                         {{ t('projectShow.widgetNotDetected') }}
@@ -362,9 +362,9 @@ function refreshStatus(): void {
                                     checkingStatus ? t('projectShow.refreshingStatus') : t('projectShow.refreshStatus')
                                 }}
                             </Button>
-                            <output class="text-sm text-muted-foreground">{{
-                                statusMessageKey ? t(statusMessageKey) : ''
-                            }}</output>
+                            <output class="text-sm text-muted-foreground"
+                                >{{ statusMessageKey ? t(statusMessageKey) : '' }}
+                            </output>
                         </div>
                         <p class="text-sm font-medium">
                             {{
@@ -394,9 +394,9 @@ function refreshStatus(): void {
                         </div>
                         <code class="break-all rounded bg-muted p-3 text-sm">{{ props.webhookSecret }}</code>
                         <div class="flex flex-wrap items-center gap-3">
-                            <Button variant="outline" @click="copyWebhookSecret">{{
-                                t('projectShow.webhookCopySecret')
-                            }}</Button>
+                            <Button variant="outline" @click="copyWebhookSecret"
+                                >{{ t('projectShow.webhookCopySecret') }}
+                            </Button>
                             <output class="text-sm text-muted-foreground" aria-live="polite">
                                 {{ copyMessageKey ? t(copyMessageKey) : '' }}
                             </output>
@@ -429,9 +429,9 @@ function refreshStatus(): void {
                     <form class="flex flex-col gap-4" @submit.prevent="saveWebhook">
                         <FieldGroup>
                             <Field :data-invalid="webhookError ? 'true' : undefined">
-                                <FieldLabel for="webhook-endpoint-url">{{
-                                    t('projectShow.webhookEndpoint')
-                                }}</FieldLabel>
+                                <FieldLabel for="webhook-endpoint-url"
+                                    >{{ t('projectShow.webhookEndpoint') }}
+                                </FieldLabel>
                                 <Input
                                     id="webhook-endpoint-url"
                                     v-model="webhookForm.endpoint_url"
@@ -531,12 +531,12 @@ function refreshStatus(): void {
                         >
                             <ToggleGroupItem value="all">{{ t('status.all') }}</ToggleGroupItem>
                             <ToggleGroupItem :value="FEEDBACK_STATUS.New">{{ t('status.new') }}</ToggleGroupItem>
-                            <ToggleGroupItem :value="FEEDBACK_STATUS.InProgress">{{
-                                t('status.inProgress')
-                            }}</ToggleGroupItem>
-                            <ToggleGroupItem :value="FEEDBACK_STATUS.Resolved">{{
-                                t('status.resolved')
-                            }}</ToggleGroupItem>
+                            <ToggleGroupItem :value="FEEDBACK_STATUS.InProgress"
+                                >{{ t('status.inProgress') }}
+                            </ToggleGroupItem>
+                            <ToggleGroupItem :value="FEEDBACK_STATUS.Resolved"
+                                >{{ t('status.resolved') }}
+                            </ToggleGroupItem>
                         </ToggleGroup>
                         <Select :model-value="selectedCategory" @update:model-value="filterCategory">
                             <SelectTrigger class="w-full sm:w-48" :aria-label="t('dashboard.filterCategory')">

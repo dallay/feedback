@@ -1,126 +1,126 @@
 x-application: &application
-    image: ghcr.io/dallay/feedback:0.1.0@sha256:d52aeb83fc902e1ab180513c60d6b13764219bf955a3f3e5db65950a7bd4e10e
-    environment: &application_env
-        APP_NAME: Margindrop
-        APP_ENV: production
-        APP_DEBUG: 'false'
-        APP_URL: https://margindrop.profiletailors.com
-        DB_CONNECTION: postgres
-        SESSION_DRIVER: database
-        CACHE_STORE: database
-        QUEUE_CONNECTION: database
-        MAIL_MAILER: log
-    entrypoint:
-        - /bin/sh
-        - -ec
-        - &application_startup |
-            APP_KEY=$$(cat /run/secrets/app_key)
-            DATABASE_URL="postgres://margindrop:$$(cat /run/secrets/db_password)@db:5432/margindrop"
-            export APP_KEY DATABASE_URL
-            exec /usr/local/bin/feedback "$$@"
-        - margindrop
-    secrets:
-        - { source: app_key, target: app_key, uid: '10001', gid: '10001', mode: 0400 }
-        - { source: db_password, target: db_password, uid: '10001', gid: '10001', mode: 0400 }
-    networks: [tailnet_private]
+  image: ghcr.io/dallay/feedback:0.1.0@sha256:d52aeb83fc902e1ab180513c60d6b13764219bf955a3f3e5db65950a7bd4e10e
+  environment: &application_env
+    APP_NAME: Margindrop
+    APP_ENV: production
+    APP_DEBUG: 'false'
+    APP_URL: https://margindrop.profiletailors.com
+    DB_CONNECTION: postgres
+    SESSION_DRIVER: database
+    CACHE_STORE: database
+    QUEUE_CONNECTION: database
+    MAIL_MAILER: log
+  entrypoint:
+    - /bin/sh
+    - -ec
+    - &application_startup |
+      APP_KEY=$$(cat /run/secrets/app_key)
+      DATABASE_URL="postgres://margindrop:$$(cat /run/secrets/db_password)@db:5432/margindrop"
+      export APP_KEY DATABASE_URL
+      exec /usr/local/bin/feedback "$$@"
+    - margindrop
+  secrets:
+    - { source: app_key, target: app_key, uid: '10001', gid: '10001', mode: 0400 }
+    - { source: db_password, target: db_password, uid: '10001', gid: '10001', mode: 0400 }
+  networks: [ tailnet_private ]
 services:
-    web:
-        <<: *application
-        command: []
-        healthcheck:
-            test:
-                - CMD
-                - /bin/bash
-                - -ec
-                - >-
-                    timeout 2 /bin/bash -ec 'exec 4<>/dev/tcp/db/5432';
-                    exec 3<>/dev/tcp/127.0.0.1/8000;
-                    printf 'GET /up HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3;
-                    head -n 1 <&3 | grep -q '^HTTP/1[.]1 200 '
-            interval: 15s
-            timeout: 5s
-            retries: 3
-            start_period: 20s
-        deploy:
-            replicas: 2
-            placement:
-                max_replicas_per_node: 1
-            resources:
-                limits: { cpus: '1.0', memory: 512M }
-            restart_policy: { condition: on-failure, delay: 5s }
-            update_config: { order: stop-first, failure_action: rollback }
-    worker:
-        <<: *application
-        environment:
-            <<: *application_env
-            MAIL_MAILER: resend
-            MAIL_FROM_ADDRESS: feedback@notify.profiletailors.com
-            MAIL_FROM_NAME: Margindrop
-        entrypoint:
-            - /bin/sh
-            - -ec
-            - |
-                RESEND_API_KEY=$$(cat /run/secrets/resend_api_key)
-                test -n "$$RESEND_API_KEY"
-                export RESEND_API_KEY
-                startup=$$1
-                shift
-                exec /bin/sh -ec "$$startup" margindrop "$$@"
-            - margindrop
-            - *application_startup
-        secrets:
-            - { source: app_key, target: app_key, uid: '10001', gid: '10001', mode: 0400 }
-            - { source: db_password, target: db_password, uid: '10001', gid: '10001', mode: 0400 }
-            - { source: resend_api_key, target: resend_api_key, uid: '10001', gid: '10001', mode: 0400 }
-        networks: [tailnet_private, mail_egress]
-        command: [queue:work, --concurrency, '1']
-        deploy:
-            replicas: 1
-            placement:
-                constraints: ['node.hostname == ${MARGINDROP_STATEFUL_NODE:?Set the current PostgreSQL node}']
-            resources:
-                limits: { cpus: '0.5', memory: 256M }
-            restart_policy: { condition: on-failure, delay: 10s }
-    db:
-        image: postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
-        environment:
-            POSTGRES_DB: margindrop
-            POSTGRES_USER: margindrop
-            POSTGRES_PASSWORD_FILE: /run/secrets/db_password
-        secrets:
-            - { source: db_password, target: db_password, mode: 0400 }
-        volumes:
-            - pgdata:/var/lib/postgresql
-        networks: [tailnet_private]
-        healthcheck:
-            test: [CMD, pg_isready, -q, -h, '127.0.0.1', -U, margindrop, -d, margindrop]
-            interval: 10s
-            timeout: 3s
-            retries: 5
-            start_period: 30s
-        deploy:
-            replicas: 1
-            placement:
-                constraints: ['node.hostname == ${MARGINDROP_STATEFUL_NODE:?Set the current PostgreSQL node}']
-            resources:
-                limits: { cpus: '1.0', memory: 512M }
-            restart_policy: { condition: on-failure, delay: 5s }
+  web:
+    <<: *application
+    command: [ ]
+    healthcheck:
+      test:
+        - CMD
+        - /bin/bash
+        - -ec
+        - >-
+          timeout 2 /bin/bash -ec 'exec 4<>/dev/tcp/db/5432';
+          exec 3<>/dev/tcp/127.0.0.1/8000;
+          printf 'GET /up HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3;
+          head -n 1 <&3 | grep -q '^HTTP/1[.]1 200 '
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    deploy:
+      replicas: 2
+      placement:
+        max_replicas_per_node: 1
+      resources:
+        limits: { cpus: '1.0', memory: 512M }
+      restart_policy: { condition: on-failure, delay: 5s }
+      update_config: { order: stop-first, failure_action: rollback }
+  worker:
+    <<: *application
+    environment:
+      <<: *application_env
+      MAIL_MAILER: resend
+      MAIL_FROM_ADDRESS: feedback@notify.profiletailors.com
+      MAIL_FROM_NAME: Margindrop
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        RESEND_API_KEY=$$(cat /run/secrets/resend_api_key)
+        test -n "$$RESEND_API_KEY"
+        export RESEND_API_KEY
+        startup=$$1
+        shift
+        exec /bin/sh -ec "$$startup" margindrop "$$@"
+      - margindrop
+      - *application_startup
+    secrets:
+      - { source: app_key, target: app_key, uid: '10001', gid: '10001', mode: 0400 }
+      - { source: db_password, target: db_password, uid: '10001', gid: '10001', mode: 0400 }
+      - { source: resend_api_key, target: resend_api_key, uid: '10001', gid: '10001', mode: 0400 }
+    networks: [ tailnet_private, mail_egress ]
+    command: [ queue:work, --concurrency, '1' ]
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [ 'node.hostname == ${MARGINDROP_STATEFUL_NODE:?Set the current PostgreSQL node}' ]
+      resources:
+        limits: { cpus: '0.5', memory: 256M }
+      restart_policy: { condition: on-failure, delay: 10s }
+  db:
+    image: postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
+    environment:
+      POSTGRES_DB: margindrop
+      POSTGRES_USER: margindrop
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - { source: db_password, target: db_password, mode: 0400 }
+    volumes:
+      - pgdata:/var/lib/postgresql
+    networks: [ tailnet_private ]
+    healthcheck:
+      test: [ CMD, pg_isready, -q, -h, '127.0.0.1', -U, margindrop, -d, margindrop ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [ 'node.hostname == ${MARGINDROP_STATEFUL_NODE:?Set the current PostgreSQL node}' ]
+      resources:
+        limits: { cpus: '1.0', memory: 512M }
+      restart_policy: { condition: on-failure, delay: 5s }
 secrets:
-    app_key:
-        external: true
-        name: ${MARGINDROP_APP_KEY_SECRET:?}
-    db_password:
-        external: true
-        name: ${MARGINDROP_DB_PASSWORD_SECRET:?}
-    resend_api_key:
-        external: true
-        name: ${MARGINDROP_RESEND_SECRET:?}
+  app_key:
+    external: true
+    name: ${MARGINDROP_APP_KEY_SECRET:?}
+  db_password:
+    external: true
+    name: ${MARGINDROP_DB_PASSWORD_SECRET:?}
+  resend_api_key:
+    external: true
+    name: ${MARGINDROP_RESEND_SECRET:?}
 networks:
-    # Only the queue worker uses this network for outbound HTTPS. No ports are published.
-    mail_egress:
-        driver: overlay
-    tailnet_private:
-        driver: overlay
-        internal: true
+  # Only the queue worker uses this network for outbound HTTPS. No ports are published.
+  mail_egress:
+    driver: overlay
+  tailnet_private:
+    driver: overlay
+    internal: true
 volumes:
-    pgdata:
+  pgdata:

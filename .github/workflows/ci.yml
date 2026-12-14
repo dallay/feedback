@@ -1,242 +1,242 @@
 name: CI
 
 on:
-    pull_request:
-        branches: [main]
-    push:
-        branches: [main]
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
 
 permissions:
-    contents: read
+  contents: read
 
 concurrency:
-    group: ci-${{ github.workflow }}-${{ github.ref }}
-    cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-    verify:
-        runs-on: ubuntu-latest
-        timeout-minutes: 45
-        services:
-            postgres:
-                image: postgres:17-alpine
-                env:
-                    POSTGRES_DB: feedback_test
-                    POSTGRES_USER: postgres
-                    POSTGRES_PASSWORD: postgres
-                ports:
-                    - 5432:5432
-                options: >-
-                    --health-cmd "pg_isready -U postgres -d feedback_test"
-                    --health-interval 10s
-                    --health-timeout 5s
-                    --health-retries 5
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17-alpine
         env:
-            APP_ENV: testing
-            APP_DEBUG: 'true'
-            APP_KEY: 'base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
-            APP_URL: http://127.0.0.1:8000
-            SERVER_PORT: '8000'
-            DB_CONNECTION: postgres
-            DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/feedback_test
-            BCRYPT_ROUNDS: '4'
-            SESSION_DRIVER: memory
-            CACHE_STORE: memory
-            QUEUE_CONNECTION: sync
-            MAIL_MAILER: log
-            BROADCAST_CONNECTION: log
-            OTEL_SDK_DISABLED: 'true'
-            INERTIA_SSR: 'false'
-            WORKSPACE_INVITATIONS_ENABLED: 'false'
+          POSTGRES_DB: feedback_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d feedback_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      APP_ENV: testing
+      APP_DEBUG: 'true'
+      APP_KEY: 'base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+      APP_URL: http://127.0.0.1:8000
+      SERVER_PORT: '8000'
+      DB_CONNECTION: postgres
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/feedback_test
+      BCRYPT_ROUNDS: '4'
+      SESSION_DRIVER: memory
+      CACHE_STORE: memory
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: log
+      BROADCAST_CONNECTION: log
+      OTEL_SDK_DISABLED: 'true'
+      INERTIA_SSR: 'false'
+      WORKSPACE_INVITATIONS_ENABLED: 'false'
 
-        steps:
-            - name: Check out source
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-            - name: Test release workflow helpers
-              run: |
-                  bash scripts/release-workflow-tests.sh
-                  python3 scripts/test-production-promotion.py
+      - name: Test release workflow helpers
+        run: |
+          bash scripts/release-workflow-tests.sh
+          python3 scripts/test-production-promotion.py
 
-            - name: Set up Node.js and pnpm
-              uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
-              with:
-                  runtime: node@24
-                  cache: true
-                  install: false
+      - name: Set up Node.js and pnpm
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          runtime: node@24
+          cache: true
+          install: false
 
-            - name: Set up Rust
-              uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
-              with:
-                  toolchain: stable
+      - name: Set up Rust
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          toolchain: stable
 
-            - name: Install Rust check components
-              run: rustup component add rustfmt clippy llvm-tools-preview
+      - name: Install Rust check components
+        run: rustup component add rustfmt clippy llvm-tools-preview
 
-            - name: Check Rust formatting
-              run: cargo fmt --all -- --check
+      - name: Check Rust formatting
+        run: cargo fmt --all -- --check
 
-            - name: Install cargo-audit
-              uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2
-              with:
-                  tool: cargo-audit@0.23.0
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2
+        with:
+          tool: cargo-audit@0.23.0
 
-            - name: Audit Rust dependencies
-              run: cargo audit --file Cargo.lock
+      - name: Audit Rust dependencies
+        run: cargo audit --file Cargo.lock
 
-            - name: Install frontend dependencies
-              run: pnpm install --frozen-lockfile
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
 
-            - name: Audit frontend dependencies
-              run: pnpm audit --audit-level high
+      - name: Audit frontend dependencies
+        run: pnpm audit --audit-level high
 
-            - name: Lint frontend and widget loader
-              run: pnpm run lint:frontend
+      - name: Lint frontend and widget loader
+        run: pnpm run lint:frontend
 
-            - name: Lint Playwright test
-              run: pnpm exec vp lint e2e/widget-smoke.spec.js e2e/webhook-settings.spec.js playwright.config.js --type-aware --deny-warnings
+      - name: Lint Playwright test
+        run: pnpm exec vp lint e2e/widget-smoke.spec.js e2e/webhook-settings.spec.js playwright.config.js --type-aware --deny-warnings
 
-            - name: Check frontend and E2E formatting
-              run: pnpm run format:frontend
+      - name: Check frontend and E2E formatting
+        run: pnpm run format:frontend
 
-            - name: Run frontend tests and collect coverage
-              run: pnpm run test:coverage
+      - name: Run frontend tests and collect coverage
+        run: pnpm run test:coverage
 
-            - name: Check frontend types
-              run: pnpm run types:check
+      - name: Check frontend types
+        run: pnpm run types:check
 
-            - name: Build frontend
-              run: pnpm run build
+      - name: Build frontend
+        run: pnpm run build
 
-            - name: Run Rust lint checks
-              run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Run Rust lint checks
+        run: cargo clippy --locked --all-targets -- -D warnings
 
-            - name: Install cargo-llvm-cov
-              uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2
-              with:
-                  tool: cargo-llvm-cov@0.9.4
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2
+        with:
+          tool: cargo-llvm-cov@0.9.4
 
-            - name: Run Rust tests and collect coverage on PostgreSQL
-              run: cargo llvm-cov --all-targets --lcov --output-path coverage/rust.lcov
+      - name: Run Rust tests and collect coverage on PostgreSQL
+        run: cargo llvm-cov --all-targets --lcov --output-path coverage/rust.lcov
 
-            - name: Rehearse PostgreSQL workspace isolation
-              env:
-                  # Unusable endpoints prove the launcher ignores inherited split-database settings.
-                  DB_READ_HOSTS: 127.0.0.1:1
-                  DB_WRITE_URL: postgres://unused@127.0.0.1:1/unused
-              run: bash scripts/test-postgres-workspace-isolation.sh
+      - name: Rehearse PostgreSQL workspace isolation
+        env:
+          # Unusable endpoints prove the launcher ignores inherited split-database settings.
+          DB_READ_HOSTS: 127.0.0.1:1
+          DB_WRITE_URL: postgres://unused@127.0.0.1:1/unused
+        run: bash scripts/test-postgres-workspace-isolation.sh
 
-            - name: Apply migrations for browser smoke test
-              run: cargo run -- migrate
+      - name: Apply migrations for browser smoke test
+        run: cargo run -- migrate
 
-            - name: Seed synthetic browser-test data
-              run: |
-                  project_id="$(cargo run --quiet -- ci:seed-widget)"
-                  printf 'E2E_PROJECT_ID=%s\n' "$project_id" >> "$GITHUB_ENV"
+      - name: Seed synthetic browser-test data
+        run: |
+          project_id="$(cargo run --quiet -- ci:seed-widget)"
+          printf 'E2E_PROJECT_ID=%s\n' "$project_id" >> "$GITHUB_ENV"
 
-            - name: Install Playwright Chromium
-              run: pnpm exec playwright install --with-deps chromium
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
 
-            - name: Run cross-origin widget smoke test
-              run: pnpm run test:e2e
+      - name: Run cross-origin widget smoke test
+        run: pnpm run test:e2e
 
-            - name: Exercise enabled invitations with a synthetic mailbox token
-              env:
-                  WORKSPACE_INVITATIONS_ENABLED: 'true'
-                  QUEUE_CONNECTION: database
-              run: |
-                  token="$(cargo run --quiet -- ci:seed-invitation)"
-                  printf '::add-mask::%s\n' "$token"
-                  E2E_INVITATION_TOKEN="$token" pnpm run test:e2e e2e/invitations.spec.js
+      - name: Exercise enabled invitations with a synthetic mailbox token
+        env:
+          WORKSPACE_INVITATIONS_ENABLED: 'true'
+          QUEUE_CONNECTION: database
+        run: |
+          token="$(cargo run --quiet -- ci:seed-invitation)"
+          printf '::add-mask::%s\n' "$token"
+          E2E_INVITATION_TOKEN="$token" pnpm run test:e2e e2e/invitations.spec.js
 
-            - name: Save invitation before and after screenshots
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-              with:
-                  name: invitation-evidence-${{ github.run_id }}
-                  path: .tmp/invitation-evidence/*.png
-                  include-hidden-files: true
-                  if-no-files-found: error
-                  retention-days: 7
+      - name: Save invitation before and after screenshots
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: invitation-evidence-${{ github.run_id }}
+          path: .tmp/invitation-evidence/*.png
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
 
-            - name: Generate frontend dependency SBOM
-              run: pnpm sbom --sbom-format cyclonedx --lockfile-only --out feedback-frontend.cdx.json
+      - name: Generate frontend dependency SBOM
+        run: pnpm sbom --sbom-format cyclonedx --lockfile-only --out feedback-frontend.cdx.json
 
-            - name: Save frontend dependency SBOM
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-              with:
-                  name: feedback-frontend-sbom-${{ github.run_id }}
-                  path: feedback-frontend.cdx.json
-                  if-no-files-found: error
-                  retention-days: 7
+      - name: Save frontend dependency SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: feedback-frontend-sbom-${{ github.run_id }}
+          path: feedback-frontend.cdx.json
+          if-no-files-found: error
+          retention-days: 7
 
-            - name: Save coverage reports
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-              with:
-                  name: coverage-reports-${{ github.run_id }}
-                  path: coverage/*.lcov
-                  if-no-files-found: error
-                  retention-days: 1
+      - name: Save coverage reports
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-reports-${{ github.run_id }}
+          path: coverage/*.lcov
+          if-no-files-found: error
+          retention-days: 1
 
-            - name: Upload Playwright traces on failure
-              if: failure()
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-              with:
-                  name: playwright-traces-${{ github.run_id }}
-                  path: test-results/**/trace.zip
-                  if-no-files-found: ignore
-                  retention-days: 7
+      - name: Upload Playwright traces on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-traces-${{ github.run_id }}
+          path: test-results/**/trace.zip
+          if-no-files-found: ignore
+          retention-days: 7
 
-    container-image:
-        name: Build and smoke-test container
-        runs-on: ubuntu-latest
-        timeout-minutes: 30
-        steps:
-            - name: Check out source
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
+  container-image:
+    name: Build and smoke-test container
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-            - name: Build production image
-              run: docker build --platform linux/amd64 --tag feedback:ci .
+      - name: Build production image
+        run: docker build --platform linux/amd64 --tag feedback:ci .
 
-            - name: Smoke-test production image
-              run: bash scripts/container-smoke.sh feedback:ci
+      - name: Smoke-test production image
+        run: bash scripts/container-smoke.sh feedback:ci
 
-    upload-coverage:
-        name: Upload coverage to Codecov
-        needs: verify
-        if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
-        runs-on: ubuntu-latest
-        timeout-minutes: 10
-        permissions:
-            contents: read
-            id-token: write
-        steps:
-            - name: Check out source metadata
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
+  upload-coverage:
+    name: Upload coverage to Codecov
+    needs: verify
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out source metadata
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-            - name: Download coverage reports
-              uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-              with:
-                  name: coverage-reports-${{ github.run_id }}
-                  path: coverage
+      - name: Download coverage reports
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: coverage-reports-${{ github.run_id }}
+          path: coverage
 
-            - name: Upload Rust coverage
-              uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
-              with:
-                  slug: dallay/feedback
-                  files: coverage/rust.lcov
-                  flags: backend
-                  use_oidc: true
-                  fail_ci_if_error: false
+      - name: Upload Rust coverage
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+        with:
+          slug: dallay/feedback
+          files: coverage/rust.lcov
+          flags: backend
+          use_oidc: true
+          fail_ci_if_error: false
 
-            - name: Upload frontend coverage
-              uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
-              with:
-                  slug: dallay/feedback
-                  files: coverage/frontend.lcov
-                  flags: frontend
-                  use_oidc: true
-                  fail_ci_if_error: false
+      - name: Upload frontend coverage
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+        with:
+          slug: dallay/feedback
+          files: coverage/frontend.lcov
+          flags: frontend
+          use_oidc: true
+          fail_ci_if_error: false

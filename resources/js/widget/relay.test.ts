@@ -30,9 +30,13 @@ interface FakeElement {
     };
     children: FakeElement[];
     listeners: Map<string, (event: unknown) => void>;
+
     appendChild(child: FakeElement): void;
+
     addEventListener(type: string, listener: (event: unknown) => void): void;
+
     focus(): void;
+
     setAttribute(name: string, value: string): void;
 }
 
@@ -428,7 +432,11 @@ void test('ignores appearance messages from a different source or origin', async
         appearance: { button_label_en: 'Changed', button_background_color: '#112233' },
     };
 
-    await loader.onMessage?.({ source: createElement('iframe').contentWindow, origin: applicationOrigin, data });
+    await loader.onMessage?.({
+        source: createElement('iframe').contentWindow,
+        origin: applicationOrigin,
+        data,
+    });
     await loader.onMessage?.({ source: iframe.contentWindow, origin: 'https://other.example', data });
 
     assert.equal(button.textContent, 'Share feedback');
@@ -535,7 +543,11 @@ void test('submits the selected category from the app iframe through the host pa
         mode: 'cors',
         credentials: 'omit',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: 'Please add dark mode.', email: 'person@example.com', category: 'feature' }),
+        body: JSON.stringify({
+            message: 'Please add dark mode.',
+            email: 'person@example.com',
+            category: 'feature',
+        }),
     });
     assert.deepEqual(JSON.parse(JSON.stringify(iframe.contentWindow.messages[0])), {
         data: { type: 'feedback:response', ok: true, errors: null, message: null },
@@ -836,7 +848,11 @@ void test('ignores malformed and oversized messages', async () => {
         return { ok: true, json: async () => ({}) };
     });
 
-    await loader.onMessage?.({ source: loader.iframe?.contentWindow, origin: applicationOrigin, data: null });
+    await loader.onMessage?.({
+        source: loader.iframe?.contentWindow,
+        origin: applicationOrigin,
+        data: null,
+    });
     await loader.onMessage?.({
         source: loader.iframe?.contentWindow,
         origin: applicationOrigin,

@@ -1,16 +1,16 @@
-import { readFile } from "node:fs/promises";
+import {readFile} from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import {expect, test} from "@playwright/test";
 
 const wcagTags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 const analyticsScript = "https://analytics.ahrefs.com/analytics.js";
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({page}) => {
   // The rendered script can be present in production builds; never send test visits to Ahrefs.
   await page.route(analyticsScript, (route) =>
-    route.request().method() === "GET"
-      ? route.fulfill({ contentType: "text/javascript", body: "" })
-      : route.abort(),
+      route.request().method() === "GET"
+          ? route.fulfill({contentType: "text/javascript", body: ""})
+          : route.abort(),
   );
 });
 
@@ -19,21 +19,21 @@ test("sample is keyboard-operable and stays in the browser", async ({
 }) => {
   const requests = [];
   page.on("request", (request) =>
-    requests.push([request.method(), request.url(), request.resourceType()]),
+      requests.push([request.method(), request.url(), request.resourceType()]),
   );
   await page.goto("/");
   const startupRequestCount = requests.length;
   expect(
-    await page.evaluate(() => document.documentElement.scrollWidth),
+      await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(page.viewportSize().width);
 
-  const sampleLink = page.getByRole("link", { name: "Try the no-save demo" });
+  const sampleLink = page.getByRole("link", {name: "Try the no-save demo"});
   await sampleLink.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#try$/);
 
   const input = page.getByLabel("Your feedback");
-  const submit = page.getByRole("button", { name: "Send sample" });
+  const submit = page.getByRole("button", {name: "Send sample"});
   await input.fill("   ");
   await submit.focus();
   await page.keyboard.press("Enter");
@@ -50,20 +50,21 @@ test("sample is keyboard-operable and stays in the browser", async ({
   await expect(page.getByRole("status")).toContainText(example);
   const localOrigin = new URL(page.url()).origin;
   expect(
-    requests.filter(([method, url, type], index) => {
-      if (
-        index < startupRequestCount &&
-        method === "GET" &&
-        type === "script" &&
-        url === analyticsScript
-      ) {
-        return false;
-      }
-      return (
-        new URL(url).origin !== localOrigin ||
-        (method !== "GET" && !(method === "HEAD" && url === `${localOrigin}/`))
-      );
-    }),
+      requests.filter(([method, url, type], index) => {
+        if (
+            index < startupRequestCount &&
+            method === "GET" &&
+            type === "script" &&
+            url === analyticsScript
+        ) {
+          return false;
+        }
+        return (
+            new URL(url).origin !== localOrigin ||
+            (method !== "GET" && !(method === "HEAD" && url
+                === `${localOrigin}/`))
+        );
+      }),
   ).toEqual([]);
 });
 
@@ -73,21 +74,21 @@ test("automated WCAG 2.1 AA scan passes before and after submission", async ({
   await page.goto("/");
   for (const state of ["initial", "sample-added"]) {
     if (state === "sample-added") {
-      await page.getByRole("button", { name: "Send sample" }).click();
+      await page.getByRole("button", {name: "Send sample"}).click();
       await expect(page.getByRole("status")).toContainText("Sample note added");
     }
-    const { violations } = await new AxeBuilder({ page })
-      .withTags(wcagTags)
-      .analyze();
+    const {violations} = await new AxeBuilder({page})
+        .withTags(wcagTags)
+        .analyze();
     await testInfo.attach(`axe-${state}.json`, {
       body: JSON.stringify(violations, null, 2),
       contentType: "application/json",
     });
     expect(
-      violations.map(({ id, nodes }) => ({
-        id,
-        targets: nodes.map(({ target }) => target),
-      })),
+        violations.map(({id, nodes}) => ({
+          id,
+          targets: nodes.map(({target}) => target),
+        })),
     ).toEqual([]);
   }
 });
@@ -103,22 +104,22 @@ test("embed shows the configured HTTPS origin without rebuilding", async ({
     }
     await route.fulfill({
       status: 200,
-      headers: { "x-margindrop-widget-origin": origin },
+      headers: {"x-margindrop-widget-origin": origin},
     });
   });
   const snippet = page.locator("#widget-embed");
   await page.goto("/");
   await expect(snippet).toContainText(
-    "https://widgets-one.example/feedback-loader.js",
+      "https://widgets-one.example/feedback-loader.js",
   );
   origin = "https://widgets-two.example";
   await page.reload();
   await expect(snippet).toContainText(
-    "https://widgets-two.example/feedback-loader.js",
+      "https://widgets-two.example/feedback-loader.js",
   );
   await expect(snippet).toContainText('data-project-id="PROJECT_ID"');
   await expect(page.locator("script[src*='widgets-two.example']")).toHaveCount(
-    0,
+      0,
   );
 });
 
@@ -133,7 +134,7 @@ test("embed stays an explicit template without a valid HTTPS origin", async ({
     }
     await route.fulfill({
       status: 200,
-      headers: origin ? { "x-margindrop-widget-origin": origin } : {},
+      headers: origin ? {"x-margindrop-widget-origin": origin} : {},
     });
   });
   const snippet = page.locator("#widget-embed");
@@ -146,7 +147,7 @@ test("embed stays an explicit template without a valid HTTPS origin", async ({
   for (const candidate of invalidOrigins) {
     origin = candidate;
     const checked = page.waitForResponse(
-      (response) => response.request().method() === "HEAD",
+        (response) => response.request().method() === "HEAD",
     );
     await page.goto("/");
     await checked;
@@ -156,20 +157,20 @@ test("embed stays an explicit template without a valid HTTPS origin", async ({
 });
 
 test.describe("without JavaScript", () => {
-  test.use({ javaScriptEnabled: false });
+  test.use({javaScriptEnabled: false});
 
   test("sample cannot submit and documentation remains accessible", async ({
     page,
   }) => {
     await page.goto("/");
     await expect(
-      page.getByRole("button", { name: "Send sample" }),
+        page.getByRole("button", {name: "Send sample"}),
     ).toBeDisabled();
     await expect(
-      page.getByRole("link", { name: "Read the integration guide" }),
+        page.getByRole("link", {name: "Read the integration guide"}),
     ).toHaveAttribute("href", /#embed-a-project$/);
     await expect(page.locator("#widget-embed")).toContainText(
-      "MARGINDROP_ORIGIN/feedback-loader.js",
+        "MARGINDROP_ORIGIN/feedback-loader.js",
     );
   });
 });
@@ -188,19 +189,19 @@ test("only the production landing can load the approved widget", async ({
     if (route.request().method() === "HEAD") {
       await route.fulfill({
         status: 200,
-        headers: { "x-margindrop-widget-origin": origin },
+        headers: {"x-margindrop-widget-origin": origin},
       });
       return;
     }
     const path = new URL(route.request().url()).pathname;
-    await route.fulfill({ response: await page.request.get(local + path) });
+    await route.fulfill({response: await page.request.get(local + path)});
   });
   const thirdPartyRequests = [];
   await page.route(`${app}/feedback-loader.js`, (route) =>
-    route.fulfill({
-      contentType: "text/javascript",
-      body: "document.currentScript.dataset.loaded = 'true'; window.addEventListener('margindrop:open', () => document.body.dataset.widgetOpen = 'true');",
-    }),
+      route.fulfill({
+        contentType: "text/javascript",
+        body: "document.currentScript.dataset.loaded = 'true'; window.addEventListener('margindrop:open', () => document.body.dataset.widgetOpen = 'true');",
+      }),
   );
   await page.route("https://untrusted.example/**", (route) => {
     thirdPartyRequests.push(route.request().url());
@@ -223,85 +224,89 @@ test("only the production landing can load the approved widget", async ({
   const body = page.locator("body");
   await expect(body).toHaveAttribute("data-widget-open", "true");
   await expect(page.locator("#widget-embed")).toContainText(
-    'data-project-id="PROJECT_ID"',
+      'data-project-id="PROJECT_ID"',
   );
 });
 
-test("the launcher matches the landing before the iframe can send its saved style", async ({
-  page,
-}) => {
-  const local = "http://127.0.0.1:4620";
-  const landing = "https://feedback.profiletailors.com";
-  const app = "https://margindrop.profiletailors.com";
-  const loader = await readFile(
-    new URL("../../public/feedback-loader.js", import.meta.url),
-    "utf8",
-  );
-  let releaseFrame;
-  const frameGate = new Promise((resolve) => {
-    releaseFrame = resolve;
-  });
-  await page.route(`${landing}/**`, async (route) => {
-    if (route.request().method() === "HEAD") {
-      await route.fulfill({
-        status: 200,
-        headers: { "x-margindrop-widget-origin": app },
+test(
+    "the launcher matches the landing before the iframe can send its saved style",
+    async ({
+      page,
+    }) => {
+      const local = "http://127.0.0.1:4620";
+      const landing = "https://feedback.profiletailors.com";
+      const app = "https://margindrop.profiletailors.com";
+      const loader = await readFile(
+          new URL("../../public/feedback-loader.js", import.meta.url),
+          "utf8",
+      );
+      let releaseFrame;
+      const frameGate = new Promise((resolve) => {
+        releaseFrame = resolve;
       });
-      return;
-    }
-    const path = new URL(route.request().url()).pathname;
-    await route.fulfill({ response: await page.request.get(local + path) });
-  });
-  await page.route(`${app}/feedback-loader.js`, (route) =>
-    route.fulfill({ contentType: "text/javascript", body: loader }),
-  );
-  await page.route(`${app}/embed/1?**`, async (route) => {
-    await frameGate;
-    const appearance = {
-      button_label_en: "Share feedback",
-      button_label_es: null,
-      button_background_color: "#ffffff",
-      button_text_color: "#000000",
-      button_radius: "16",
-      button_position: "bottom-right",
-      panel_background_color: null,
-      panel_text_color: null,
-      panel_accent_color: null,
-      panel_width: null,
-    };
-    await route.fulfill({
-      contentType: "text/html",
-      body: `<script>parent.postMessage({type:"feedback:appearance", appearance:${JSON.stringify(appearance)}}, ${JSON.stringify(landing)});</script>`,
+      await page.route(`${landing}/**`, async (route) => {
+        if (route.request().method() === "HEAD") {
+          await route.fulfill({
+            status: 200,
+            headers: {"x-margindrop-widget-origin": app},
+          });
+          return;
+        }
+        const path = new URL(route.request().url()).pathname;
+        await route.fulfill({response: await page.request.get(local + path)});
+      });
+      await page.route(`${app}/feedback-loader.js`, (route) =>
+          route.fulfill({contentType: "text/javascript", body: loader}),
+      );
+      await page.route(`${app}/embed/1?**`, async (route) => {
+        await frameGate;
+        const appearance = {
+          button_label_en: "Share feedback",
+          button_label_es: null,
+          button_background_color: "#ffffff",
+          button_text_color: "#000000",
+          button_radius: "16",
+          button_position: "bottom-right",
+          panel_background_color: null,
+          panel_text_color: null,
+          panel_accent_color: null,
+          panel_width: null,
+        };
+        await route.fulfill({
+          contentType: "text/html",
+          body: `<script>parent.postMessage({type:"feedback:appearance", appearance:${JSON.stringify(
+              appearance)}}, ${JSON.stringify(landing)});</script>`,
+        });
+      });
+      const button = page.getByRole("button", {
+        name: "Share feedback",
+        exact: true,
+      });
+      try {
+        await page.goto(landing, {waitUntil: "domcontentloaded"});
+        await expect(button).toBeVisible();
+        await expect(button).toHaveCSS("background-color",
+            "rgb(219, 244, 118)");
+        await expect(button).toHaveCSS("color", "rgb(27, 44, 37)");
+        await expect(button).toHaveCSS("border-radius", "8px");
+      } finally {
+        releaseFrame();
+      }
+      await expect(button).toHaveCSS("background-color", "rgb(255, 255, 255)");
+      await expect(button).toHaveCSS("border-radius", "16px");
     });
-  });
-  const button = page.getByRole("button", {
-    name: "Share feedback",
-    exact: true,
-  });
-  try {
-    await page.goto(landing, { waitUntil: "domcontentloaded" });
-    await expect(button).toBeVisible();
-    await expect(button).toHaveCSS("background-color", "rgb(219, 244, 118)");
-    await expect(button).toHaveCSS("color", "rgb(27, 44, 37)");
-    await expect(button).toHaveCSS("border-radius", "8px");
-  } finally {
-    releaseFrame();
-  }
-  await expect(button).toHaveCSS("background-color", "rgb(255, 255, 255)");
-  await expect(button).toHaveCSS("border-radius", "16px");
-});
 
 test("the public landing has the new brand symbol and its own favicon", async ({
   page,
 }) => {
   await page.goto("/");
-  const logo = page.getByRole("link", { name: "Margindrop home" }).first();
+  const logo = page.getByRole("link", {name: "Margindrop home"}).first();
   await expect(logo.locator("img")).toHaveAttribute("src", "/mark.svg");
   const mark = await page.request.get("/mark.svg");
   expect(mark.ok()).toBe(true);
   expect(await mark.text()).toContain('id="nota-al-margen"');
   await expect(
-    page.locator('link[rel="icon"][type="image/svg+xml"]'),
+      page.locator('link[rel="icon"][type="image/svg+xml"]'),
   ).toHaveAttribute("href", "/favicon.svg");
   await expect(page.locator('link[rel="manifest"]')).toHaveCount(0);
 });

@@ -113,7 +113,12 @@ void test('creates a structured-clone-safe appearance relay message', async () =
 });
 
 void test('uses the existing localized button label when a custom label is empty', () => {
-    const appearance = resolveWidgetAppearance(createAppearance({ button_label_en: '', button_label_es: ' ' }));
+    const appearance = resolveWidgetAppearance(
+        createAppearance({
+            button_label_en: '',
+            button_label_es: ' ',
+        }),
+    );
 
     assert.equal(buttonLabelForLocale(appearance, 'en'), 'Share feedback');
     assert.equal(buttonLabelForLocale(appearance, 'es'), 'Compartir comentarios');

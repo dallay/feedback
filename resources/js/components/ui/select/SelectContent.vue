@@ -10,10 +10,17 @@ defineOptions({
     inheritAttrs: false,
 });
 
-const props = withDefaults(defineProps<SelectContentProps & { class?: HTMLAttributes['class'] }>(), {
-    position: 'item-aligned',
-    align: 'center',
-});
+const props = withDefaults(
+    defineProps<
+        SelectContentProps & {
+            class?: HTMLAttributes['class'];
+        }
+    >(),
+    {
+        position: 'item-aligned',
+        align: 'center',
+    },
+);
 const emits = defineEmits<SelectContentEmits>();
 
 const delegatedProps = reactiveOmit(props, 'class');

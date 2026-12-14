@@ -9,10 +9,17 @@ defineOptions({
     inheritAttrs: false,
 });
 
-const props = withDefaults(defineProps<DropdownMenuContentProps & { class?: HTMLAttributes['class'] }>(), {
-    align: 'start',
-    sideOffset: 4,
-});
+const props = withDefaults(
+    defineProps<
+        DropdownMenuContentProps & {
+            class?: HTMLAttributes['class'];
+        }
+    >(),
+    {
+        align: 'start',
+        sideOffset: 4,
+    },
+);
 const emits = defineEmits<DropdownMenuContentEmits>();
 
 const delegatedProps = reactiveOmit(props, 'class');

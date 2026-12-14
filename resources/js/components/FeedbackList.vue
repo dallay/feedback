@@ -122,7 +122,7 @@ function categoryLabel(category: FeedbackCategory | null): string {
                     </TableCell>
                     <TableCell class="align-top">
                         <div class="flex flex-col items-start gap-2">
-                            <Badge :variant="statusVariant(message.status)">{{ statusLabel(message.status) }}</Badge>
+                            <Badge :variant="statusVariant(message.status)">{{ statusLabel(message.status) }} </Badge>
                             <ToggleGroup
                                 type="single"
                                 variant="outline"
@@ -131,13 +131,13 @@ function categoryLabel(category: FeedbackCategory | null): string {
                                 :aria-label="`${t('feedback.statusFor')} ${message.id}`"
                                 @update:model-value="updateStatus(message.id, $event)"
                             >
-                                <ToggleGroupItem :value="FEEDBACK_STATUS.New">{{ t('status.new') }}</ToggleGroupItem>
-                                <ToggleGroupItem :value="FEEDBACK_STATUS.InProgress">{{
-                                    t('status.inProgress')
-                                }}</ToggleGroupItem>
-                                <ToggleGroupItem :value="FEEDBACK_STATUS.Resolved">{{
-                                    t('status.resolved')
-                                }}</ToggleGroupItem>
+                                <ToggleGroupItem :value="FEEDBACK_STATUS.New">{{ t('status.new') }} </ToggleGroupItem>
+                                <ToggleGroupItem :value="FEEDBACK_STATUS.InProgress"
+                                    >{{ t('status.inProgress') }}
+                                </ToggleGroupItem>
+                                <ToggleGroupItem :value="FEEDBACK_STATUS.Resolved"
+                                    >{{ t('status.resolved') }}
+                                </ToggleGroupItem>
                             </ToggleGroup>
                         </div>
                     </TableCell>

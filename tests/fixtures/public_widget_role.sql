@@ -12,16 +12,22 @@ GRANT USAGE ON SEQUENCE public.feedbacks_id_seq TO feedback_public_widget_test;
 GRANT INSERT ON public.webhook_deliveries TO feedback_public_widget_test;
 GRANT USAGE ON SEQUENCE public.webhook_deliveries_id_seq TO feedback_public_widget_test;
 
-ALTER TABLE public.projects ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.project_origins ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.feedbacks ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.project_webhooks ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.webhook_deliveries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.projects
+    ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.project_origins
+    ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.feedbacks
+    ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.project_webhooks
+    ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.webhook_deliveries
+    ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY widget_project_bootstrap ON public.projects FOR SELECT TO feedback_public_widget_test
     USING (workspace_id IS NOT NULL AND id::text = current_setting('app.widget_project_id', true));
 CREATE POLICY widget_origin_bootstrap ON public.project_origins FOR SELECT TO feedback_public_widget_test
-    USING (workspace_id IS NOT NULL AND project_id::text = current_setting('app.widget_project_id', true));
+    USING (workspace_id IS NOT NULL AND
+           project_id::text = current_setting('app.widget_project_id', true));
 CREATE POLICY widget_project_lock ON public.projects FOR ALL TO feedback_public_widget_test
     USING (workspace_id::text = current_setting('app.workspace_id', true)) WITH CHECK (false);
 CREATE POLICY widget_origin_presence ON public.project_origins FOR ALL TO feedback_public_widget_test

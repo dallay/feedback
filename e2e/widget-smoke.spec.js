@@ -1,5 +1,5 @@
-import { randomUUID } from 'node:crypto';
-import { expect, test } from '@playwright/test';
+import {randomUUID} from 'node:crypto';
+import {expect, test} from '@playwright/test';
 
 const appUrl = process.env.APP_URL ?? 'http://127.0.0.1:8000';
 const projectId = process.env.E2E_PROJECT_ID;
@@ -7,328 +7,388 @@ const allowedOrigin = 'http://127.0.0.1:4173';
 const disallowedOrigin = 'http://127.0.0.1:4174';
 
 if (!projectId) {
-    throw new Error('E2E_PROJECT_ID must be set by the synthetic database seed.');
+  throw new Error('E2E_PROJECT_ID must be set by the synthetic database seed.');
 }
 
 function hostUrl(origin, widgetProjectId = projectId, options = {}) {
-    const url = new URL('/', origin);
-    url.searchParams.set('appUrl', appUrl);
-    url.searchParams.set('projectId', widgetProjectId);
-    if (options.pagePath) {
-        url.searchParams.set('pagePath', options.pagePath);
-    }
-    if (options.routeTemplate) {
-        url.searchParams.set('routeTemplate', options.routeTemplate);
-    }
-    if (options.appVersion) {
-        url.searchParams.set('appVersion', options.appVersion);
-    }
-    return url.toString();
+  const url = new URL('/', origin);
+  url.searchParams.set('appUrl', appUrl);
+  url.searchParams.set('projectId', widgetProjectId);
+  if (options.pagePath) {
+    url.searchParams.set('pagePath', options.pagePath);
+  }
+  if (options.routeTemplate) {
+    url.searchParams.set('routeTemplate', options.routeTemplate);
+  }
+  if (options.appVersion) {
+    url.searchParams.set('appVersion', options.appVersion);
+  }
+  return url.toString();
 }
 
-test('allowed widget submissions reach the owner inbox and other origins are rejected', async ({ page }) => {
-    const allowedMessage = `Allowed widget submission ${randomUUID()}`;
-    const disallowedMessage = `Disallowed widget submission ${randomUUID()}`;
+test(
+    'allowed widget submissions reach the owner inbox and other origins are rejected',
+    async ({page}) => {
+      const allowedMessage = `Allowed widget submission ${randomUUID()}`;
+      const disallowedMessage = `Disallowed widget submission ${randomUUID()}`;
 
-    await page.addInitScript(() => window.localStorage.setItem('feedback.locale', 'en'));
-    await page.goto(
-        hostUrl(allowedOrigin, projectId, {
+      await page.addInitScript(
+          () => window.localStorage.setItem('feedback.locale', 'en'));
+      await page.goto(
+          hostUrl(allowedOrigin, projectId, {
             pagePath: '/account/123?token=private#settings',
             routeTemplate: '/account/:accountId',
             appVersion: '2.4.1',
-        }),
-    );
+          }),
+      );
 
-    const widgetToggle = page.locator('button[aria-expanded]');
-    await expect(widgetToggle).toHaveAccessibleName('Share feedback');
-    await expect(widgetToggle).toBeVisible();
-    await widgetToggle.click();
+      const widgetToggle = page.locator('button[aria-expanded]');
+      await expect(widgetToggle).toHaveAccessibleName('Share feedback');
+      await expect(widgetToggle).toBeVisible();
+      await widgetToggle.click();
 
-    const widgetFrame = page.locator('iframe[title="Share feedback"]');
-    const widget = page.frameLocator('iframe[title="Share feedback"]');
-    await expect(widgetFrame).toBeFocused();
-    await expect(widget.locator('dialog')).toBeVisible();
-    await expect(widget.getByText('Share feedback', { exact: true })).toBeVisible();
-    await widget.getByRole('combobox').click();
-    await page.keyboard.press('Escape');
-    await expect(widget.getByRole('option', { name: 'Bug', exact: true })).toBeHidden();
-    await expect(widget.locator('dialog')).toBeVisible();
-    await widget.getByRole('combobox').click();
-    await widget.getByRole('option', { name: 'Bug', exact: true }).click();
-    const contextToggle = widget.getByRole('checkbox', { name: 'Include reproduction context' });
-    await expect(contextToggle).not.toBeChecked();
-    await contextToggle.check();
-    await expect(widget.getByText('/account/:accountId', { exact: true })).toBeVisible();
-    await expect(widget.getByText('2.4.1', { exact: true })).toBeVisible();
-    await widget.getByLabel('Message').fill(allowedMessage);
+      const widgetFrame = page.locator('iframe[title="Share feedback"]');
+      const widget = page.frameLocator('iframe[title="Share feedback"]');
+      await expect(widgetFrame).toBeFocused();
+      await expect(widget.locator('dialog')).toBeVisible();
+      await expect(
+          widget.getByText('Share feedback', {exact: true})).toBeVisible();
+      await widget.getByRole('combobox').click();
+      await page.keyboard.press('Escape');
+      await expect(
+          widget.getByRole('option', {name: 'Bug', exact: true})).toBeHidden();
+      await expect(widget.locator('dialog')).toBeVisible();
+      await widget.getByRole('combobox').click();
+      await widget.getByRole('option', {name: 'Bug', exact: true}).click();
+      const contextToggle = widget.getByRole('checkbox',
+          {name: 'Include reproduction context'});
+      await expect(contextToggle).not.toBeChecked();
+      await contextToggle.check();
+      await expect(
+          widget.getByText('/account/:accountId', {exact: true})).toBeVisible();
+      await expect(widget.getByText('2.4.1', {exact: true})).toBeVisible();
+      await widget.getByLabel('Message').fill(allowedMessage);
 
-    let simulatedFailures = 0;
-    let forwardedContext;
-    await page.route(`${appUrl}/api/feedback/${projectId}`, async (route) => {
+      let simulatedFailures = 0;
+      let forwardedContext;
+      await page.route(`${appUrl}/api/feedback/${projectId}`, async (route) => {
         if (route.request().method() === 'POST' && simulatedFailures === 0) {
-            simulatedFailures += 1;
-            forwardedContext = route.request().postDataJSON().reproduction_context;
-            await route.fulfill({
-                status: 503,
-                contentType: 'application/json',
-                body: JSON.stringify({ message: 'Temporary test failure' }),
-            });
-            return;
+          simulatedFailures += 1;
+          forwardedContext = route.request().postDataJSON().reproduction_context;
+          await route.fulfill({
+            status: 503,
+            contentType: 'application/json',
+            body: JSON.stringify({message: 'Temporary test failure'}),
+          });
+          return;
         }
 
         await route.continue();
-    });
+      });
 
-    const failedSubmission = page.waitForResponse(
-        (response) =>
-            response.url() === `${appUrl}/api/feedback/${projectId}` && response.request().method() === 'POST',
-    );
-    await widget.getByRole('button', { name: 'Send feedback' }).click();
-    expect((await failedSubmission).status()).toBe(503);
-    expect(forwardedContext).toMatchObject({
+      const failedSubmission = page.waitForResponse(
+          (response) =>
+              response.url() === `${appUrl}/api/feedback/${projectId}`
+              && response.request().method() === 'POST',
+      );
+      await widget.getByRole('button', {name: 'Send feedback'}).click();
+      expect((await failedSubmission).status()).toBe(503);
+      expect(forwardedContext).toMatchObject({
         page_path: '/account/:accountId',
         app_version: '2.4.1',
-        viewport: { width: 1300, height: 700 },
-    });
-    await expect(widget.getByRole('alert')).toBeVisible();
-    await expect(widget.getByLabel('Message')).toHaveValue(allowedMessage);
-    await expect(widget.getByRole('combobox')).toHaveText('Bug');
+        viewport: {width: 1300, height: 700},
+      });
+      await expect(widget.getByRole('alert')).toBeVisible();
+      await expect(widget.getByLabel('Message')).toHaveValue(allowedMessage);
+      await expect(widget.getByRole('combobox')).toHaveText('Bug');
 
-    const submission = page.waitForResponse(
-        (response) =>
-            response.url() === `${appUrl}/api/feedback/${projectId}` && response.request().method() === 'POST',
-    );
-    await widget.getByRole('button', { name: 'Send feedback' }).click();
-    expect((await submission).status()).toBe(201);
-    await expect(widget.getByRole('status')).toContainText('Feedback received.');
-    await expect(widgetToggle).toHaveAttribute('aria-expanded', 'true');
+      const submission = page.waitForResponse(
+          (response) =>
+              response.url() === `${appUrl}/api/feedback/${projectId}`
+              && response.request().method() === 'POST',
+      );
+      await widget.getByRole('button', {name: 'Send feedback'}).click();
+      expect((await submission).status()).toBe(201);
+      await expect(widget.getByRole('status')).toContainText(
+          'Feedback received.');
+      await expect(widgetToggle).toHaveAttribute('aria-expanded', 'true');
 
-    await widget.getByLabel('Message').focus();
-    await page.keyboard.press('Escape');
-    await expect(page.locator('iframe')).toBeHidden();
-    await expect(widgetToggle).toHaveAttribute('aria-expanded', 'false');
-    await expect(widgetToggle).toBeFocused();
+      await widget.getByLabel('Message').focus();
+      await page.keyboard.press('Escape');
+      await expect(page.locator('iframe')).toBeHidden();
+      await expect(widgetToggle).toHaveAttribute('aria-expanded', 'false');
+      await expect(widgetToggle).toBeFocused();
 
-    await page.goto(`${appUrl}/login`);
-    await page.getByLabel('Email').fill('ci-owner@example.com');
-    await page.getByLabel('Password').fill('ci-e2e-password');
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL(`${appUrl}/dashboard`);
-    await expect(page.getByText(allowedMessage, { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Close tour' }).click();
-    const feedbackRow = page.getByRole('row').filter({ hasText: allowedMessage });
-    await feedbackRow.getByRole('link', { name: 'Open triage' }).click();
-    await expect(page.getByText('Reproduction context', { exact: true })).toBeVisible();
-    await expect(page.getByText('/account/:accountId', { exact: true })).toBeVisible();
-    await expect(page.getByText('2.4.1', { exact: true })).toBeVisible();
-    await expect(page.getByText('token=private')).toHaveCount(0);
-    await expect(page.getByText('/account/123', { exact: true })).toHaveCount(0);
+      await page.goto(`${appUrl}/login`);
+      await page.getByLabel('Email').fill('ci-owner@example.com');
+      await page.getByLabel('Password').fill('ci-e2e-password');
+      await page.getByRole('button', {name: 'Sign in'}).click();
+      await expect(page).toHaveURL(`${appUrl}/dashboard`);
+      await expect(page.getByText(allowedMessage, {exact: true})).toBeVisible();
+      await page.getByRole('button', {name: 'Close tour'}).click();
+      const feedbackRow = page.getByRole('row').filter(
+          {hasText: allowedMessage});
+      await feedbackRow.getByRole('link', {name: 'Open triage'}).click();
+      await expect(
+          page.getByText('Reproduction context', {exact: true})).toBeVisible();
+      await expect(
+          page.getByText('/account/:accountId', {exact: true})).toBeVisible();
+      await expect(page.getByText('2.4.1', {exact: true})).toBeVisible();
+      await expect(page.getByText('token=private')).toHaveCount(0);
+      await expect(page.getByText('/account/123', {exact: true})).toHaveCount(
+          0);
 
-    const disallowedPage = await page.context().newPage();
-    const embedResponse = disallowedPage.waitForResponse((response) =>
-        response.url().startsWith(`${appUrl}/embed/${projectId}`),
-    );
-    await disallowedPage.goto(hostUrl(disallowedOrigin));
-    expect((await embedResponse).headers()['content-security-policy']).toContain(`frame-ancestors ${allowedOrigin}`);
+      const disallowedPage = await page.context().newPage();
+      const embedResponse = disallowedPage.waitForResponse((response) =>
+          response.url().startsWith(`${appUrl}/embed/${projectId}`),
+      );
+      await disallowedPage.goto(hostUrl(disallowedOrigin));
+      expect(
+          (await embedResponse).headers()['content-security-policy']).toContain(
+          `frame-ancestors ${allowedOrigin}`);
 
-    const fetchResult = await disallowedPage.evaluate(
-        async ({ appUrl, projectId, message }) => {
+      const fetchResult = await disallowedPage.evaluate(
+          async ({appUrl, projectId, message}) => {
             try {
-                const response = await fetch(`${appUrl}/api/feedback/${projectId}`, {
+              const response = await fetch(
+                  `${appUrl}/api/feedback/${projectId}`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ message, category: 'bug' }),
-                });
-                return { outcome: 'response', status: response.status };
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({message, category: 'bug'}),
+                  });
+              return {outcome: 'response', status: response.status};
             } catch {
-                return { outcome: 'cors-blocked' };
+              return {outcome: 'cors-blocked'};
             }
-        },
-        { appUrl, projectId, message: disallowedMessage },
-    );
+          },
+          {appUrl, projectId, message: disallowedMessage},
+      );
 
-    expect(fetchResult).toEqual({ outcome: 'cors-blocked' });
+      expect(fetchResult).toEqual({outcome: 'cors-blocked'});
 
-    const rejectedPreflight = await page.request.fetch(`${appUrl}/api/feedback/${projectId}`, {
-        method: 'OPTIONS',
-        headers: {
-            Origin: disallowedOrigin,
-            'Access-Control-Request-Method': 'POST',
-            'Access-Control-Request-Headers': 'content-type',
-        },
+      const rejectedPreflight = await page.request.fetch(
+          `${appUrl}/api/feedback/${projectId}`, {
+            method: 'OPTIONS',
+            headers: {
+              Origin: disallowedOrigin,
+              'Access-Control-Request-Method': 'POST',
+              'Access-Control-Request-Headers': 'content-type',
+            },
+          });
+      expect(rejectedPreflight.status()).toBe(403);
+
+      await page.reload();
+      await expect(page.getByText(allowedMessage, {exact: true})).toBeVisible();
+      await expect(
+          page.getByText(disallowedMessage, {exact: true})).toHaveCount(0);
+      await disallowedPage.close();
     });
-    expect(rejectedPreflight.status()).toBe(403);
 
-    await page.reload();
-    await expect(page.getByText(allowedMessage, { exact: true })).toBeVisible();
-    await expect(page.getByText(disallowedMessage, { exact: true })).toHaveCount(0);
-    await disallowedPage.close();
-});
+test(
+    'legacy embeds can omit optional reproduction context and still submit text',
+    async ({page}) => {
+      const message = `Text-only widget submission ${randomUUID()}`;
 
-test('legacy embeds can omit optional reproduction context and still submit text', async ({ page }) => {
-    const message = `Text-only widget submission ${randomUUID()}`;
+      await page.addInitScript(
+          () => window.localStorage.setItem('feedback.locale', 'en'));
+      await page.goto(hostUrl(allowedOrigin));
+      await page.getByRole('button', {name: 'Share feedback'}).click();
+      const widget = page.frameLocator('iframe[title="Share feedback"]');
+      await widget.getByRole('combobox').click();
+      await widget.getByRole('option', {name: 'Bug', exact: true}).click();
 
-    await page.addInitScript(() => window.localStorage.setItem('feedback.locale', 'en'));
-    await page.goto(hostUrl(allowedOrigin));
-    await page.getByRole('button', { name: 'Share feedback' }).click();
-    const widget = page.frameLocator('iframe[title="Share feedback"]');
-    await widget.getByRole('combobox').click();
-    await widget.getByRole('option', { name: 'Bug', exact: true }).click();
+      const contextToggle = widget.getByRole('checkbox',
+          {name: 'Include reproduction context'});
+      await contextToggle.check();
+      await expect(widget.getByText('Approximate viewport',
+          {exact: true})).toBeVisible();
+      await contextToggle.uncheck();
 
-    const contextToggle = widget.getByRole('checkbox', { name: 'Include reproduction context' });
-    await contextToggle.check();
-    await expect(widget.getByText('Approximate viewport', { exact: true })).toBeVisible();
-    await contextToggle.uncheck();
+      await widget.getByLabel('Message').fill(message);
+      const request = page.waitForRequest(
+          (candidate) => candidate.url()
+              === `${appUrl}/api/feedback/${projectId}` && candidate.method()
+              === 'POST',
+      );
+      const response = page.waitForResponse(
+          (candidate) =>
+              candidate.url() === `${appUrl}/api/feedback/${projectId}`
+              && candidate.request().method() === 'POST',
+      );
+      await widget.getByRole('button', {name: 'Send feedback'}).click();
 
-    await widget.getByLabel('Message').fill(message);
-    const request = page.waitForRequest(
-        (candidate) => candidate.url() === `${appUrl}/api/feedback/${projectId}` && candidate.method() === 'POST',
-    );
-    const response = page.waitForResponse(
-        (candidate) =>
-            candidate.url() === `${appUrl}/api/feedback/${projectId}` && candidate.request().method() === 'POST',
-    );
-    await widget.getByRole('button', { name: 'Send feedback' }).click();
+      expect((await response).status()).toBe(201);
+      expect((await request).postDataJSON()).not.toHaveProperty(
+          'reproduction_context');
+    });
 
-    expect((await response).status()).toBe(201);
-    expect((await request).postDataJSON()).not.toHaveProperty('reproduction_context');
-});
+test('owner guided tour keeps its popover within a mobile viewport',
+    async ({page}) => {
+      await page.addInitScript(
+          () => window.localStorage.setItem('feedback.locale', 'en'));
+      await page.goto(`${appUrl}/login`);
+      await page.getByLabel('Email').fill('ci-owner@example.com');
+      await page.getByLabel('Password').fill('ci-e2e-password');
+      await page.getByRole('button', {name: 'Sign in'}).click();
+      await expect(page).toHaveURL(`${appUrl}/dashboard`);
 
-test('owner guided tour keeps its popover within a mobile viewport', async ({ page }) => {
-    await page.addInitScript(() => window.localStorage.setItem('feedback.locale', 'en'));
-    await page.goto(`${appUrl}/login`);
-    await page.getByLabel('Email').fill('ci-owner@example.com');
-    await page.getByLabel('Password').fill('ci-e2e-password');
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL(`${appUrl}/dashboard`);
+      const popover = page.locator('.driver-popover');
+      await expect(popover).toBeVisible();
+      await page.locator('.driver-popover-next-btn').click();
+      await expect(page).toHaveURL(/\/projects$/);
+      await page.locator('.driver-popover-next-btn').click();
+      await expect(page).toHaveURL(/\/projects\/\d+$/);
+      await expect(popover).toContainText('Set up the widget');
+      await page.setViewportSize({width: 390, height: 844});
+      await expect
+          .poll(async () =>
+              popover.evaluate((element) => {
+                const {left, right} = element.getBoundingClientRect();
 
-    const popover = page.locator('.driver-popover');
-    await expect(popover).toBeVisible();
-    await page.locator('.driver-popover-next-btn').click();
-    await expect(page).toHaveURL(/\/projects$/);
-    await page.locator('.driver-popover-next-btn').click();
-    await expect(page).toHaveURL(/\/projects\/\d+$/);
-    await expect(popover).toContainText('Set up the widget');
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect
-        .poll(async () =>
-            popover.evaluate((element) => {
-                const { left, right } = element.getBoundingClientRect();
+                return left >= 0 && right
+                    <= document.documentElement.clientWidth;
+              }),
+          )
+          .toBe(true);
+    });
 
-                return left >= 0 && right <= document.documentElement.clientWidth;
-            }),
-        )
-        .toBe(true);
-});
+test(
+    'owner triage does not offer a reply shortcut for an address without consent',
+    async ({page}) => {
+      const message = `Email without reply consent ${randomUUID()}`;
+      const email = 'no-consent@example.com';
 
-test('owner triage does not offer a reply shortcut for an address without consent', async ({ page }) => {
-    const message = `Email without reply consent ${randomUUID()}`;
-    const email = 'no-consent@example.com';
+      await page.addInitScript(
+          () => window.localStorage.setItem('feedback.locale', 'en'));
+      await page.goto(hostUrl(allowedOrigin));
+      await page.getByRole('button', {name: 'Share feedback'}).click();
+      const widget = page.frameLocator('iframe[title="Share feedback"]');
+      await expect(widget.getByRole('checkbox',
+          {name: 'I would like a reply by email.'})).not.toBeChecked();
+      await widget.getByRole('combobox').click();
+      await widget.getByRole('option', {name: 'Bug', exact: true}).click();
+      await widget.getByLabel('Message').fill(message);
+      await widget.getByRole('textbox', {name: 'Email (optional)'}).fill(email);
+      const submission = page.waitForResponse(
+          (response) =>
+              response.url() === `${appUrl}/api/feedback/${projectId}`
+              && response.request().method() === 'POST',
+      );
+      await widget.getByRole('button', {name: 'Send feedback'}).click();
+      expect((await submission).status()).toBe(201);
 
-    await page.addInitScript(() => window.localStorage.setItem('feedback.locale', 'en'));
-    await page.goto(hostUrl(allowedOrigin));
-    await page.getByRole('button', { name: 'Share feedback' }).click();
-    const widget = page.frameLocator('iframe[title="Share feedback"]');
-    await expect(widget.getByRole('checkbox', { name: 'I would like a reply by email.' })).not.toBeChecked();
-    await widget.getByRole('combobox').click();
-    await widget.getByRole('option', { name: 'Bug', exact: true }).click();
-    await widget.getByLabel('Message').fill(message);
-    await widget.getByRole('textbox', { name: 'Email (optional)' }).fill(email);
-    const submission = page.waitForResponse(
-        (response) =>
-            response.url() === `${appUrl}/api/feedback/${projectId}` && response.request().method() === 'POST',
-    );
-    await widget.getByRole('button', { name: 'Send feedback' }).click();
-    expect((await submission).status()).toBe(201);
+      await page.goto(`${appUrl}/login`);
+      await page.getByLabel('Email').fill('ci-owner@example.com');
+      await page.getByLabel('Password').fill('ci-e2e-password');
+      await page.getByRole('button', {name: 'Sign in'}).click();
+      await expect(page).toHaveURL(`${appUrl}/dashboard`);
+      const closeTour = page.getByRole('button', {name: 'Close tour'});
+      await expect(closeTour).toBeVisible();
+      await closeTour.click();
 
-    await page.goto(`${appUrl}/login`);
-    await page.getByLabel('Email').fill('ci-owner@example.com');
-    await page.getByLabel('Password').fill('ci-e2e-password');
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL(`${appUrl}/dashboard`);
-    const closeTour = page.getByRole('button', { name: 'Close tour' });
-    await expect(closeTour).toBeVisible();
-    await closeTour.click();
+      const feedbackRow = page.getByRole('row').filter({hasText: message});
+      await expect(feedbackRow).toBeVisible();
+      await expect(
+          feedbackRow.getByRole('link', {name: 'Reply by email'})).toHaveCount(
+          0);
+      await feedbackRow.getByRole('link', {name: 'Open triage'}).click();
+      await expect(
+          page.getByRole('textbox', {name: 'Private note'})).toBeVisible();
+      await expect(page.getByRole('textbox',
+          {name: 'GitHub or Linear issue URL'})).toBeVisible();
+      await expect(
+          page.getByRole('button', {name: 'Preview reply'})).toHaveCount(0);
+    });
 
-    const feedbackRow = page.getByRole('row').filter({ hasText: message });
-    await expect(feedbackRow).toBeVisible();
-    await expect(feedbackRow.getByRole('link', { name: 'Reply by email' })).toHaveCount(0);
-    await feedbackRow.getByRole('link', { name: 'Open triage' }).click();
-    await expect(page.getByRole('textbox', { name: 'Private note' })).toBeVisible();
-    await expect(page.getByRole('textbox', { name: 'GitHub or Linear issue URL' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Preview reply' })).toHaveCount(0);
-});
+test(
+    'owner can create a project, install the widget, and verify first feedback',
+    async ({page}) => {
+      const projectName = `Project setup ${randomUUID()}`;
+      const feedbackMessage = `First setup feedback ${randomUUID()}`;
 
-test('owner can create a project, install the widget, and verify first feedback', async ({ page }) => {
-    const projectName = `Project setup ${randomUUID()}`;
-    const feedbackMessage = `First setup feedback ${randomUUID()}`;
+      await page.addInitScript(
+          () => window.localStorage.setItem('feedback.locale', 'en'));
+      await page.goto(`${appUrl}/login`);
+      await page.getByLabel('Email').fill('ci-owner@example.com');
+      await page.getByLabel('Password').fill('ci-e2e-password');
+      await page.getByRole('button', {name: 'Sign in'}).click();
+      await expect(page).toHaveURL(`${appUrl}/dashboard`);
 
-    await page.addInitScript(() => window.localStorage.setItem('feedback.locale', 'en'));
-    await page.goto(`${appUrl}/login`);
-    await page.getByLabel('Email').fill('ci-owner@example.com');
-    await page.getByLabel('Password').fill('ci-e2e-password');
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL(`${appUrl}/dashboard`);
+      await page.goto(`${appUrl}/projects`);
+      await expect(
+          page.getByRole('link', {name: 'Margindrop'})).toHaveAttribute('href',
+          '/dashboard');
+      await page.getByLabel('Project name').fill(projectName);
+      const originField = page.getByLabel('Website origin');
+      await originField.fill(`${allowedOrigin}/store`);
+      await page.getByRole('button', {name: 'Create project'}).click();
+      await expect(originField).toHaveAttribute('aria-invalid', 'true');
+      await expect(originField).toBeFocused();
+      await expect(page.getByLabel('Project name')).toHaveValue(projectName);
 
-    await page.goto(`${appUrl}/projects`);
-    await expect(page.getByRole('link', { name: 'Margindrop' })).toHaveAttribute('href', '/dashboard');
-    await page.getByLabel('Project name').fill(projectName);
-    const originField = page.getByLabel('Website origin');
-    await originField.fill(`${allowedOrigin}/store`);
-    await page.getByRole('button', { name: 'Create project' }).click();
-    await expect(originField).toHaveAttribute('aria-invalid', 'true');
-    await expect(originField).toBeFocused();
-    await expect(page.getByLabel('Project name')).toHaveValue(projectName);
+      await originField.fill(allowedOrigin);
+      await page.getByRole('button', {name: 'Create project'}).click();
+      await expect(page).toHaveURL(/\/projects\/\d+$/);
+      const newProjectId = page.url().split('/').at(-1);
 
-    await originField.fill(allowedOrigin);
-    await page.getByRole('button', { name: 'Create project' }).click();
-    await expect(page).toHaveURL(/\/projects\/\d+$/);
-    const newProjectId = page.url().split('/').at(-1);
+      await expect(page.getByRole('heading',
+          {name: 'Set up the feedback widget', level: 2})).toBeVisible();
+      await expect(page.getByRole('heading',
+          {name: '1. Authorize your website', level: 3})).toBeVisible();
+      await expect(page.getByRole('heading',
+          {name: '2. Install the widget', level: 3})).toBeVisible();
+      await expect(page.getByRole('heading',
+          {name: '3. Verify the widget', level: 3})).toBeVisible();
+      await expect(
+          page.getByText('Origin authorized', {exact: true})).toBeVisible();
+      await expect(
+          page.getByText('Not detected yet.', {exact: true})).toBeVisible();
+      await expect(page.getByText('No feedback received yet.',
+          {exact: true})).toBeVisible();
+      await expect(page.locator('pre code')).toContainText(
+          `data-project-id="${newProjectId}"`);
 
-    await expect(page.getByRole('heading', { name: 'Set up the feedback widget', level: 2 })).toBeVisible();
-    await expect(page.getByRole('heading', { name: '1. Authorize your website', level: 3 })).toBeVisible();
-    await expect(page.getByRole('heading', { name: '2. Install the widget', level: 3 })).toBeVisible();
-    await expect(page.getByRole('heading', { name: '3. Verify the widget', level: 3 })).toBeVisible();
-    await expect(page.getByText('Origin authorized', { exact: true })).toBeVisible();
-    await expect(page.getByText('Not detected yet.', { exact: true })).toBeVisible();
-    await expect(page.getByText('No feedback received yet.', { exact: true })).toBeVisible();
-    await expect(page.locator('pre code')).toContainText(`data-project-id="${newProjectId}"`);
+      await page.setViewportSize({width: 1440, height: 900});
+      await page.screenshot(
+          {path: 'tmp/plans/margindrop-onboarding-1440.png', fullPage: true});
+      await page.setViewportSize({width: 390, height: 844});
+      expect(await page.evaluate(
+          () => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      await page.screenshot(
+          {path: 'tmp/plans/margindrop-onboarding-390.png', fullPage: true});
 
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.screenshot({ path: 'tmp/plans/margindrop-onboarding-1440.png', fullPage: true });
-    await page.setViewportSize({ width: 390, height: 844 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-    await page.screenshot({ path: 'tmp/plans/margindrop-onboarding-390.png', fullPage: true });
+      const websiteLink = page.getByRole('link', {name: 'Open website'});
+      await expect(websiteLink).toHaveAttribute('href', allowedOrigin);
+      await expect(websiteLink).toHaveAttribute('target', '_blank');
+      const websitePage = await page.context().newPage();
+      const presenceResponse = websitePage.waitForResponse(
+          (response) =>
+              response.url() === `${appUrl}/api/widget-presence/${newProjectId}`
+              &&
+              response.request().method() === 'POST',
+      );
+      await websitePage.goto(hostUrl(allowedOrigin, newProjectId));
+      expect((await presenceResponse).status()).toBe(204);
+      await websitePage.waitForLoadState();
 
-    const websiteLink = page.getByRole('link', { name: 'Open website' });
-    await expect(websiteLink).toHaveAttribute('href', allowedOrigin);
-    await expect(websiteLink).toHaveAttribute('target', '_blank');
-    const websitePage = await page.context().newPage();
-    const presenceResponse = websitePage.waitForResponse(
-        (response) =>
-            response.url() === `${appUrl}/api/widget-presence/${newProjectId}` &&
-            response.request().method() === 'POST',
-    );
-    await websitePage.goto(hostUrl(allowedOrigin, newProjectId));
-    expect((await presenceResponse).status()).toBe(204);
-    await websitePage.waitForLoadState();
+      await page.getByRole('button', {name: 'Refresh status'}).click();
+      await expect(page.getByText('Last detected at')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Refresh status' }).click();
-    await expect(page.getByText('Last detected at')).toBeVisible();
+      await websitePage.getByRole('button', {name: 'Share feedback'}).click();
+      const widget = websitePage.frameLocator('iframe[title="Share feedback"]');
+      await widget.getByRole('combobox').click();
+      await widget.getByRole('option', {name: 'Question', exact: true}).click();
+      await widget.getByLabel('Message').fill(feedbackMessage);
+      const submission = websitePage.waitForResponse(
+          (response) =>
+              response.url() === `${appUrl}/api/feedback/${newProjectId}`
+              && response.request().method() === 'POST',
+      );
+      await widget.getByRole('button', {name: 'Send feedback'}).click();
+      expect((await submission).status()).toBe(201);
 
-    await websitePage.getByRole('button', { name: 'Share feedback' }).click();
-    const widget = websitePage.frameLocator('iframe[title="Share feedback"]');
-    await widget.getByRole('combobox').click();
-    await widget.getByRole('option', { name: 'Question', exact: true }).click();
-    await widget.getByLabel('Message').fill(feedbackMessage);
-    const submission = websitePage.waitForResponse(
-        (response) =>
-            response.url() === `${appUrl}/api/feedback/${newProjectId}` && response.request().method() === 'POST',
-    );
-    await widget.getByRole('button', { name: 'Send feedback' }).click();
-    expect((await submission).status()).toBe(201);
-
-    await page.getByRole('button', { name: 'Refresh status' }).click();
-    await expect(page.getByText('First feedback received.', { exact: true })).toBeVisible();
-    await websitePage.close();
-});
+      await page.getByRole('button', {name: 'Refresh status'}).click();
+      await expect(page.getByText('First feedback received.',
+          {exact: true})).toBeVisible();
+      await websitePage.close();
+    });

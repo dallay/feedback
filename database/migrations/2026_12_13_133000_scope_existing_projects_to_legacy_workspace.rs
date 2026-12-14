@@ -2,11 +2,17 @@ use laravel::db::Transaction;
 
 pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     let users = tx.query("select id from users order by id limit 2").select().await?;
-    let has_projects = tx.query("select id from projects limit 1").select_one().await?.is_some();
+    let has_projects = tx
+        .query("select id from projects limit 1")
+        .select_one()
+        .await?
+        .is_some();
     if users.len() > 1 || (users.is_empty() && has_projects) {
         return Err(laravel::Error::new(
             500,
-            std::io::Error::other("Cannot infer the legacy Margindrop owner; resolve workspace ownership before migrating."),
+            std::io::Error::other(
+                "Cannot infer the legacy Margindrop owner; resolve workspace ownership before migrating.",
+            ),
         ));
     }
 

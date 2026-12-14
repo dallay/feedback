@@ -69,9 +69,9 @@ function createProject(): void {
                                     :aria-invalid="Boolean(form.errors.name)"
                                     @update:model-value="updateName"
                                 />
-                                <FieldError v-if="form.errors.name">{{
-                                    translateFieldError('projectName')
-                                }}</FieldError>
+                                <FieldError v-if="form.errors.name"
+                                    >{{ translateFieldError('projectName') }}
+                                </FieldError>
                             </Field>
                             <Field :data-invalid="form.errors.origin ? 'true' : undefined">
                                 <label

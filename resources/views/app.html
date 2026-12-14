@@ -1,59 +1,60 @@
 <!DOCTYPE html>
 <html lang="en" data-page-component="{{ page.component }}">
-    <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta name="color-scheme" content="light dark">
-        {% if page.component != 'Widget' %}
-        <meta name="theme-color" content="#172821">
-        <meta name="application-name" content="Margindrop">
-        <link rel="icon" href="/favicon.ico" sizes="any">
-        <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-        <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
-        <link rel="manifest" href="/manifest.webmanifest">
-        {% endif %}
-        <script>
-            (() => {
-                const root = document.documentElement;
-                const colorScheme = document.querySelector('meta[name="color-scheme"]');
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  {% if page.component != 'Widget' %}
+  <meta name="theme-color" content="#172821">
+  <meta name="application-name" content="Margindrop">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  {% endif %}
+  <script>
+    (() => {
+      const root = document.documentElement;
+      const colorScheme = document.querySelector('meta[name="color-scheme"]');
 
-                if (!colorScheme) {
-                    return;
-                }
+      if (!colorScheme) {
+        return;
+      }
 
-                if (root.dataset.pageComponent === 'Widget') {
-                    colorScheme.content = 'light';
-                    return;
-                }
+      if (root.dataset.pageComponent === 'Widget') {
+        colorScheme.content = 'light';
+        return;
+      }
 
-                let savedMode = null;
+      let savedMode = null;
 
-                try {
-                    savedMode = window.localStorage.getItem('feedback.theme');
-                } catch {
-                    // CSS and matchMedia provide the system preference when storage is unavailable.
-                }
+      try {
+        savedMode = window.localStorage.getItem('feedback.theme');
+      } catch {
+        // CSS and matchMedia provide the system preference when storage is unavailable.
+      }
 
-                const mode = savedMode === 'light' || savedMode === 'dark' ? savedMode : 'system';
-                const systemPrefersDark =
-                    typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches;
-                const resolvedMode = mode === 'system' ? (systemPrefersDark ? 'dark' : 'light') : mode;
-                root.classList.toggle('dark', resolvedMode === 'dark');
+      const mode = savedMode === 'light' || savedMode === 'dark' ? savedMode : 'system';
+      const systemPrefersDark =
+          typeof window.matchMedia === 'function' && window.matchMedia(
+              '(prefers-color-scheme: dark)').matches;
+      const resolvedMode = mode === 'system' ? (systemPrefersDark ? 'dark' : 'light') : mode;
+      root.classList.toggle('dark', resolvedMode === 'dark');
 
-                if (mode === 'system') {
-                    delete root.dataset.theme;
-                    colorScheme.content = 'light dark';
-                    return;
-                }
+      if (mode === 'system') {
+        delete root.dataset.theme;
+        colorScheme.content = 'light dark';
+        return;
+      }
 
-                root.dataset.theme = mode;
-                colorScheme.content = mode;
-            })();
-        </script>
-        {{ vite("resources/js/app.ts", "resources/js/pages/" ~ page.component ~ ".vue") }}
-        {{ inertia_head }}
-    </head>
-    <body class="antialiased">
-        {{ inertia }}
-    </body>
+      root.dataset.theme = mode;
+      colorScheme.content = mode;
+    })();
+  </script>
+  {{ vite("resources/js/app.ts", "resources/js/pages/" ~ page.component ~ ".vue") }}
+  {{ inertia_head }}
+</head>
+<body class="antialiased">
+{{ inertia }}
+</body>
 </html>

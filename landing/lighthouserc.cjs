@@ -9,23 +9,23 @@ module.exports = {
       assertions: {
         "categories:performance": [
           "error",
-          { minScore: 0.95, aggregationMethod: "median" },
+          {minScore: 0.95, aggregationMethod: "median"},
         ],
         "categories:accessibility": [
           "error",
-          { minScore: 1, aggregationMethod: "pessimistic" },
+          {minScore: 1, aggregationMethod: "pessimistic"},
         ],
         "categories:best-practices": [
           "error",
-          { minScore: 1, aggregationMethod: "pessimistic" },
+          {minScore: 1, aggregationMethod: "pessimistic"},
         ],
         "categories:seo": [
           "error",
-          { minScore: 1, aggregationMethod: "pessimistic" },
+          {minScore: 1, aggregationMethod: "pessimistic"},
         ],
         "cumulative-layout-shift": [
           "error",
-          { maxNumericValue: 0.02, aggregationMethod: "median" },
+          {maxNumericValue: 0.02, aggregationMethod: "median"},
         ],
       },
     },
