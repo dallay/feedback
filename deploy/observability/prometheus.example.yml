@@ -1,0 +1,21 @@
+global:
+    scrape_interval: 15s
+    evaluation_interval: 15s
+
+rule_files:
+    - alerts.yml
+
+scrape_configs:
+    - job_name: margindrop-web
+      metrics_path: /metrics
+      scrape_timeout: 5s
+      authorization:
+          type: Bearer
+          credentials_file: /run/secrets/margindrop_metrics_token
+      dns_sd_configs:
+          # Attach the collector to the existing internal overlay. Use the real
+          # Swarm service name, not the VIP or the public domain.
+          - names: [tasks.example-margindrop_web]
+            type: A
+            port: 8000
+            refresh_interval: 30s

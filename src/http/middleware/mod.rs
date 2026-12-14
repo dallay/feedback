@@ -1,3 +1,5 @@
+pub(crate) mod observability;
+
 mod handle_inertia_requests;
 
 use laravel::http::{
