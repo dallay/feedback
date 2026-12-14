@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed, ref } from 'vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -11,8 +11,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { replyFailureCallbacks } from './reply-submission';
 import {
-    FEEDBACK_STATUS,
     FEEDBACK_REPLY_STATUS,
+    FEEDBACK_STATUS,
     type FeedbackCategory,
     type FeedbackMessage,
     type FeedbackNote,
@@ -202,11 +202,11 @@ function categoryLabel(category: FeedbackCategory | null): string {
 
 <template>
     <AppLayout
-        :title="t('feedback.triageTitle')"
         :description="`${props.projectName} · ${t('feedback.privateDetails')}`"
+        :title="t('feedback.triageTitle')"
     >
         <div class="flex flex-col gap-6">
-            <Button as-child variant="ghost" class="w-fit px-0">
+            <Button as-child class="w-fit px-0" variant="ghost">
                 <Link :href="workspacePath(`/projects/${props.feedback.project_id}`)"
                     >{{ t('feedback.backToProject') }}
                 </Link>
@@ -234,11 +234,11 @@ function categoryLabel(category: FeedbackCategory | null): string {
                 </CardContent>
                 <CardFooter class="flex flex-wrap items-center justify-between gap-3">
                     <ToggleGroup
+                        :aria-label="`${t('feedback.statusFor')} ${props.feedback.id}`"
+                        :model-value="props.feedback.status"
+                        size="sm"
                         type="single"
                         variant="outline"
-                        size="sm"
-                        :model-value="props.feedback.status"
-                        :aria-label="`${t('feedback.statusFor')} ${props.feedback.id}`"
                         @update:model-value="updateStatus"
                     >
                         <ToggleGroupItem :value="FEEDBACK_STATUS.New">{{ t('status.new') }}</ToggleGroupItem>
@@ -314,9 +314,9 @@ function categoryLabel(category: FeedbackCategory | null): string {
                             <p class="whitespace-pre-wrap break-words text-sm leading-6">{{ related.message }}</p>
                             <Button
                                 v-if="isCanonicalFeedback"
+                                class="w-fit"
                                 type="button"
                                 variant="ghost"
-                                class="w-fit"
                                 @click="unlinkDuplicate(related.id)"
                             >
                                 {{ t('feedback.unlinkDuplicate') }}
@@ -330,17 +330,17 @@ function categoryLabel(category: FeedbackCategory | null): string {
                                 <FieldLabel for="related-feedback-id">{{ t('feedback.duplicateIdLabel') }} </FieldLabel>
                                 <Input
                                     id="related-feedback-id"
-                                    :aria-label="t('feedback.duplicateIdLabel')"
                                     v-model="duplicateForm.related_feedback_id"
-                                    type="number"
-                                    min="1"
-                                    required
-                                    :aria-invalid="Boolean(duplicateForm.errors.related_feedback_id)"
                                     :aria-describedby="
                                         duplicateForm.errors.related_feedback_id
                                             ? 'related-feedback-id-error'
                                             : undefined
                                     "
+                                    :aria-invalid="Boolean(duplicateForm.errors.related_feedback_id)"
+                                    :aria-label="t('feedback.duplicateIdLabel')"
+                                    min="1"
+                                    required
+                                    type="number"
                                 />
                                 <FieldError
                                     v-if="duplicateForm.errors.related_feedback_id"
@@ -350,7 +350,7 @@ function categoryLabel(category: FeedbackCategory | null): string {
                                 </FieldError>
                             </Field>
                         </FieldGroup>
-                        <Button type="submit" variant="outline" :disabled="duplicateForm.processing">
+                        <Button :disabled="duplicateForm.processing" type="submit" variant="outline">
                             {{ t('feedback.linkDuplicate') }}
                         </Button>
                     </form>
@@ -381,9 +381,9 @@ function categoryLabel(category: FeedbackCategory | null): string {
                     <form
                         v-if="props.canReply"
                         :action="replyUrl"
-                        method="post"
                         aria-labelledby="feedback-reply-title"
                         class="flex flex-col gap-4"
+                        method="post"
                         @submit.prevent="previewReply"
                     >
                         <FieldGroup>
@@ -391,14 +391,14 @@ function categoryLabel(category: FeedbackCategory | null): string {
                                 <FieldLabel for="feedback-reply-body">{{ t('feedback.replyBody') }}</FieldLabel>
                                 <Textarea
                                     id="feedback-reply-body"
-                                    :aria-label="t('feedback.replyBody')"
                                     v-model="replyForm.body"
+                                    :aria-describedby="replyBodyError ? 'feedback-reply-body-error' : undefined"
+                                    :aria-invalid="Boolean(replyBodyError)"
+                                    :aria-label="t('feedback.replyBody')"
+                                    :placeholder="t('feedback.replyBodyPlaceholder')"
+                                    maxlength="2000"
                                     name="body"
                                     required
-                                    maxlength="2000"
-                                    :placeholder="t('feedback.replyBodyPlaceholder')"
-                                    :aria-invalid="Boolean(replyBodyError)"
-                                    :aria-describedby="replyBodyError ? 'feedback-reply-body-error' : undefined"
                                     @update:model-value="clearReplyPreview"
                                 />
                                 <FieldError v-if="replyBodyError" id="feedback-reply-body-error" role="alert">
@@ -406,8 +406,8 @@ function categoryLabel(category: FeedbackCategory | null): string {
                                 </FieldError>
                             </Field>
                         </FieldGroup>
-                        <input type="hidden" name="idempotency_key" :value="replyForm.idempotency_key" />
-                        <Button type="submit" variant="outline" :disabled="replyForm.processing">
+                        <input :value="replyForm.idempotency_key" name="idempotency_key" type="hidden" />
+                        <Button :disabled="replyForm.processing" type="submit" variant="outline">
                             {{ t('feedback.replyPreviewAction') }}
                         </Button>
                     </form>
@@ -435,7 +435,7 @@ function categoryLabel(category: FeedbackCategory | null): string {
                             </div>
                         </dl>
                         <p class="whitespace-pre-wrap break-words leading-6">{{ replyPreview }}</p>
-                        <Button type="button" :disabled="replyForm.processing" @click="sendReply">
+                        <Button :disabled="replyForm.processing" type="button" @click="sendReply">
                             {{ replyForm.processing ? t('feedback.replySending') : t('feedback.replySend') }}
                         </Button>
                     </section>
@@ -482,16 +482,16 @@ function categoryLabel(category: FeedbackCategory | null): string {
                                     <FieldLabel for="private-note">{{ t('feedback.noteLabel') }}</FieldLabel>
                                     <Textarea
                                         id="private-note"
-                                        :aria-label="t('feedback.noteLabel')"
                                         v-model="noteForm.body"
-                                        required
-                                        maxlength="2000"
                                         :aria-invalid="Boolean(noteForm.errors.body)"
+                                        :aria-label="t('feedback.noteLabel')"
+                                        maxlength="2000"
+                                        required
                                     />
                                     <FieldError v-if="noteForm.errors.body">{{ noteForm.errors.body }}</FieldError>
                                 </Field>
                             </FieldGroup>
-                            <Button type="submit" :disabled="noteForm.processing">
+                            <Button :disabled="noteForm.processing" type="submit">
                                 {{ t('feedback.saveNote') }}
                             </Button>
                         </form>
@@ -509,26 +509,26 @@ function categoryLabel(category: FeedbackCategory | null): string {
                                     <FieldLabel for="issue-link">{{ t('feedback.issueUrlLabel') }}</FieldLabel>
                                     <Input
                                         id="issue-link"
-                                        :aria-label="t('feedback.issueUrlLabel')"
                                         v-model="issueLinkForm.external_issue_url"
-                                        type="url"
-                                        maxlength="512"
                                         :aria-invalid="Boolean(issueLinkForm.errors.external_issue_url)"
+                                        :aria-label="t('feedback.issueUrlLabel')"
+                                        maxlength="512"
+                                        type="url"
                                     />
                                     <FieldError v-if="issueLinkForm.errors.external_issue_url">
                                         {{ issueLinkForm.errors.external_issue_url }}
                                     </FieldError>
                                 </Field>
                             </FieldGroup>
-                            <Button type="submit" variant="outline" :disabled="issueLinkForm.processing">
+                            <Button :disabled="issueLinkForm.processing" type="submit" variant="outline">
                                 {{ t('feedback.saveIssueLink') }}
                             </Button>
                             <a
                                 v-if="props.feedback.external_issue_url"
                                 :href="props.feedback.external_issue_url"
-                                target="_blank"
-                                rel="noopener noreferrer"
                                 class="break-all text-sm text-primary underline underline-offset-4"
+                                rel="noopener noreferrer"
+                                target="_blank"
                             >
                                 {{ props.feedback.external_issue_url }}
                             </a>
@@ -537,7 +537,7 @@ function categoryLabel(category: FeedbackCategory | null): string {
                 </Card>
             </section>
 
-            <section class="flex flex-col gap-4" aria-labelledby="triage-timeline-title">
+            <section aria-labelledby="triage-timeline-title" class="flex flex-col gap-4">
                 <h2 id="triage-timeline-title" class="text-lg font-medium">{{ t('feedback.timeline') }}</h2>
                 <p v-if="timeline.length === 0" class="text-sm text-muted-foreground">
                     {{ t('feedback.timelineEmpty') }}

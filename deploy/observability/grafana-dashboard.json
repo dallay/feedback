@@ -11,10 +11,7 @@
     "id": null,
     "uid": "margindrop-operations",
     "title": "Margindrop · Operations",
-    "tags": [
-        "margindrop",
-        "operations"
-    ],
+    "tags": ["margindrop", "operations"],
     "schemaVersion": 39,
     "version": 1,
     "timezone": "browser",

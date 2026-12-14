@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { Link, router } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import { Badge, type BadgeVariants } from '@/components/ui/badge';
@@ -124,11 +124,11 @@ function categoryLabel(category: FeedbackCategory | null): string {
                         <div class="flex flex-col items-start gap-2">
                             <Badge :variant="statusVariant(message.status)">{{ statusLabel(message.status) }} </Badge>
                             <ToggleGroup
+                                :aria-label="`${t('feedback.statusFor')} ${message.id}`"
+                                :model-value="message.status"
+                                size="sm"
                                 type="single"
                                 variant="outline"
-                                size="sm"
-                                :model-value="message.status"
-                                :aria-label="`${t('feedback.statusFor')} ${message.id}`"
                                 @update:model-value="updateStatus(message.id, $event)"
                             >
                                 <ToggleGroupItem :value="FEEDBACK_STATUS.New">{{ t('status.new') }} </ToggleGroupItem>
@@ -145,10 +145,10 @@ function categoryLabel(category: FeedbackCategory | null): string {
                         {{ message.project_id }}
                     </TableCell>
                     <TableCell class="align-top">
-                        <Button as-child variant="ghost" size="sm">
+                        <Button as-child size="sm" variant="ghost">
                             <Link
-                                :href="workspacePath(`/projects/${message.project_id}/feedback/${message.id}`)"
                                 :aria-label="`${t('feedback.openTriage')}: ${message.id}`"
+                                :href="workspacePath(`/projects/${message.project_id}/feedback/${message.id}`)"
                             >
                                 {{ t('feedback.openTriage') }}
                             </Link>
@@ -160,21 +160,22 @@ function categoryLabel(category: FeedbackCategory | null): string {
     </section>
     <nav
         v-if="pagination.lastPage > 1"
-        class="flex flex-wrap items-center justify-between gap-3"
         :aria-label="t('feedback.pagination')"
+        class="flex flex-wrap items-center justify-between gap-3"
     >
         <p class="text-sm text-muted-foreground">
-            {{ t('feedback.page') }} {{ pagination.currentPage }} {{ t('feedback.of') }} {{ pagination.lastPage }}
+            {{ t('feedback.page') }} {{ pagination.currentPage }} {{ t('feedback.of') }}
+            {{ pagination.lastPage }}
         </p>
         <div class="flex items-center gap-2">
-            <Button v-if="pagination.previousUrl" as-child variant="outline" size="sm">
+            <Button v-if="pagination.previousUrl" as-child size="sm" variant="outline">
                 <Link :href="pagination.previousUrl">{{ t('feedback.previousPage') }}</Link>
             </Button>
-            <Button v-else variant="outline" size="sm" disabled>{{ t('feedback.previousPage') }}</Button>
-            <Button v-if="pagination.nextUrl" as-child variant="outline" size="sm">
+            <Button v-else disabled size="sm" variant="outline">{{ t('feedback.previousPage') }}</Button>
+            <Button v-if="pagination.nextUrl" as-child size="sm" variant="outline">
                 <Link :href="pagination.nextUrl">{{ t('feedback.nextPage') }}</Link>
             </Button>
-            <Button v-else variant="outline" size="sm" disabled>{{ t('feedback.nextPage') }}</Button>
+            <Button v-else disabled size="sm" variant="outline">{{ t('feedback.nextPage') }}</Button>
         </div>
     </nav>
 </template>

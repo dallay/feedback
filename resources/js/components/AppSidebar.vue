@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { computed } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import { FolderKanban, Inbox } from '@lucide/vue';
@@ -33,7 +33,6 @@ const projectsAreActive = computed(
             <ul v-if="!choosingWorkspace" class="grid grid-cols-2 gap-2 md:flex md:flex-col">
                 <li>
                     <Link
-                        :href="workspacePath('/dashboard')"
                         :aria-current="inboxIsActive ? 'page' : undefined"
                         :class="[
                             'flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors',
@@ -41,6 +40,7 @@ const projectsAreActive = computed(
                                 ? 'bg-accent font-medium text-accent-foreground'
                                 : 'text-muted-foreground hover:bg-accent/70 hover:text-foreground',
                         ]"
+                        :href="workspacePath('/dashboard')"
                     >
                         <Inbox aria-hidden="true" />
                         <span>{{ t('nav.inbox') }}</span>
@@ -48,7 +48,6 @@ const projectsAreActive = computed(
                 </li>
                 <li>
                     <Link
-                        :href="workspacePath('/projects')"
                         :aria-current="projectsAreActive ? 'page' : undefined"
                         :class="[
                             'flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors',
@@ -56,6 +55,7 @@ const projectsAreActive = computed(
                                 ? 'bg-accent font-medium text-accent-foreground'
                                 : 'text-muted-foreground hover:bg-accent/70 hover:text-foreground',
                         ]"
+                        :href="workspacePath('/projects')"
                     >
                         <FolderKanban aria-hidden="true" />
                         <span>{{ t('nav.projects') }}</span>
@@ -63,9 +63,9 @@ const projectsAreActive = computed(
                 </li>
             </ul>
             <Link
-                href="/workspaces"
-                class="mt-2 flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
                 :aria-current="choosingWorkspace ? 'page' : undefined"
+                class="mt-2 flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+                href="/workspaces"
             >
                 {{ t('workspaces.title') }}
             </Link>

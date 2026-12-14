@@ -15,7 +15,7 @@ tests:
           - eval_time: 5m
             alertname: MargindropWebReplicasMissing
             exp_alerts:
-                - exp_labels: {severity: warning}
+                - exp_labels: { severity: warning }
                   exp_annotations:
                       summary: Fewer than two Margindrop web replicas are scrapeable
                       description: Check Prometheus targets, Swarm tasks, overlay access and the scrape credential.
@@ -25,7 +25,7 @@ tests:
           - eval_time: 5m
             alertname: MargindropWebReplicasMissing
             exp_alerts:
-                - exp_labels: {severity: warning}
+                - exp_labels: { severity: warning }
                   exp_annotations:
                       summary: Fewer than two Margindrop web replicas are scrapeable
                       description: Check Prometheus targets, Swarm tasks, overlay access and the scrape credential.
@@ -39,7 +39,7 @@ tests:
           - eval_time: 15m
             alertname: MargindropHttpErrorsHigh
             exp_alerts:
-                - exp_labels: {severity: warning}
+                - exp_labels: { severity: warning }
                   exp_annotations:
                       summary: More than five percent of Margindrop requests are returning HTTP 5xx
                       description: Check the dashboard and correlate failing route groups with service logs.

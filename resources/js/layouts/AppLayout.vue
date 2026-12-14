@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { Head, router, usePage } from '@inertiajs/vue3';
 import { driver, type Driver, type PopoverDOM } from 'driver.js';
 import 'driver.js/dist/driver.css';
@@ -365,8 +365,8 @@ onBeforeUnmount(() => {
     <Head :title="title" />
     <div class="min-h-screen bg-muted/30 text-foreground md:grid md:grid-cols-[16rem_minmax(0,1fr)]">
         <a
-            href="#page-title"
             class="sr-only min-h-11 focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-background focus:px-4 focus:py-2 focus:text-foreground focus:shadow-md focus:outline-2 focus:outline-offset-2 focus:outline-ring"
+            href="#page-title"
         >
             {{ t('nav.skipToContent') }}
         </a>
@@ -377,7 +377,7 @@ onBeforeUnmount(() => {
                     class="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-5 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8"
                 >
                     <div class="flex min-w-0 flex-col gap-1">
-                        <h1 id="page-title" tabindex="-1" class="break-words text-2xl font-semibold tracking-tight">
+                        <h1 id="page-title" class="break-words text-2xl font-semibold tracking-tight" tabindex="-1">
                             {{ title }}
                         </h1>
                         <p v-if="description" class="max-w-3xl text-sm text-muted-foreground">{{ description }}</p>
@@ -387,14 +387,14 @@ onBeforeUnmount(() => {
                         <ThemeSwitcher />
                         <Button
                             v-if="!choosingWorkspace"
-                            variant="outline"
-                            size="sm"
                             data-tour-control="owner-tour"
+                            size="sm"
+                            variant="outline"
                             @click="startOwnerTour"
                         >
                             {{ t('tour.start') }}
                         </Button>
-                        <Button variant="outline" size="sm" @click="logout">{{ t('nav.signOut') }}</Button>
+                        <Button size="sm" variant="outline" @click="logout">{{ t('nav.signOut') }}</Button>
                     </div>
                 </div>
             </header>

@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts" setup>
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { currentLocale, setLocale, t } from '@/i18n';
 
@@ -11,11 +11,11 @@ function updateLocale(locale: unknown): void {
 
 <template>
     <ToggleGroup
+        :aria-label="t('language.label')"
+        :model-value="currentLocale"
+        size="sm"
         type="single"
         variant="outline"
-        size="sm"
-        :model-value="currentLocale"
-        :aria-label="t('language.label')"
         @update:model-value="updateLocale"
     >
         <ToggleGroupItem value="en">EN</ToggleGroupItem>

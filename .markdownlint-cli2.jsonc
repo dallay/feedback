@@ -1,32 +1,26 @@
 {
-  "config": {
-    "MD013": false,
-    "MD033": {
-      "allowed_elements": [
-        "div"
-      ]
-    }
-  },
-  "overrides": [
-    {
-      "filter": [
-        "CHANGELOG.md"
-      ],
-      "config": {
-        "MD024": {
-          "siblings_only": true
-        }
-      },
-      "combine": "merge"
+    "config": {
+        "MD013": false,
+        "MD033": {
+            "allowed_elements": ["div"],
+        },
     },
-    {
-      "filter": [
-        "LICENSE.md"
-      ],
-      "config": {
-        "MD041": false
-      },
-      "combine": "merge"
-    }
-  ]
+    "overrides": [
+        {
+            "filter": ["CHANGELOG.md"],
+            "config": {
+                "MD024": {
+                    "siblings_only": true,
+                },
+            },
+            "combine": "merge",
+        },
+        {
+            "filter": ["LICENSE.md"],
+            "config": {
+                "MD041": false,
+            },
+            "combine": "merge",
+        },
+    ],
 }
