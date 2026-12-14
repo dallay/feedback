@@ -18,23 +18,46 @@ ALTER TABLE public.feedbacks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.project_webhooks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.webhook_deliveries ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY widget_project_bootstrap ON public.projects FOR SELECT TO feedback_public_widget_test
-    USING (workspace_id IS NOT NULL AND id::text = current_setting('app.widget_project_id', true));
-CREATE POLICY widget_origin_bootstrap ON public.project_origins FOR SELECT TO feedback_public_widget_test
-    USING (workspace_id IS NOT NULL AND project_id::text = current_setting('app.widget_project_id', true));
-CREATE POLICY widget_project_lock ON public.projects FOR ALL TO feedback_public_widget_test
-    USING (workspace_id::text = current_setting('app.workspace_id', true)) WITH CHECK (false);
-CREATE POLICY widget_origin_presence ON public.project_origins FOR ALL TO feedback_public_widget_test
-    USING (workspace_id::text = current_setting('app.workspace_id', true))
-    WITH CHECK (workspace_id::text = current_setting('app.workspace_id', true));
-CREATE POLICY widget_feedback_submit ON public.feedbacks FOR ALL TO feedback_public_widget_test
-    USING (workspace_id::text = current_setting('app.workspace_id', true))
-    WITH CHECK (workspace_id::text = current_setting('app.workspace_id', true));
-CREATE POLICY widget_webhook_lookup ON public.project_webhooks FOR SELECT TO feedback_public_widget_test
-    USING (workspace_id::text = current_setting('app.workspace_id', true));
-CREATE POLICY widget_delivery_id_return ON public.webhook_deliveries FOR SELECT TO feedback_public_widget_test
-    USING (workspace_id::text = current_setting('app.workspace_id', true));
-CREATE POLICY widget_delivery_submit ON public.webhook_deliveries FOR INSERT TO feedback_public_widget_test
-    WITH CHECK (workspace_id::text = current_setting('app.workspace_id', true));
+DO $policies$
+DECLARE
+    workspace_id_setting_name CONSTANT text := 'app.workspace_id';
+    widget_project_id_setting_name CONSTANT text := 'app.widget_project_id';
+BEGIN
+    EXECUTE format($policy$
+        CREATE POLICY widget_project_bootstrap ON public.projects FOR SELECT TO feedback_public_widget_test
+        USING (workspace_id IS NOT NULL AND id::text = current_setting(%L, true))
+    $policy$, widget_project_id_setting_name);
+    EXECUTE format($policy$
+        CREATE POLICY widget_origin_bootstrap ON public.project_origins FOR SELECT TO feedback_public_widget_test
+        USING (workspace_id IS NOT NULL AND project_id::text = current_setting(%L, true))
+    $policy$, widget_project_id_setting_name);
+    EXECUTE format($policy$
+        CREATE POLICY widget_project_lock ON public.projects FOR ALL TO feedback_public_widget_test
+        USING (workspace_id::text = current_setting(%L, true)) WITH CHECK (false)
+    $policy$, workspace_id_setting_name);
+    EXECUTE format($policy$
+        CREATE POLICY widget_origin_presence ON public.project_origins FOR ALL TO feedback_public_widget_test
+        USING (workspace_id::text = current_setting(%L, true))
+        WITH CHECK (workspace_id::text = current_setting(%L, true))
+    $policy$, workspace_id_setting_name, workspace_id_setting_name);
+    EXECUTE format($policy$
+        CREATE POLICY widget_feedback_submit ON public.feedbacks FOR ALL TO feedback_public_widget_test
+        USING (workspace_id::text = current_setting(%L, true))
+        WITH CHECK (workspace_id::text = current_setting(%L, true))
+    $policy$, workspace_id_setting_name, workspace_id_setting_name);
+    EXECUTE format($policy$
+        CREATE POLICY widget_webhook_lookup ON public.project_webhooks FOR SELECT TO feedback_public_widget_test
+        USING (workspace_id::text = current_setting(%L, true))
+    $policy$, workspace_id_setting_name);
+    EXECUTE format($policy$
+        CREATE POLICY widget_delivery_id_return ON public.webhook_deliveries FOR SELECT TO feedback_public_widget_test
+        USING (workspace_id::text = current_setting(%L, true))
+    $policy$, workspace_id_setting_name);
+    EXECUTE format($policy$
+        CREATE POLICY widget_delivery_submit ON public.webhook_deliveries FOR INSERT TO feedback_public_widget_test
+        WITH CHECK (workspace_id::text = current_setting(%L, true))
+    $policy$, workspace_id_setting_name);
+END
+$policies$;
 
 SET LOCAL ROLE feedback_public_widget_test;

@@ -71,8 +71,8 @@ function hasFieldError(payload: Record<string, unknown>, field: 'message' | 'ema
 
 function hasControlCharacter(value: string): boolean {
     return [...value].some((character) => {
-        const code = character.charCodeAt(0);
-        return code < 0x20 || code === 0x7f;
+        const code = character.codePointAt(0);
+        return code !== undefined && (code < 0x20 || code === 0x7f);
     });
 }
 
@@ -98,7 +98,7 @@ function isReproductionContext(value: unknown): value is ReproductionContext {
             (pagePath === '/' ||
                 (pagePath.endsWith('/') ? pagePath.slice(1, -1) : pagePath.slice(1))
                     .split('/')
-                    .every((segment) => /^[A-Za-z_-]+$/.test(segment) || /^:[A-Za-z][A-Za-z0-9_]*$/.test(segment))));
+                    .every((segment) => /^[A-Za-z_-]+$/.test(segment) || /^:[A-Za-z]\w*$/.test(segment))));
     const appVersion = value.app_version;
     const safeAppVersion =
         appVersion === null ||
@@ -234,36 +234,46 @@ function handleParentMessage(event: MessageEvent<unknown>): void {
         return;
     }
 
-    if (event.data.type === 'feedback:open') {
-        openPanel();
-        return;
-    }
+    handleAuthenticatedParentMessage(event.data);
+}
 
-    if (event.data.type === 'feedback:close') {
-        closePanelFromParent();
-        return;
+function handleAuthenticatedParentMessage(data: Record<string, unknown>): void {
+    switch (data.type) {
+        case 'feedback:open':
+            openPanel();
+            return;
+        case 'feedback:close':
+            closePanelFromParent();
+            return;
+        case 'feedback:context':
+            updateReproductionContext(data);
+            return;
+        case 'feedback:response':
+            if (typeof data.ok === 'boolean') {
+                handleFeedbackResponse(data, data.ok);
+            }
+            return;
+        default:
+            return;
     }
+}
 
-    if (event.data.type === 'feedback:context') {
-        clearReproductionContextTimeout();
-        isLoadingReproductionContext.value = false;
-        if (includeReproductionContext.value && selectedCategory.value === 'bug') {
-            reproductionContext.value = isReproductionContext(event.data.context) ? event.data.context : null;
-        }
-        return;
+function updateReproductionContext(data: Record<string, unknown>): void {
+    clearReproductionContextTimeout();
+    isLoadingReproductionContext.value = false;
+    if (includeReproductionContext.value && selectedCategory.value === 'bug') {
+        reproductionContext.value = isReproductionContext(data.context) ? data.context : null;
     }
+}
 
-    if (event.data.type !== 'feedback:response' || typeof event.data.ok !== 'boolean') {
-        return;
-    }
-
+function handleFeedbackResponse(data: Record<string, unknown>, ok: boolean): void {
     if (responseTimeout) {
         clearTimeout(responseTimeout);
     }
 
     isSubmitting.value = false;
 
-    if (event.data.ok) {
+    if (ok) {
         successMessage.value = t('widget.success');
         messageError.value = '';
         emailError.value = '';
@@ -277,9 +287,9 @@ function handleParentMessage(event: MessageEvent<unknown>): void {
         return;
     }
 
-    messageError.value = hasFieldError(event.data, 'message') ? translateFieldError('feedbackMessage') : '';
-    emailError.value = hasFieldError(event.data, 'email') ? translateFieldError('feedbackEmail') : '';
-    categoryError.value = hasFieldError(event.data, 'category') ? translateFieldError('feedbackCategory') : '';
+    messageError.value = hasFieldError(data, 'message') ? translateFieldError('feedbackMessage') : '';
+    emailError.value = hasFieldError(data, 'email') ? translateFieldError('feedbackEmail') : '';
+    categoryError.value = hasFieldError(data, 'category') ? translateFieldError('feedbackCategory') : '';
     requestError.value = messageError.value || emailError.value || categoryError.value ? '' : t('widget.requestFailed');
 }
 
@@ -410,9 +420,9 @@ onUnmounted(() => {
                     </Button>
                 </CardHeader>
                 <CardContent class="flex flex-col gap-4">
-                    <p v-if="!parentOrigin" role="status" class="text-sm text-muted-foreground">
+                    <output v-if="!parentOrigin" aria-live="polite" class="text-sm text-muted-foreground">
                         {{ t('widget.openAllowed') }}
-                    </p>
+                    </output>
                     <form v-else class="flex flex-col gap-5" @submit.prevent="submit">
                         <FieldGroup>
                             <Field :data-invalid="categoryError ? 'true' : undefined">
@@ -477,13 +487,17 @@ onUnmounted(() => {
                                     </div>
                                 </div>
                                 <div v-if="includeReproductionContext" class="mt-3 rounded-md border p-3 text-sm">
-                                    <p v-if="isLoadingReproductionContext" role="status">
+                                    <output v-if="isLoadingReproductionContext" aria-live="polite">
                                         {{ t('widget.contextLoading') }}
-                                    </p>
-                                    <p v-else-if="!reproductionContext" role="status">
+                                    </output>
+                                    <output v-else-if="!reproductionContext" aria-live="polite">
                                         {{ t('widget.contextUnavailable') }}
-                                    </p>
-                                    <div v-else role="group" :aria-label="t('widget.contextPreview')">
+                                    </output>
+                                    <fieldset
+                                        v-else
+                                        :aria-label="t('widget.contextPreview')"
+                                        class="min-w-0 border-0 p-0"
+                                    >
                                         <dl class="grid gap-2">
                                             <div>
                                                 <dt class="font-medium">{{ t('widget.contextPagePath') }}</dt>
@@ -504,7 +518,7 @@ onUnmounted(() => {
                                                 </dd>
                                             </div>
                                         </dl>
-                                    </div>
+                                    </fieldset>
                                 </div>
                             </Field>
                             <Field :data-invalid="emailError ? 'true' : undefined">
@@ -551,9 +565,9 @@ onUnmounted(() => {
                             <AlertTitle>{{ t('widget.submitFailed') }}</AlertTitle>
                             <AlertDescription>{{ requestError }}</AlertDescription>
                         </Alert>
-                        <p v-if="successMessage" role="status" class="text-sm text-muted-foreground">
+                        <output v-if="successMessage" aria-live="polite" class="text-sm text-muted-foreground">
                             {{ successMessage }}
-                        </p>
+                        </output>
                         <Button
                             type="submit"
                             :disabled="isSubmitting || (includeReproductionContext && !reproductionContext)"

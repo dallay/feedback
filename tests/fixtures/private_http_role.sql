@@ -14,6 +14,7 @@ DO
 $policies$
     DECLARE
         t text;
+        workspace_id_setting_name CONSTANT text := 'app.workspace_id';
     BEGIN
         FOREACH t IN ARRAY ARRAY [
             'projects', 'project_origins', 'feedbacks', 'feedback_notes', 'feedback_status_events', 'feedback_replies'
@@ -24,14 +25,14 @@ $policies$
                 EXECUTE format($policy$
             CREATE POLICY test_workspace_isolation ON public.%I TO feedback_private_http_test
             USING (workspace_id = CASE
-                WHEN pg_input_is_valid(current_setting('app.workspace_id', true), 'bigint')
-                THEN current_setting('app.workspace_id', true)::bigint
+                WHEN pg_input_is_valid(current_setting(%L, true), 'bigint')
+                THEN current_setting(%L, true)::bigint
             END)
             WITH CHECK (workspace_id = CASE
-                WHEN pg_input_is_valid(current_setting('app.workspace_id', true), 'bigint')
-                THEN current_setting('app.workspace_id', true)::bigint
+                WHEN pg_input_is_valid(current_setting(%L, true), 'bigint')
+                THEN current_setting(%L, true)::bigint
             END)
-        $policy$, t);
+        $policy$, t, workspace_id_setting_name, workspace_id_setting_name, workspace_id_setting_name, workspace_id_setting_name);
             END LOOP;
     END
 $policies$;

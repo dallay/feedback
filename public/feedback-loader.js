@@ -300,7 +300,7 @@
             .slice(1)
             .split('/')
             .every((segment) => {
-                return /^[A-Za-z_-]+$/.test(segment) || /^:[A-Za-z][A-Za-z0-9_]*$/.test(segment);
+                return /^[A-Za-z_-]+$/.test(segment) || /^:[A-Za-z]\w*$/.test(segment);
             });
     }
 

@@ -10,7 +10,7 @@ import subprocess
 
 REPO = "dallay/feedback"
 COMPOSE = "deploy/production/docker-compose.yml"
-VERSION = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
+VERSION = r"(?a:(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))"
 DIGEST = r"sha256:[0-9a-f]{64}"
 PIN = re.compile(rf"^(  image: ghcr\.io/{REPO}:)({VERSION})@({DIGEST})$", re.MULTILINE)
 COMMIT = """
