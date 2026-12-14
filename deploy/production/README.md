@@ -109,3 +109,18 @@ Before merging the production Compose change:
    most one approved synthetic reply through the actual queue, then verify both provider delivery
    and receipt. Provider acceptance alone is not delivery.
 5. Roll back by restoring the previous Compose revision. Never delete the database volume.
+
+## Collaboration invitation pilot
+
+Enable `WORKSPACE_INVITATIONS_ENABLED` on the web and queue worker together,
+with the same application image and the database queue. Keep Resend credentials
+and egress worker-only. The feature exposes invitation management to workspace
+owners and accepts only token-bound enrollment. It does not open public
+registration or provision a workspace for the recipient.
+
+Before enabling, check the invitation migrations and confirm there are no
+unexpected pending invitation jobs. Prefer the worker-first rollout, then
+confirm both web replicas, the worker, `/up` and `/invitations/accept`. Use a
+separately approved test recipient to verify delivery and acceptance before
+inviting pilot participants. To suspend the pilot, disable the flag on both
+services and roll the worker; do not change the image or database volume.
