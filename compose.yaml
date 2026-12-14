@@ -1,0 +1,20 @@
+services:
+    db:
+        image: postgres:18-alpine
+        environment:
+            POSTGRES_DB: feedback
+            POSTGRES_USER: postgres
+            POSTGRES_PASSWORD: postgres
+        ports:
+            - '127.0.0.1:5432:5432'
+        volumes:
+            - feedback-postgres-data:/var/lib/postgresql
+        healthcheck:
+            test: [CMD-SHELL, 'pg_isready -U postgres -d feedback']
+            interval: 5s
+            timeout: 5s
+            retries: 5
+            start_period: 10s
+
+volumes:
+    feedback-postgres-data:
