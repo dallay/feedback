@@ -10,6 +10,14 @@ export function changelogFeedPath(locale: ChangelogLocale): string {
   return locale === "es" ? "/es/changelog.json" : "/changelog.json";
 }
 
+export function releaseFragment(entryId: string): string {
+  return `release-${entryId}`;
+}
+
+export function releaseHeadingId(entryId: string): string {
+  return `title-${entryId}`;
+}
+
 export async function publishedChangelog(locale: ChangelogLocale) {
   const entries = await getCollection("changelog");
   const groups = new Map<string, Set<ChangelogLocale>>();
@@ -52,13 +60,16 @@ export async function changelogFeed(
   site: URL,
 ): Promise<Response> {
   const entries = (await publishedChangelog(locale)).map(({ data }) => ({
-    id: data.entryId,
+    id: releaseFragment(data.entryId),
     version: data.version,
     date: data.date,
     title: data.title,
     summary: data.summary,
     category: data.category,
-    url: new URL(`${changelogPath(locale)}#${data.entryId}`, site).href,
+    url: new URL(
+      `${changelogPath(locale)}#${releaseFragment(data.entryId)}`,
+      site,
+    ).href,
   }));
   return Response.json({ schemaVersion: 1, locale, entries });
 }

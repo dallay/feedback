@@ -49,6 +49,7 @@ test("the public changelog is discoverable, bilingual and accessible", async ({
 });
 
 test("both feeds publish the same stable release identifiers and permalinks", async ({
+  page,
   request,
 }) => {
   const en = await request.get("/changelog.json");
@@ -70,14 +71,22 @@ test("both feeds publish the same stable release identifiers and permalinks", as
     [english, "/changelog/"],
     [spanish, "/es/changelog/"],
   ]) {
-    const html = await (await request.get(path)).text();
+    await page.goto(path);
     for (const item of feed.entries) {
       expect(item.version).toMatch(/^\d+\.\d+\.\d+$/);
       expect(item.summary).not.toContain("<");
       expect(item.url).toBe(
         `https://feedback.profiletailors.com${path}#${item.id}`,
       );
-      expect(html).toContain(`id="${item.id}"`);
+      expect(item.id).toMatch(/^release-[a-z0-9-]+$/);
+      await expect(page.locator(`#${item.id}`)).toHaveCount(1);
+      const entry = page.locator(`article#${item.id}`);
+      const headingId = `title-${item.id.slice("release-".length)}`;
+      await expect(entry).toHaveAttribute("aria-labelledby", headingId);
+      await expect(entry.locator(`h2#${headingId} a`)).toHaveAttribute(
+        "href",
+        `#${item.id}`,
+      );
     }
   }
 });

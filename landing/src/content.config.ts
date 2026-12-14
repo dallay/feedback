@@ -7,7 +7,10 @@ const changelog = defineCollection({
   schema: z
     .object({
       locale: z.enum(["en", "es"]),
-      entryId: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+      entryId: z
+        .string()
+        .max(112)
+        .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
       version: z.string().regex(/^\d+\.\d+\.\d+$/),
       date: z.iso.date(),
       title: z.string().min(1).max(100),

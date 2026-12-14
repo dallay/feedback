@@ -9,6 +9,8 @@ import {
   changelogFeedPath,
   changelogPath,
   publishedChangelog,
+  releaseFragment,
+  releaseHeadingId,
 } from "../lib/changelog";
 import "../styles/landing.css";
 
@@ -109,14 +111,14 @@ const entries = await Promise.all(
       <section class="paper release-paper" aria-label={copy.timeline}>
         <div class="wrap release-timeline">
           {entries.map(({ data, Content }) => (
-            <article id={data.entryId} class="release-entry" aria-labelledby={`${data.entryId}-title`}>
+            <article id={releaseFragment(data.entryId)} class="release-entry" aria-labelledby={releaseHeadingId(data.entryId)}>
               <div class="release-meta">
                 <time datetime={data.date}>{formatter.format(new Date(`${data.date}T00:00:00Z`))}</time>
                 <span class="release-version">v{data.version}</span>
               </div>
               <div class="release-story">
                 <p class="release-category">{copy.categories[data.category]}</p>
-                <h2 id={`${data.entryId}-title`}><a href={`#${data.entryId}`}>{data.title}</a></h2>
+                <h2 id={releaseHeadingId(data.entryId)}><a href={`#${releaseFragment(data.entryId)}`}>{data.title}</a></h2>
                 <p class="release-summary">{data.summary}</p>
                 {data.screenshot === "workspace-overview" && (
                   <figure>
