@@ -1,6 +1,23 @@
 pre-commit:
     parallel: true
     commands:
+        markdownlint-root:
+            run: pnpm exec markdownlint-cli2 {staged_files}
+            glob: '*.md'
+            exclude:
+                - '**/*.md'
+        markdownlint-docs:
+            run: pnpm exec markdownlint-cli2 {staged_files}
+            glob:
+                - 'docs/*.md'
+                - 'docs/**/*.md'
+            exclude:
+                - '**/README.md'
+        markdownlint-readmes:
+            run: pnpm exec markdownlint-cli2 {staged_files}
+            glob: '**/README.md'
+            exclude:
+                - '.agents/**'
         rustfmt:
             run: cargo fmt --all -- --check
         rust-check:
