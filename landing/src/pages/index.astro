@@ -1,4 +1,5 @@
 ---
+import newsreader from "../../../assets/fonts/newsreader-latin.woff2?url";
 import Analytics from "../components/Analytics.astro";
 import "../styles/landing.css";
 
@@ -26,6 +27,7 @@ const rows = [
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="preload" href={newsreader} as="font" type="font/woff2" crossorigin="anonymous" />
     <meta name="page-type" content="software" />
     <meta name="site-kind" content="software" />
     <meta name="description" content={description} />

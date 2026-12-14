@@ -1,7 +1,8 @@
 @font-face {
   font-family: "Newsreader";
   src: url("../../../assets/fonts/newsreader-latin.woff2") format("woff2");
-  font-display: swap;
+  /* Keep the fallback for this visit if the title face misses first paint. */
+  font-display: optional;
   font-weight: 400 700;
 }
 

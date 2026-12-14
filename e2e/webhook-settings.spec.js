@@ -92,6 +92,8 @@ test('owner sees failed delivery states and cannot retry with an inactive webhoo
 
     await page.getByLabel('HTTPS endpoint URL').fill('https://hooks.example.test/events');
     await page.getByRole('button', { name: 'Save endpoint' }).click();
+    // Inertia cancels a pending save when the next navigation starts.
+    await expect(page.getByRole('button', { name: 'Disable endpoint' })).toBeVisible();
     await page.getByRole('link', { name: 'Failed deliveries' }).click();
     await expect(page).toHaveURL(/deliveries=failed$/);
     await expect(page.getByText('No failed deliveries.', { exact: true })).toBeVisible();
