@@ -1,4 +1,4 @@
-"""Keep the HTTP intake handler out of the feedback write transaction."""
+"""Guard feedback write entry points and the framework-free core."""
 
 from pathlib import Path
 import re
@@ -18,6 +18,15 @@ if not re.search(r"\bsubmit_feedback\s*\(", submit):
 if re.search(r"\b(?:postgres_workspace|db)::|\bcreate!|active_project_webhook_id", submit):
     violations.append("widget submit must not implement persistence or webhook delivery")
 
+handler = (src / "http/handlers/feedback.rs").read_text()
+change = handler.split("pub(crate) async fn update_status(", 1)[1].split("\nasync fn feedback_in_project(", 1)[0]
+if not (src / "feedback/application/change_status.rs").is_file() or not re.search(
+    r"\bchange_status\s*\(", change
+):
+    violations.append("feedback status must delegate to the application use case")
+if re.search(r"\bdb::|\bcreate!|\bupdate!|\.transaction", change):
+    violations.append("feedback status controller must not implement persistence")
+
 for folder in ("feedback/domain", "feedback/application"):
     for path in sorted((src / folder).rglob("*.rs")):
         if re.search(r"\blaravel::|\bsqlx::|\binfrastructure::|\bcrate::models\b", path.read_text()):
@@ -25,4 +34,4 @@ for folder in ("feedback/domain", "feedback/application"):
 
 if violations:
     sys.exit("\n".join(violations))
-print("Feedback intake boundary verified.")
+print("Feedback architecture boundaries verified.")
