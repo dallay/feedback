@@ -1,6 +1,10 @@
 import http from 'k6/http';
 import { check } from 'k6';
 import execution from 'k6/execution';
+import { Counter } from 'k6/metrics';
+
+const rateLimited = new Counter('widget_rate_limited');
+const otherFailure = new Counter('widget_other_failure');
 
 const profiles = { smoke: 20, capacity: 10000 };
 const profile = __ENV.PERF_PROFILE ?? 'smoke';
@@ -37,6 +41,8 @@ export default function () {
             responseType: 'text',
         },
     );
+    rateLimited.add(Number(response.status === 429));
+    otherFailure.add(Number(response.status !== 201 && response.status !== 429));
     check(response, { 'widget accepted feedback (201)': (result) => result.status === 201 });
 }
 
@@ -45,6 +51,6 @@ export function handleSummary(data) {
         '/results/k6-summary.json': JSON.stringify(data, null, 2),
         stdout: `Profile: ${profile}; scheduled users: ${users}\n` +
             `p95: ${data.metrics.http_req_duration?.values['p(95)']} ms; ` +
-            `checks passed: ${data.metrics.checks?.values.passes}; failed: ${data.metrics.checks?.values.fails}\n`,
+            `accepted: ${data.metrics.checks?.values.passes ?? 0}; HTTP 429: ${data.metrics.widget_rate_limited?.values.count ?? 0}; other failed writes: ${data.metrics.widget_other_failure?.values.count ?? 0}\n`,
     };
 }

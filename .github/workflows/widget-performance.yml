@@ -105,10 +105,10 @@ jobs:
                   expected=20
                   if [[ "$PERF_PROFILE" == capacity ]]; then expected=10000; fi
                   actual=$(docker exec "$POSTGRES_CONTAINER" psql -U postgres -d feedback_perf -Atc \
-                    "SELECT count(DISTINCT message) FROM feedbacks WHERE project_id = ${PERF_PROJECT_ID} AND message LIKE '[perf-fixture] %'")
-                  echo "Distinct synthetic messages persisted: $actual / $expected" | tee -a .tmp/widget-performance/report.txt
+                    "SELECT count(*) || '/' || count(DISTINCT message) FROM feedbacks WHERE project_id = ${PERF_PROJECT_ID} AND message LIKE '[perf-fixture] %'")
+                  echo "Synthetic messages persisted (total/distinct): $actual; expected $expected/$expected" | tee -a .tmp/widget-performance/report.txt
                   cat .tmp/widget-performance/report.txt >> "$GITHUB_STEP_SUMMARY"
-                  [[ "$actual" == "$expected" ]]
+                  [[ "$actual" == "$expected/$expected" ]]
 
             - name: Retain performance evidence
               if: always()
