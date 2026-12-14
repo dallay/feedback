@@ -24,13 +24,7 @@ impl ReplyDraft {
         consent: bool,
         recipient: Option<&'a str>,
     ) -> Result<PreparedReply<'a>, InvalidReply> {
-        if !consent {
-            return Err(InvalidReply::MissingConsent);
-        }
-        let recipient = recipient
-            .map(str::trim)
-            .filter(|email| !email.is_empty())
-            .ok_or(InvalidReply::MissingRecipient)?;
+        let recipient = reply_recipient(consent, recipient)?;
         let body = self.body.trim();
         if body.is_empty() {
             return Err(InvalidReply::EmptyBody);
@@ -45,6 +39,16 @@ impl ReplyDraft {
             recipient,
         })
     }
+}
+
+pub(crate) fn reply_recipient(consent: bool, recipient: Option<&str>) -> Result<&str, InvalidReply> {
+    if !consent {
+        return Err(InvalidReply::MissingConsent);
+    }
+    recipient
+        .map(str::trim)
+        .filter(|email| !email.is_empty())
+        .ok_or(InvalidReply::MissingRecipient)
 }
 
 /// Keep the subject preview and queued reply in agreement.
