@@ -1,4 +1,6 @@
 ---
+import newsreader from "../../../assets/fonts/newsreader-latin.woff2?url";
+import sourceSans from "../../../assets/fonts/source-sans-3-latin.woff2?url";
 import Analytics from "../components/Analytics.astro";
 import "../styles/landing.css";
 
@@ -26,6 +28,8 @@ const rows = [
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="preload" href={newsreader} as="font" type="font/woff2" crossorigin="anonymous" />
+    <link rel="preload" href={sourceSans} as="font" type="font/woff2" crossorigin="anonymous" />
     <meta name="page-type" content="software" />
     <meta name="site-kind" content="software" />
     <meta name="description" content={description} />
@@ -58,7 +62,7 @@ const rows = [
     <header id="top" class="masthead">
       <div class="wrap mast-inner">
         <a class="wordmark" href="#top" aria-label="Margindrop home"><img src={mark} width="34" height="34" alt="" /> Margindrop<span>.</span></a>
-        <nav aria-label="Main"><a href="#how">How it works</a><a href="#trust">Trust &amp; privacy</a><a href={repo}>GitHub <span aria-hidden="true">↗</span></a></nav>
+        <nav class="home-nav" aria-label="Main"><a href="#how">How it works</a><a href="#trust">Trust &amp; privacy</a><a href={`${assetBase}changelog/`}>Changelog</a><a href={repo}>GitHub <span aria-hidden="true">↗</span></a></nav>
       </div>
     </header>
     <main id="main">
