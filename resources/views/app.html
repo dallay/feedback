@@ -4,6 +4,30 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex, nofollow">
+  {% if (page.component == 'Welcome' or page.component == 'Auth/Login') and page.props.socialPreviewOrigin %}
+  {% set social_title = 'Margindrop — Your private feedback inbox' %}
+  {% set social_description = 'Sign in to your private workspace to review and organize website feedback.' %}
+  {% set social_url = page.props.socialPreviewOrigin ~ ('/login' if page.component == 'Auth/Login' else '/') %}
+  {% set social_image = page.props.socialPreviewOrigin ~ '/brand/margindrop-app-og-v1.png' %}
+  {% set social_alt = 'Margindrop logo with the words Your feedback inbox and Private workspace.' %}
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Margindrop">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="{{ social_url }}">
+  <meta property="og:title" content="{{ social_title }}">
+  <meta property="og:description" content="{{ social_description }}">
+  <meta property="og:image" content="{{ social_image }}">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="{{ social_alt }}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{ social_title }}">
+  <meta name="twitter:description" content="{{ social_description }}">
+  <meta name="twitter:image" content="{{ social_image }}">
+  <meta name="twitter:image:alt" content="{{ social_alt }}">
+  {% endif %}
   {% if page.component != 'Widget' %}
   <meta name="theme-color" content="#172821">
   <meta name="application-name" content="Margindrop">
