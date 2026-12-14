@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { Link, router, useForm } from '@inertiajs/vue3';
+import { computed, ref, watch } from 'vue';
+import { Link, router, useForm, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
 import FeedbackList from '@/components/FeedbackList.vue';
 import WidgetAppearanceEditor from '@/components/WidgetAppearanceEditor.vue';
@@ -41,8 +41,18 @@ const props = defineProps<{
     canManageWebhooks: boolean;
     webhook: ProjectWebhook | null;
     webhookDeliveries: WebhookDelivery[];
-    webhookSecret: string | null;
+    webhookHistory: Pick<FeedbackPagination, 'previousUrl' | 'nextUrl'> | null;
 }>();
+
+const page = usePage();
+const webhookSecret = ref<string | null>(null);
+watch(
+    () => page.flash.webhookSecret,
+    (secret) => {
+        webhookSecret.value = typeof secret === 'string' ? secret : null;
+    },
+    { immediate: true },
+);
 
 const originForm = useForm({ origin: '' });
 const webhookForm = useForm({ endpoint_url: props.webhook?.endpoint_url ?? '' });
@@ -167,12 +177,12 @@ function retryWebhookDelivery(deliveryId: number): void {
 }
 
 async function copyWebhookSecret(): Promise<void> {
-    if (!props.webhookSecret) {
+    if (!webhookSecret.value) {
         return;
     }
 
     try {
-        await navigator.clipboard.writeText(props.webhookSecret);
+        await navigator.clipboard.writeText(webhookSecret.value);
         copyMessageKey.value = 'projectShow.webhookCopySecretSuccess';
     } catch {
         copyMessageKey.value = 'projectShow.webhookCopySecretFailed';
@@ -312,10 +322,10 @@ function refreshStatus(): void {
                             class="overflow-x-auto rounded-lg bg-muted p-4 text-sm"
                         ><code>{{ loaderSnippet }}</code></pre>
                         <div class="flex flex-wrap items-center gap-3">
-                            <Button variant="outline" @click="copySnippet">{{ t('projectShow.copySnippet') }} </Button>
-                            <output class="text-sm text-muted-foreground"
-                                >{{ copyMessageKey ? t(copyMessageKey) : '' }}
-                            </output>
+                            <Button variant="outline" @click="copySnippet">{{ t('projectShow.copySnippet') }}</Button>
+                            <output class="text-sm text-muted-foreground">{{
+                                copyMessageKey ? t(copyMessageKey) : ''
+                            }}</output>
                         </div>
                         <p class="text-sm text-muted-foreground">{{ t('projectShow.embedDescription') }}</p>
                     </section>
@@ -337,9 +347,9 @@ function refreshStatus(): void {
                                     <Badge variant="outline" class="w-fit break-all">{{ origin.origin }}</Badge>
                                     <p v-if="origin.last_seen_at" class="text-sm text-muted-foreground">
                                         {{ t('projectShow.lastDetected') }}
-                                        <time :datetime="origin.last_seen_at"
-                                            >{{ formatDate(origin.last_seen_at) }}
-                                        </time>
+                                        <time :datetime="origin.last_seen_at">{{
+                                            formatDate(origin.last_seen_at)
+                                        }}</time>
                                     </p>
                                     <p v-else class="text-sm text-muted-foreground">
                                         {{ t('projectShow.widgetNotDetected') }}
@@ -362,9 +372,9 @@ function refreshStatus(): void {
                                     checkingStatus ? t('projectShow.refreshingStatus') : t('projectShow.refreshStatus')
                                 }}
                             </Button>
-                            <output class="text-sm text-muted-foreground"
-                                >{{ statusMessageKey ? t(statusMessageKey) : '' }}
-                            </output>
+                            <output class="text-sm text-muted-foreground">{{
+                                statusMessageKey ? t(statusMessageKey) : ''
+                            }}</output>
                         </div>
                         <p class="text-sm font-medium">
                             {{
@@ -387,21 +397,27 @@ function refreshStatus(): void {
                     <CardDescription>{{ t('projectShow.webhooksDescription') }}</CardDescription>
                 </CardHeader>
                 <CardContent class="flex flex-col gap-6">
-                    <div v-if="props.webhookSecret" class="flex flex-col gap-3 rounded-lg border p-4" role="status">
+                    <section
+                        v-if="webhookSecret"
+                        aria-labelledby="webhook-secret-title"
+                        class="flex flex-col gap-3 rounded-lg border p-4"
+                    >
                         <div class="flex flex-col gap-1">
-                            <h3 class="font-semibold">{{ t('projectShow.webhookSecretTitle') }}</h3>
+                            <h3 id="webhook-secret-title" class="font-semibold" aria-live="polite">
+                                {{ t('projectShow.webhookSecretTitle') }}
+                            </h3>
                             <p class="text-sm text-muted-foreground">{{ t('projectShow.webhookSecretHelp') }}</p>
                         </div>
-                        <code class="break-all rounded bg-muted p-3 text-sm">{{ props.webhookSecret }}</code>
+                        <code class="break-all rounded bg-muted p-3 text-sm">{{ webhookSecret }}</code>
                         <div class="flex flex-wrap items-center gap-3">
-                            <Button variant="outline" @click="copyWebhookSecret"
-                                >{{ t('projectShow.webhookCopySecret') }}
-                            </Button>
+                            <Button variant="outline" @click="copyWebhookSecret">{{
+                                t('projectShow.webhookCopySecret')
+                            }}</Button>
                             <output class="text-sm text-muted-foreground" aria-live="polite">
                                 {{ copyMessageKey ? t(copyMessageKey) : '' }}
                             </output>
                         </div>
-                    </div>
+                    </section>
 
                     <div v-if="props.webhook" class="flex flex-col gap-3 rounded-lg border p-4">
                         <div class="flex flex-wrap items-center justify-between gap-3">
@@ -429,9 +445,12 @@ function refreshStatus(): void {
                     <form class="flex flex-col gap-4" @submit.prevent="saveWebhook">
                         <FieldGroup>
                             <Field :data-invalid="webhookError ? 'true' : undefined">
-                                <FieldLabel for="webhook-endpoint-url"
-                                    >{{ t('projectShow.webhookEndpoint') }}
-                                </FieldLabel>
+                                <label
+                                    for="webhook-endpoint-url"
+                                    class="flex w-fit items-center gap-2 leading-snug text-sm font-medium select-none"
+                                >
+                                    {{ t('projectShow.webhookEndpoint') }}
+                                </label>
                                 <Input
                                     id="webhook-endpoint-url"
                                     v-model="webhookForm.endpoint_url"
@@ -472,11 +491,42 @@ function refreshStatus(): void {
                     </form>
 
                     <section aria-labelledby="webhook-deliveries-title" class="flex flex-col gap-3">
-                        <h3 id="webhook-deliveries-title" class="font-semibold">
-                            {{ t('projectShow.webhookDeliveriesTitle') }}
-                        </h3>
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 id="webhook-deliveries-title" class="font-semibold">
+                                {{
+                                    t(
+                                        props.webhookHistory
+                                            ? 'projectShow.webhookFailedTitle'
+                                            : 'projectShow.webhookDeliveriesTitle',
+                                    )
+                                }}
+                            </h3>
+                            <Link
+                                class="text-sm underline"
+                                :href="
+                                    workspacePath(
+                                        `/projects/${props.project.id}${props.webhookHistory ? '' : '?deliveries=failed'}`,
+                                    )
+                                "
+                                preserve-scroll
+                            >
+                                {{
+                                    t(
+                                        props.webhookHistory
+                                            ? 'projectShow.webhookDeliveriesTitle'
+                                            : 'projectShow.webhookFailedTitle',
+                                    )
+                                }}
+                            </Link>
+                        </div>
                         <p v-if="props.webhookDeliveries.length === 0" class="text-sm text-muted-foreground">
-                            {{ t('projectShow.webhookDeliveriesEmpty') }}
+                            {{
+                                t(
+                                    props.webhookHistory
+                                        ? 'projectShow.webhookFailedEmpty'
+                                        : 'projectShow.webhookDeliveriesEmpty',
+                                )
+                            }}
                         </p>
                         <ul v-else class="flex flex-col gap-3">
                             <li
@@ -499,20 +549,56 @@ function refreshStatus(): void {
                                         {{ t('projectShow.webhookFailure') }}
                                     </p>
                                 </div>
-                                <Button
+                                <div
                                     v-if="delivery.delivery_status === 'failed'"
-                                    variant="outline"
-                                    :disabled="retryingWebhookDeliveryId === delivery.id"
-                                    @click="retryWebhookDelivery(delivery.id)"
+                                    class="flex flex-col items-start gap-2"
                                 >
-                                    {{
-                                        retryingWebhookDeliveryId === delivery.id
-                                            ? t('projectShow.webhookRetrying')
-                                            : t('projectShow.webhookRetry')
-                                    }}
-                                </Button>
+                                    <p
+                                        v-if="props.webhook?.active !== true"
+                                        :id="`webhook-retry-help-${delivery.id}`"
+                                        class="text-sm text-muted-foreground"
+                                    >
+                                        {{ t('projectShow.webhookRetryRequiresActive') }}
+                                    </p>
+                                    <Button
+                                        variant="outline"
+                                        :aria-describedby="
+                                            props.webhook?.active !== true
+                                                ? `webhook-retry-help-${delivery.id}`
+                                                : undefined
+                                        "
+                                        :disabled="
+                                            retryingWebhookDeliveryId === delivery.id || props.webhook?.active !== true
+                                        "
+                                        @click="retryWebhookDelivery(delivery.id)"
+                                    >
+                                        {{
+                                            retryingWebhookDeliveryId === delivery.id
+                                                ? t('projectShow.webhookRetrying')
+                                                : t('projectShow.webhookRetry')
+                                        }}
+                                    </Button>
+                                </div>
                             </li>
                         </ul>
+                        <div v-if="props.webhookHistory" class="flex gap-4 text-sm">
+                            <Link
+                                v-if="props.webhookHistory.previousUrl"
+                                :href="props.webhookHistory.previousUrl"
+                                class="underline"
+                                preserve-scroll
+                            >
+                                {{ t('projectShow.webhookPrevious') }}
+                            </Link>
+                            <Link
+                                v-if="props.webhookHistory.nextUrl"
+                                :href="props.webhookHistory.nextUrl"
+                                class="underline"
+                                preserve-scroll
+                            >
+                                {{ t('projectShow.webhookNext') }}
+                            </Link>
+                        </div>
                     </section>
                 </CardContent>
             </Card>
@@ -531,12 +617,12 @@ function refreshStatus(): void {
                         >
                             <ToggleGroupItem value="all">{{ t('status.all') }}</ToggleGroupItem>
                             <ToggleGroupItem :value="FEEDBACK_STATUS.New">{{ t('status.new') }}</ToggleGroupItem>
-                            <ToggleGroupItem :value="FEEDBACK_STATUS.InProgress"
-                                >{{ t('status.inProgress') }}
-                            </ToggleGroupItem>
-                            <ToggleGroupItem :value="FEEDBACK_STATUS.Resolved"
-                                >{{ t('status.resolved') }}
-                            </ToggleGroupItem>
+                            <ToggleGroupItem :value="FEEDBACK_STATUS.InProgress">{{
+                                t('status.inProgress')
+                            }}</ToggleGroupItem>
+                            <ToggleGroupItem :value="FEEDBACK_STATUS.Resolved">{{
+                                t('status.resolved')
+                            }}</ToggleGroupItem>
                         </ToggleGroup>
                         <Select :model-value="selectedCategory" @update:model-value="filterCategory">
                             <SelectTrigger class="w-full sm:w-48" :aria-label="t('dashboard.filterCategory')">

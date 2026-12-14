@@ -79,4 +79,15 @@ use laravel::schedule::{self, Schedule};
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
     schedule.command("inspire").hourly();
+    schedule.command("webhooks:recover").every_minute();
+}
+
+#[laravel::console::command("webhooks:recover")]
+pub async fn recover_webhooks() -> laravel::Result<()> {
+    for delivery in crate::webhooks::laravel_adapter::pending_dispatches().await? {
+        crate::jobs::SendWebhookDelivery::new(delivery.id, delivery.workspace_id)
+            .dispatch_recoverably()
+            .await;
+    }
+    Ok(())
 }

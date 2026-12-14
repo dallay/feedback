@@ -65,7 +65,7 @@ impl WebhookDeliveryService {
         delivery_id: u64,
         workspace_id: Option<u64>,
     ) -> laravel::Result<WebhookDeliveryOutcome> {
-        laravel_adapter::deliver(self, delivery_id, workspace_id).await
+        laravel_adapter::deliver(self, delivery_id, workspace_id, None).await
     }
 }
 

@@ -420,10 +420,7 @@ pub(crate) async fn update_status(
                         )
                         .await?;
                     let webhook_delivery_id = u64::try_from(delivery_id).map_err(|_| laravel::abort(500))?;
-                    return Ok(Some(SendWebhookDelivery {
-                        webhook_delivery_id,
-                        workspace_id: Some(workspace_id),
-                    }));
+                    return Ok(Some(SendWebhookDelivery::new(webhook_delivery_id, workspace_id)));
                 }
             }
 
@@ -431,7 +428,7 @@ pub(crate) async fn update_status(
         })
         .await?;
     if let Some(job) = delivery_job {
-        job.dispatch().await?;
+        job.dispatch_recoverably().await;
     }
 
     Ok(Redirect::back())

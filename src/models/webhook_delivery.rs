@@ -14,6 +14,8 @@ pub struct WebhookDelivery {
     pub previous_status: Option<String>,
     pub status: String,
     pub delivery_status: String,
+    #[serde(skip)]
+    pub dispatch_generation: i64,
     pub attempts: i32,
     pub failure_detail: Option<String>,
     pub delivery_started_at: Option<Timestamp>,

@@ -64,6 +64,7 @@ fn is_public_ipv6(address: Ipv6Addr) -> bool {
         && !(segments[0] == 0x2001 && segments[1] <= 0x01ff)
         && !(segments[0] == 0x2001 && segments[1] == 0x0db8)
         && segments[0] != 0x2002
+        && !(segments[0] == 0x3fff && segments[1] <= 0x0fff)
 }
 
 #[cfg(test)]
@@ -101,6 +102,8 @@ mod tests {
             "2001:db8::1",
             "2001:20::1",
             "2002::1",
+            "3fff::",
+            "3fff:fff:ffff:ffff:ffff:ffff:ffff:ffff",
             "::1",
             "fc00::1",
             "fe80::1",

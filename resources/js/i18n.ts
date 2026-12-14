@@ -1,4 +1,5 @@
 import { ref } from 'vue';
+import { dashboardMessages } from './dashboard/messages.ts';
 import { invitationMessages, type InvitationTranslationKey } from './invitations/messages.ts';
 
 export type Locale = 'en' | 'es';
@@ -15,6 +16,7 @@ const reproductionContextLabels = {
 } as const;
 
 const pairedMessages = {
+    ...dashboardMessages,
     'workspaces.title': ['Workspaces', 'Espacios de trabajo'],
     'workspaces.description': [
         'Choose a workspace to open its projects and inbox.',
@@ -146,6 +148,9 @@ const pairedMessages = {
     'projectShow.webhookCopySecretSuccess': ['Signing key copied.', 'Clave de firma copiada.'],
     'projectShow.webhookCopySecretFailed': ['Could not copy the key.', 'No se pudo copiar la clave.'],
     'projectShow.webhookDeliveriesTitle': ['Recent deliveries', 'Entregas recientes'],
+    'projectShow.webhookFailedTitle': ['Failed deliveries', 'Entregas fallidas'],
+    'projectShow.webhookPrevious': ['Previous deliveries', 'Entregas anteriores'],
+    'projectShow.webhookNext': ['Next deliveries', 'Entregas siguientes'],
     'projectShow.webhookDeliveriesEmpty': [
         'No webhook events have been sent yet.',
         'Todavía no se enviaron eventos webhook.',
@@ -156,11 +161,16 @@ const pairedMessages = {
     'projectShow.webhookStatusDelivered': ['Delivered', 'Entregado'],
     'projectShow.webhookStatusFailed': ['Failed', 'Fallido'],
     'projectShow.webhookAttempts': ['Attempts', 'Intentos'],
+    'projectShow.webhookFailedEmpty': ['No failed deliveries.', 'No hay entregas fallidas.'],
     'projectShow.webhookFailure': [
         'The receiver did not confirm delivery. You can retry this event.',
         'El receptor no confirmó la entrega. Puedes volver a intentarlo.',
     ],
     'projectShow.webhookRetry': ['Retry delivery', 'Reintentar entrega'],
+    'projectShow.webhookRetryRequiresActive': [
+        'Activate the webhook endpoint before retrying.',
+        'Activa el endpoint del webhook antes de reintentar.',
+    ],
     'projectShow.webhookRetrying': ['Retrying…', 'Reintentando…'],
     'nav.skipToContent': ['Skip to content', 'Saltar al contenido'],
     'feedback.tableTitle': ['Feedback messages', 'Comentarios recibidos'],
