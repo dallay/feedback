@@ -173,6 +173,21 @@ existing origin still does nothing, and an inaccessible project remains not
 found even if the submitted origin is invalid. The adapter scopes removal
 against the requested project. No validation message or redirect changes.
 
+## Before / after: widget appearance writes
+
+```text
+Before: Projects HTTP → validate appearance + workspace lookup + save
+After:  Projects HTTP → SaveWidgetAppearance → scoped Laravel store
+                                      ↓
+                             framework-free rules
+```
+
+The HTTP boundary still checks workspace ownership and maps all field errors
+to the existing form messages. The scoped store verifies the project before
+reporting those errors; an unknown project remains not found. A valid draft
+retains optional panel values, normalizes empty button labels, and is written
+with one update. No change to public widget styling or its response contract.
+
 ## Migration sequence
 
 1. Feedback intake: move submission validation and the write behind a port.
@@ -180,9 +195,9 @@ against the requested project. No validation message or redirect changes.
    the private report detail are extracted. Dashboard reads use a scoped reader;
    project list and detail now use a separate scoped reader and share inbox
    filtering and pagination where relevant.
-3. Projects and widget configuration: creation and origin writes are extracted.
-   Continue with appearance and the widget's public read/write paths. Keep new
-   product behavior separate.
+3. Projects and widget configuration: creation, origin writes and appearance
+   are extracted. Continue with the widget's public read/presence paths.
+   Keep new product behavior separate.
 4. Workspace and remaining capabilities: review membership, auth, presence and
    dashboard boundaries against what is already migrated. Leave route wiring,
    observability, database and queue mechanics in adapters.
