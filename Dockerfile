@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM node:24-bookworm AS frontend-build
+FROM node:26-bookworm AS frontend-build
 
 WORKDIR /app
 
