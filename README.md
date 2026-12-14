@@ -58,9 +58,19 @@ The application and `landing/` are separate pnpm projects. Each keeps its own `p
 - Node.js 24 and pnpm 12.26.0.
 - PostgreSQL to run the application.
 
+### Start local PostgreSQL
+
+Start the development database from the repository root:
+
+```sh
+docker compose up -d
+```
+
+The Compose file starts only PostgreSQL and binds it to `127.0.0.1:5432`. Its named volume keeps database data when you stop the container with `docker compose down`. The local development credentials are `postgres` / `postgres`; do not use them in production. Set `DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/feedback` in `.env`.
+
 ### Set up the application
 
-1. Copy `.env.example` to `.env` and configure `APP_URL`, `DB_CONNECTION=postgres`, and `DATABASE_URL` for an available PostgreSQL database.
+1. Copy `.env.example` to `.env` and configure `APP_URL`. The example `DATABASE_URL` connects to the local Compose database.
 2. Generate the application key, run the migrations, and create the first owner account:
 
    ```sh
