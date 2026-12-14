@@ -2,7 +2,6 @@ use laravel::auth::Authenticated;
 use laravel::db::{self, FromRow, col};
 use laravel::http::Redirect;
 use laravel::inertia::{self, Page, props};
-use laravel::model::create;
 use laravel::prelude::*;
 use laravel::routing::Params;
 use laravel::time::Timestamp;
@@ -12,11 +11,13 @@ use super::workspace::{DuplicateFeedbackParams, FeedbackParams, PrivateWorkspace
 use crate::feedback::application::annotate_feedback::{add_private_note, set_issue_link};
 use crate::feedback::application::change_status::change_status;
 use crate::feedback::application::group_duplicates::{group_duplicate, ungroup_duplicate};
+use crate::feedback::application::schedule_reply::schedule_reply;
+use crate::feedback::domain::reply_request::{ReplyDraft, reply_subject};
 use crate::feedback::domain::status::FeedbackStatus;
 use crate::feedback::infrastructure::laravel_duplicate_store::LaravelDuplicateStore;
 use crate::feedback::infrastructure::laravel_feedback_annotations::LaravelFeedbackAnnotations;
 use crate::feedback::infrastructure::laravel_feedback_status::LaravelFeedbackStatus;
-use crate::jobs::SendFeedbackReply;
+use crate::feedback::infrastructure::laravel_reply_scheduling::{LaravelReplyDispatcher, LaravelReplyScheduling};
 use crate::models::{Feedback, FeedbackNote, FeedbackReply, FeedbackStatusEvent, User};
 
 #[laravel::input]
@@ -120,7 +121,7 @@ pub(crate) async fn show(
     let reproduction_context = feedback.reproduction_context();
     let can_reply =
         feedback.reply_consent_at.is_some() && feedback.email.as_deref().is_some_and(|email| !email.trim().is_empty());
-    let reply_subject = can_reply.then(|| feedback_reply_subject(&feedback.message));
+    let reply_subject = can_reply.then(|| reply_subject(&feedback.message));
 
     Ok(inertia::render(
         "Feedback/Show",
@@ -186,68 +187,20 @@ pub(crate) async fn store_reply(
     Valid(form): Valid<StoreFeedbackReply>,
 ) -> laravel::Result<Redirect> {
     let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
-    let job = workspace
-        .transaction(async || {
-            let project = workspace.project(params.project_id).await?;
-            let workspace_id = project.workspace_id.ok_or_else(|| laravel::abort(404))?;
-            let feedback = feedback_in_project(project.id, params.feedback_id).await?;
-            if feedback.reply_consent_at.is_none() {
-                laravel::validation::invalid!(email => "This visitor did not opt in to an email reply.");
-            }
-            let Some(recipient) = feedback
-                .email
-                .as_deref()
-                .map(str::trim)
-                .filter(|email| !email.is_empty())
-            else {
-                laravel::validation::invalid!(email => "This visitor did not provide an email address.");
-            };
-
-            let body = form.body.trim();
-            if body.is_empty() {
-                laravel::validation::invalid!(body => "Enter a reply.");
-            }
-
-            let idempotency_key = form.idempotency_key.trim();
-            if idempotency_key.is_empty() {
-                laravel::validation::invalid!(idempotency_key => "Enter a valid request key.");
-            }
-
-            if let Some(reply) = FeedbackReply::query()
-                .filter(FeedbackReply::feedback_id.eq(feedback.id))
-                .filter(FeedbackReply::idempotency_key.eq(idempotency_key))
-                .first()
-                .await?
-            {
-                return Ok((reply.status == "queued").then_some(SendFeedbackReply {
-                    feedback_reply_id: reply.id,
-                    workspace_id: Some(workspace_id),
-                }));
-            }
-
-            let reply = create!(FeedbackReply {
-                feedback_id: feedback.id,
-                workspace_id: Some(workspace_id),
-                idempotency_key,
-                to_email: recipient,
-                subject: feedback_reply_subject(&feedback.message),
-                body,
-                status: "queued",
-                delivery_attempts: 0,
-            })
-            .await?;
-
-            Ok(Some(SendFeedbackReply {
-                feedback_reply_id: reply.id,
-                workspace_id: Some(workspace_id),
-            }))
-        })
-        .await?;
-
-    // A synchronous queue can run the worker immediately; never dispatch within the write transaction.
-    if let Some(job) = job {
-        job.dispatch().await?;
-    }
+    let store = LaravelReplyScheduling {
+        workspace_id: workspace.verified_id(),
+        project_id: params.project_id,
+        feedback_id: params.feedback_id,
+    };
+    schedule_reply(
+        &store,
+        &LaravelReplyDispatcher,
+        ReplyDraft {
+            body: form.body,
+            idempotency_key: form.idempotency_key,
+        },
+    )
+    .await?;
 
     Ok(Redirect::back())
 }
@@ -295,17 +248,4 @@ async fn feedback_in_project(project_id: u64, feedback_id: u64) -> laravel::Resu
     Feedback::first_where(Feedback::id.eq(feedback_id) & Feedback::project_id.eq(project_id))
         .await?
         .ok_or_else(|| laravel::abort(404))
-}
-
-fn feedback_reply_subject(message: &str) -> String {
-    let excerpt = message
-        .lines()
-        .find(|line| !line.trim().is_empty())
-        .unwrap_or("Feedback")
-        .trim()
-        .chars()
-        .take(80)
-        .collect::<String>();
-
-    format!("Re: {excerpt}")
 }

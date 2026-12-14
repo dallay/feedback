@@ -96,12 +96,29 @@ nested groups and unrelated unlinks retain their existing conflict responses.
 The randomized order of competing requests is irrelevant: the PostgreSQL
 regression expects exactly one winner, not a particular winner.
 
+## Before / after: scheduling a visitor reply
+
+```text
+Before: Inbox HTTP → scoped consent check + reply write → queue
+After:  Inbox HTTP → ScheduleReply → transactional store → committed job identity
+                          ↓                                        ↓
+                      domain rules                             queue port
+```
+
+The membership still comes from the authenticated account and the store resolves
+the same scoped project and report before validation. Only explicit visitor
+consent and a nonempty address allow a write. Repeating the request recovers the
+same queued reply ID after an interrupted dispatch; an already finished reply
+does not enqueue again. Queue I/O runs only after the store commits and receives
+only the reply/workspace IDs. The delivery worker rechecks consent as before.
+Both the preview and the stored reply use the same domain subject function.
+
 ## Migration sequence
 
 1. Feedback intake: move submission validation and the write behind a port.
-2. Inbox: status, notes, issue links and duplicate grouping are extracted. Next
-   extract queued replies and move scoped
-   query projections behind read ports without changing tenant filters.
+2. Inbox: status, notes, issue links, duplicate grouping and reply scheduling are
+   extracted. Next move scoped query projections behind read ports without
+   changing tenant filters.
 3. Projects and widget configuration: extract project/origin policies and write
    use cases. Keep product changes, such as a new project lifecycle, separate.
 4. Workspace and remaining capabilities: review membership, auth, presence and
