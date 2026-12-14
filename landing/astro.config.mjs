@@ -1,4 +1,4 @@
-import {defineConfig, envField} from "astro/config";
+import { defineConfig, envField } from "astro/config";
 
 export default defineConfig({
   output: "static",
