@@ -226,7 +226,7 @@ async fn workspace_members_do_not_receive_webhook_configuration_props(app: Appli
         active: true,
     })
     .await?;
-    app.get(format!("/projects/{}", project.id))
+    app.get(format!("/projects/{}?deliveries=failed&delivery_page=2", project.id))
         .acting_as(&member)
         .await
         .assert_inertia()
@@ -234,6 +234,7 @@ async fn workspace_members_do_not_receive_webhook_configuration_props(app: Appli
         .equals("canManageWebhooks", false)
         .equals("webhook", serde_json::Value::Null)
         .equals("webhookDeliveries", json!([]))
+        .equals("webhookHistory", serde_json::Value::Null)
         .missing("webhookSecret")
         .missing_flash("webhookSecret");
 
@@ -497,12 +498,26 @@ async fn webhook_retries_stop_after_three_failed_attempts(app: Application) -> l
         .assert_inertia()
         .equals("webhookDeliveries.9.delivery_status", "delivered")
         .missing("webhookDeliveries.10");
-    app.get(format!("{project_path}?deliveries=failed&delivery_page=2"))
+    app.get(format!("{project_path}?status=new&deliveries=failed&delivery_page=2"))
         .acting_as(&owner)
         .await
         .assert_inertia()
         .equals("webhookDeliveries.0.id", delivery_id)
-        .missing("webhookDeliveries.1");
+        .missing("webhookDeliveries.1")
+        .missing("webhook.secret_ciphertext")
+        .missing("webhookDeliveries.0.workspace_id")
+        .missing("webhookDeliveries.0.project_webhook_id")
+        .satisfies("webhookHistory.previousUrl", |previous: String| {
+            let base = url::Url::parse("https://test.invalid/").unwrap();
+            let url = base.join(&previous).unwrap();
+            assert_eq!(url.path(), project_path);
+            [("status", "new"), ("deliveries", "failed"), ("delivery_page", "1")]
+                .into_iter()
+                .all(|expected| {
+                    url.query_pairs()
+                        .any(|(key, value)| (key.as_ref(), value.as_ref()) == expected)
+                })
+        });
 
     let retry_queue = laravel::queue::fake();
     app.post(format!(

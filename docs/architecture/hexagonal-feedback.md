@@ -143,13 +143,28 @@ Dashboard and project detail reuse the same inbox filter and ordered pagination
 against their own authorized project scopes. The SQL aggregation and time
 boundaries do not change.
 
+## Before / after: project reads
+
+```text
+Before: Projects HTTP → workspace queries + inbox + owner webhook history
+After:  Projects HTTP → scoped project reader → Laravel queries
+                               ↓
+                    optional owner-only history after scoped project lookup
+```
+
+The HTTP boundary keeps membership, page props and one-time session flash.
+The project reader owns workspace-scoped queries. The application cannot ask
+for webhook history before a successful project read, and skips that history
+entirely for members. The delivery projection still excludes secret ciphertext
+and internal identifiers, and retains independent pagination for failed deliveries.
+
 ## Migration sequence
 
 1. Feedback intake: move submission validation and the write behind a port.
 2. Inbox: status, notes, issue links, duplicate grouping, reply scheduling and
    the private report detail are extracted. Dashboard reads use a scoped reader;
-   project detail shares inbox filtering and pagination. Keep moving scoped
-   reads without changing tenant filters.
+   project list and detail now use a separate scoped reader and share inbox
+   filtering and pagination where relevant.
 3. Projects and widget configuration: extract project/origin policies and write
    use cases. Keep product changes, such as a new project lifecycle, separate.
 4. Workspace and remaining capabilities: review membership, auth, presence and
