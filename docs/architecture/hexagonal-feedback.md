@@ -81,11 +81,26 @@ the edit is invalid. The domain owns note trimming and the GitHub/Linear URL
 policy. The adapter only persists the validated edit and maps its errors to the
 existing form messages. No external URL fetch, webhook or email is introduced.
 
+## Before / after: duplicate grouping
+
+```text
+Before: Inbox HTTP → workspace transaction + project lock + topology rules + write
+After:  Inbox HTTP → duplicate use cases → DuplicateStore → scoped Laravel transaction
+                            ↓                               project → canonical → related
+                         domain rules
+```
+
+Project locking still serializes grouping within a workspace. The adapter
+checks current parent/child state under that lock before writing; self-groups,
+nested groups and unrelated unlinks retain their existing conflict responses.
+The randomized order of competing requests is irrelevant: the PostgreSQL
+regression expects exactly one winner, not a particular winner.
+
 ## Migration sequence
 
 1. Feedback intake: move submission validation and the write behind a port.
-2. Inbox: status transitions, notes and issue links are extracted. Next extract
-   duplicate links and queued replies; move scoped
+2. Inbox: status, notes, issue links and duplicate grouping are extracted. Next
+   extract queued replies and move scoped
    query projections behind read ports without changing tenant filters.
 3. Projects and widget configuration: extract project/origin policies and write
    use cases. Keep product changes, such as a new project lifecycle, separate.

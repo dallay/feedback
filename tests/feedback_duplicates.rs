@@ -164,6 +164,46 @@ async fn a_report_cannot_be_linked_to_two_canonical_reports(app: Application) ->
 }
 
 #[laravel::test]
+async fn groups_stay_flat_and_only_the_current_parent_can_ungroup(app: Application) -> laravel::Result<()> {
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
+    let root = create_feedback(project.id, "Existing group root").await?;
+    let member = create_feedback(project.id, "Member of existing group").await?;
+    let unrelated = create_feedback(project.id, "Another possible group root").await?;
+
+    link_feedback(&app, &owner, project.id, root.id, member.id)
+        .await
+        .assert_redirect();
+    link_feedback(&app, &owner, project.id, unrelated.id, root.id)
+        .await
+        .assert_status(409);
+    link_feedback(&app, &owner, project.id, member.id, unrelated.id)
+        .await
+        .assert_status(409);
+
+    let wrong = feedback_path(project.id, unrelated.id);
+    app.delete(format!("{wrong}/duplicates/{}", member.id))
+        .acting_as(&owner)
+        .from(&wrong)
+        .await
+        .assert_status(409);
+
+    app.assert_database_has("feedbacks", json!({ "id": root.id, "canonical_feedback_id": null }))
+        .await;
+    app.assert_database_has(
+        "feedbacks",
+        json!({ "id": member.id, "canonical_feedback_id": root.id }),
+    )
+    .await;
+    app.assert_database_has(
+        "feedbacks",
+        json!({ "id": unrelated.id, "canonical_feedback_id": null }),
+    )
+    .await;
+    Ok(())
+}
+
+#[laravel::test]
 async fn concurrent_links_to_different_canonical_reports_have_one_winner(app: Application) -> laravel::Result<()> {
     let owner = app::testing::legacy_owner().await?;
     let project = app::testing::legacy_project().await?;

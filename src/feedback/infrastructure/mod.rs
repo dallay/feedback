@@ -1,4 +1,5 @@
 pub(crate) mod dashboard_metrics;
+pub(crate) mod laravel_duplicate_store;
 pub(crate) mod laravel_feedback_annotations;
 pub(crate) mod laravel_feedback_intake;
 pub(crate) mod laravel_feedback_status;

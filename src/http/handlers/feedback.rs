@@ -2,7 +2,7 @@ use laravel::auth::Authenticated;
 use laravel::db::{self, FromRow, col};
 use laravel::http::Redirect;
 use laravel::inertia::{self, Page, props};
-use laravel::model::{create, update};
+use laravel::model::create;
 use laravel::prelude::*;
 use laravel::routing::Params;
 use laravel::time::Timestamp;
@@ -11,11 +11,13 @@ use serde::Serialize;
 use super::workspace::{DuplicateFeedbackParams, FeedbackParams, PrivateWorkspace};
 use crate::feedback::application::annotate_feedback::{add_private_note, set_issue_link};
 use crate::feedback::application::change_status::change_status;
+use crate::feedback::application::group_duplicates::{group_duplicate, ungroup_duplicate};
 use crate::feedback::domain::status::FeedbackStatus;
+use crate::feedback::infrastructure::laravel_duplicate_store::LaravelDuplicateStore;
 use crate::feedback::infrastructure::laravel_feedback_annotations::LaravelFeedbackAnnotations;
 use crate::feedback::infrastructure::laravel_feedback_status::LaravelFeedbackStatus;
 use crate::jobs::SendFeedbackReply;
-use crate::models::{Feedback, FeedbackNote, FeedbackReply, FeedbackStatusEvent, Project, User};
+use crate::models::{Feedback, FeedbackNote, FeedbackReply, FeedbackStatusEvent, User};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -144,42 +146,11 @@ pub(crate) async fn link_duplicate(
     Valid(form): Valid<LinkFeedbackDuplicate>,
 ) -> laravel::Result<Redirect> {
     let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
-
-    workspace
-        .transaction_with_attempts(3, async || {
-            let project = workspace.project(params.project_id).await?;
-            let workspace_id = project.workspace_id.ok_or_else(|| laravel::abort(404))?;
-            lock_project_for_duplicate_change(params.project_id, workspace_id).await?;
-            let canonical = lock_feedback_in_project(params.project_id, params.feedback_id, workspace_id).await?;
-            if canonical.id == form.related_feedback_id {
-                return Err(laravel::abort(409));
-            }
-            let mut related =
-                lock_feedback_in_project(params.project_id, form.related_feedback_id, workspace_id).await?;
-
-            if canonical.canonical_feedback_id.is_some() || related.canonical_feedback_id.is_some() {
-                return Err(laravel::abort(409));
-            }
-
-            let related_has_members = Feedback::query()
-                .filter(
-                    Feedback::project_id.eq(params.project_id) & Feedback::canonical_feedback_id.eq(Some(related.id)),
-                )
-                .count()
-                .await?
-                > 0;
-            if related_has_members {
-                return Err(laravel::abort(409));
-            }
-
-            update!(related {
-                canonical_feedback_id: Some(canonical.id),
-            })
-            .await?;
-
-            Ok(())
-        })
-        .await?;
+    let store = LaravelDuplicateStore {
+        workspace_id: workspace.verified_id(),
+        project_id: params.project_id,
+    };
+    group_duplicate(&store, params.feedback_id, form.related_feedback_id).await?;
 
     Ok(Redirect::back())
 }
@@ -189,53 +160,13 @@ pub(crate) async fn unlink_duplicate(
     Params(params): Params<DuplicateFeedbackParams>,
 ) -> laravel::Result<Redirect> {
     let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
-
-    workspace
-        .transaction_with_attempts(3, async || {
-            let project = workspace.project(params.project_id).await?;
-            let workspace_id = project.workspace_id.ok_or_else(|| laravel::abort(404))?;
-            lock_project_for_duplicate_change(params.project_id, workspace_id).await?;
-            let canonical = lock_feedback_in_project(params.project_id, params.feedback_id, workspace_id).await?;
-            let mut related =
-                lock_feedback_in_project(params.project_id, params.related_feedback_id, workspace_id).await?;
-
-            if canonical.canonical_feedback_id.is_some() || related.canonical_feedback_id != Some(canonical.id) {
-                return Err(laravel::abort(409));
-            }
-
-            update!(related {
-                canonical_feedback_id: None,
-            })
-            .await?;
-
-            Ok(())
-        })
-        .await?;
+    let store = LaravelDuplicateStore {
+        workspace_id: workspace.verified_id(),
+        project_id: params.project_id,
+    };
+    ungroup_duplicate(&store, params.feedback_id, params.related_feedback_id).await?;
 
     Ok(Redirect::back())
-}
-
-async fn lock_project_for_duplicate_change(project_id: u64, workspace_id: u64) -> laravel::Result<()> {
-    Project::query()
-        .filter(Project::id.eq(project_id) & Project::workspace_id.eq(Some(workspace_id)))
-        .lock_for_update()
-        .first()
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
-    Ok(())
-}
-
-async fn lock_feedback_in_project(project_id: u64, feedback_id: u64, workspace_id: u64) -> laravel::Result<Feedback> {
-    Feedback::query()
-        .filter(
-            Feedback::project_id.eq(project_id)
-                & Feedback::workspace_id.eq(Some(workspace_id))
-                & Feedback::id.eq(feedback_id),
-        )
-        .lock_for_update()
-        .first()
-        .await?
-        .ok_or_else(|| laravel::abort(404))
 }
 
 pub(crate) async fn store_note(
