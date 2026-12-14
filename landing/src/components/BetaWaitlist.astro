@@ -1,0 +1,70 @@
+<section class="paper" id="private-beta" aria-labelledby="beta-title" hidden>
+  <div class="wrap section-inner">
+    <p class="eyebrow">Private beta</p>
+    <h2 id="beta-title">Want to try Margindrop?</h2>
+    <p class="section-lede">Leave your email to request access. We'll review requests and send invitations separately.</p>
+    <form method="post" class="beta-form" id="beta-waitlist-form">
+      <label for="beta-email">Email address</label>
+      <input id="beta-email" name="email" type="email" maxlength="254" autocomplete="email" required aria-describedby="beta-privacy" />
+      <button class="button button-primary" type="submit">Request beta access</button>
+    </form>
+    <p id="beta-privacy">We only use your email to manage your beta request. This does not create an account or subscribe you to marketing.</p>
+    <p id="beta-status" role="status"></p>
+  </div>
+</section>
+<style>
+  .beta-form {
+    display: grid;
+    gap: .75rem;
+    max-width: 24rem;
+    margin-block: 1.5rem;
+  }
+  input {
+    border: 1px solid currentColor;
+    border-radius: .375rem;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    padding: .65rem .8rem;
+  }
+</style>
+<script>
+  const endpoint = "/api/beta-waitlist";
+  const section = document.querySelector<HTMLElement>("#private-beta");
+  const form = document.querySelector<HTMLFormElement>("#beta-waitlist-form");
+  const status = document.querySelector<HTMLElement>("#beta-status");
+  const button = form?.querySelector<HTMLButtonElement>("button");
+
+  if (
+    window.location.origin === "https://feedback.profiletailors.com" &&
+    section && form && status && button
+  ) {
+    fetch(endpoint, { cache: "no-store" }).then((response) => {
+      if (response.status === 204) section.hidden = false;
+    }).catch(() => { /* Keep the form hidden while unavailable. */ });
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (button.disabled) return;
+      button.disabled = true;
+      status.textContent = "";
+      try {
+        const email = new FormData(form).get("email");
+        if (typeof email !== "string") return;
+        const response = await fetch(endpoint, { method: "POST", body: new URLSearchParams({ email }) });
+        if (response.status === 204) {
+          form.reset();
+          status.textContent = "Request received. We’ll email you if a spot opens.";
+        } else if (response.status === 429) {
+          status.textContent = "Too many requests. Please try again later.";
+        } else {
+          status.textContent = "Could not save your request. Check your email address and try again.";
+        }
+      } catch {
+        status.textContent = "Could not connect. Try again when you’re back online.";
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+</script>

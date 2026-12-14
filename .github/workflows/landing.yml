@@ -43,6 +43,8 @@ jobs:
         run: pnpm audit --audit-level high
       - name: Biome lint and format
         run: pnpm run lint
+      - name: Test beta waitlist request handling
+        run: node --test beta-waitlist/api.test.mjs
       - name: Astro type check
         run: pnpm run check
       - name: Build static landing
@@ -81,6 +83,13 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Save tested Pages Functions
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: margindrop-pages-functions
+          path: landing/functions/
+          if-no-files-found: error
+
       - name: Check demo privacy with analytics configured
         if: github.event_name == 'pull_request'
         env:
@@ -109,6 +118,11 @@ jobs:
         with:
           name: margindrop-static
           path: dist
+      - name: Download tested Pages Functions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: margindrop-pages-functions
+          path: functions
       - name: Check deployment inputs
         shell: bash
         env:
