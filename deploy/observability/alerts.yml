@@ -1,0 +1,24 @@
+groups:
+    - name: margindrop-web
+      rules:
+          - alert: MargindropWebReplicasMissing
+            expr: (sum(up{job="margindrop-web"}) or vector(0)) < 2
+            for: 5m
+            labels:
+                severity: warning
+            annotations:
+                summary: Fewer than two Margindrop web replicas are scrapeable
+                description: Check Prometheus targets, Swarm tasks, overlay access and the scrape credential.
+          - alert: MargindropHttpErrorsHigh
+            expr: |
+                (
+                  sum(rate(margindrop_http_request_duration_seconds_count{job="margindrop-web",status_class="5xx"}[5m]))
+                  / sum(rate(margindrop_http_request_duration_seconds_count{job="margindrop-web"}[5m]))
+                ) > 0.05
+                and sum(increase(margindrop_http_request_duration_seconds_count{job="margindrop-web"}[5m])) >= 20
+            for: 10m
+            labels:
+                severity: warning
+            annotations:
+                summary: More than five percent of Margindrop requests are returning HTTP 5xx
+                description: Check the dashboard and correlate failing route groups with service logs.
