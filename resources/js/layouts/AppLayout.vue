@@ -24,10 +24,6 @@ defineProps<{
     description?: string;
 }>();
 
-function logout(): void {
-    router.post('/logout');
-}
-
 const page = usePage();
 const workspacePath = useWorkspacePath();
 const choosingWorkspace = computed(() => page.component === 'Workspaces/Index');
@@ -394,7 +390,6 @@ onBeforeUnmount(() => {
                         >
                             {{ t('tour.start') }}
                         </Button>
-                        <Button size="sm" variant="outline" @click="logout">{{ t('nav.signOut') }}</Button>
                     </div>
                 </div>
             </header>

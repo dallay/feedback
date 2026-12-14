@@ -55,7 +55,7 @@ pub(crate) async fn index(
     Params(params): Params<WorkspaceParams>,
 ) -> laravel::Result<Page> {
     let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
-    workspace.share(params.workspace.as_deref())?;
+    workspace.share(&user, params.workspace.as_deref()).await?;
     let projects = workspace
         .transaction(async || {
             Project::query()
@@ -193,7 +193,7 @@ pub(crate) async fn show(
     request: Request,
 ) -> laravel::Result<Page> {
     let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
-    workspace.share(params.workspace.as_deref())?;
+    workspace.share(&user, params.workspace.as_deref()).await?;
     let selected_status = filter
         .status
         .filter(|status| is_feedback_filter_status(status))

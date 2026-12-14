@@ -2,6 +2,8 @@
 import { computed } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import { FolderKanban, Inbox } from '@lucide/vue';
+import WorkspaceSwitcher from '@/components/WorkspaceSwitcher.vue';
+import SidebarAccount from '@/components/SidebarAccount.vue';
 import BrandMark from '@/components/BrandMark.vue';
 import { t } from '@/i18n';
 import { useWorkspacePath } from '@/workspaces/paths';
@@ -29,6 +31,7 @@ const projectsAreActive = computed(
         >
             <BrandMark />
         </Link>
+        <WorkspaceSwitcher />
         <nav :aria-label="t('nav.main')">
             <ul v-if="!choosingWorkspace" class="grid grid-cols-2 gap-2 md:flex md:flex-col">
                 <li>
@@ -62,13 +65,7 @@ const projectsAreActive = computed(
                     </Link>
                 </li>
             </ul>
-            <Link
-                :aria-current="choosingWorkspace ? 'page' : undefined"
-                class="mt-2 flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
-                href="/workspaces"
-            >
-                {{ t('workspaces.title') }}
-            </Link>
         </nav>
+        <SidebarAccount class="md:mt-auto" />
     </aside>
 </template>
