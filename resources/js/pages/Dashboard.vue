@@ -87,7 +87,7 @@ function isFeedbackFilter(value: unknown): value is FeedbackFilter {
         :title="t('nav.inbox')"
         :description="`${t('dashboard.greeting')} ${props.ownerName}. ${t('dashboard.description')}`"
     >
-        <section class="flex flex-col gap-4">
+        <section data-tour="dashboard-inbox" class="flex flex-col gap-4">
             <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <h2 class="text-lg font-medium">{{ t('dashboard.messages') }}</h2>
                 <div class="flex flex-col gap-2 sm:flex-row sm:items-center">

@@ -1,4 +1,4 @@
-use app::models::{Feedback, Project, ProjectOrigin, User};
+use app::models::{Feedback, FeedbackNote, Project, ProjectOrigin, User};
 use laravel::db::{self, values};
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -46,7 +46,7 @@ async fn a_workspace_member_cannot_create_projects(app: Application) -> laravel:
 }
 
 #[laravel::test]
-async fn unassigned_legacy_projects_fail_closed_without_breaking_the_widget(app: Application) -> laravel::Result<()> {
+async fn unassigned_projects_fail_closed_in_private_and_widget_routes(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     member(&user, "north", "owner").await?;
     let project = Project::factory().create().await?;
@@ -70,7 +70,22 @@ async fn unassigned_legacy_projects_fail_closed_without_breaking_the_widget(app:
         .form([("status", "resolved")])
         .await
         .assert_not_found();
-    app.get(format!("/embed/{}", project.id)).await.assert_ok();
+    app.get(format!("/embed/{}", project.id)).await.assert_not_found();
+    app.post(format!("/api/feedback/{}", project.id))
+        .header("origin", "https://customer.example")
+        .json(json!({ "message": "Must not enter an unassigned project" }))
+        .await
+        .assert_status(403)
+        .assert_header_missing("access-control-allow-origin");
+    app.post(format!("/api/widget-presence/{}", project.id))
+        .header("origin", "https://customer.example")
+        .await
+        .assert_status(403);
+    app.assert_database_missing(
+        "feedbacks",
+        json!({ "message": "Must not enter an unassigned project" }),
+    )
+    .await;
     Ok(())
 }
 
@@ -92,20 +107,93 @@ async fn projects_and_paginated_inbox_only_show_the_members_workspace(app: Appli
     .await?;
     let north_note = create!(Feedback {
         project_id: north_project.id,
+        workspace_id: Some(north_id),
         message: "Same search term, north",
+        reproduction_path: Some("/north/support".to_owned()),
+        reproduction_app_version: Some("north-2.1".to_owned()),
+        reproduction_viewport_width: Some(1200),
+        reproduction_viewport_height: Some(800),
         status: "new",
     })
     .await?;
     let south_note = create!(Feedback {
         project_id: south_project.id,
+        workspace_id: Some(south_id),
         message: "Same search term, south",
+        reproduction_path: Some("/south/support".to_owned()),
+        reproduction_app_version: Some("south-5.3".to_owned()),
+        reproduction_viewport_width: Some(1400),
+        reproduction_viewport_height: Some(900),
+        status: "new",
+    })
+    .await?;
+    let north_related = create!(Feedback {
+        project_id: north_project.id,
+        workspace_id: Some(north_id),
+        canonical_feedback_id: Some(north_note.id),
+        message: "Related north report",
+        status: "new",
+    })
+    .await?;
+    let south_related = create!(Feedback {
+        project_id: south_project.id,
+        workspace_id: Some(south_id),
+        canonical_feedback_id: Some(south_note.id),
+        message: "Related south report",
         status: "new",
     })
     .await?;
 
-    for (user, project_id, feedback_id, other_project, other_feedback) in [
-        (&north, north_project.id, north_note.id, south_project.id, south_note.id),
-        (&south, south_project.id, south_note.id, north_project.id, north_note.id),
+    for (feedback_id, workspace_id) in [(north_note.id, north_id), (south_note.id, south_id)] {
+        create!(FeedbackNote {
+            feedback_id,
+            workspace_id: Some(workspace_id),
+            body: "Existing workspace note",
+        })
+        .await?;
+    }
+
+    let connection = db::default_connection()?;
+    let postgres = connection.driver() == db::Driver::Postgres;
+    if postgres {
+        assert_eq!(Feedback::query().count().await?, 4);
+        connection
+            .query(include_str!("fixtures/private_http_role.sql"))
+            .unprepared()
+            .await?;
+        assert_private_http_is_unscoped().await?;
+    }
+
+    for (
+        user,
+        project_id,
+        feedback_id,
+        related_feedback_id,
+        expected_path,
+        expected_version,
+        other_project,
+        other_feedback,
+    ) in [
+        (
+            &north,
+            north_project.id,
+            north_note.id,
+            north_related.id,
+            "/north/support",
+            "north-2.1",
+            south_project.id,
+            south_note.id,
+        ),
+        (
+            &south,
+            south_project.id,
+            south_note.id,
+            south_related.id,
+            "/south/support",
+            "south-5.3",
+            north_project.id,
+            north_note.id,
+        ),
     ] {
         app.get("/projects")
             .acting_as(user)
@@ -120,6 +208,26 @@ async fn projects_and_paginated_inbox_only_show_the_members_workspace(app: Appli
             .equals("messages.0.id", feedback_id)
             .equals("pagination.total", 1)
             .missing("messages.1");
+        app.get(format!("/projects/{project_id}/feedback/{feedback_id}"))
+            .acting_as(user)
+            .await
+            .assert_inertia()
+            .equals("feedback.id", feedback_id)
+            .equals("reproductionContext.page_path", expected_path)
+            .equals("reproductionContext.app_version", expected_version)
+            .missing("feedback.reproduction_path")
+            .equals("duplicateCount", 2)
+            .equals("relatedFeedback.0.id", related_feedback_id)
+            .equals("notes.0.body", "Existing workspace note")
+            .missing("notes.1");
+        app.post(format!("/projects/{project_id}/feedback/{feedback_id}/notes"))
+            .acting_as(user)
+            .form([("body", "Authorized workspace note")])
+            .await
+            .assert_redirect();
+        if postgres {
+            assert_private_http_is_unscoped().await?;
+        }
         app.get(format!("/projects/{other_project}"))
             .acting_as(user)
             .await
@@ -140,10 +248,35 @@ async fn projects_and_paginated_inbox_only_show_the_members_workspace(app: Appli
             .assert_not_found();
     }
 
+    if postgres {
+        assert_private_http_is_unscoped().await?;
+        connection.query("RESET ROLE").statement().await?;
+    }
     app.assert_database_missing("project_origins", json!({ "origin": "https://not-added.example" }))
         .await;
     app.assert_database_missing("feedback_notes", json!({ "body": "not added" }))
         .await;
+    for (feedback_id, workspace_id) in [(north_note.id, north_id), (south_note.id, south_id)] {
+        app.assert_database_has(
+            "feedback_notes",
+            json!({ "feedback_id": feedback_id, "workspace_id": workspace_id, "body": "Authorized workspace note" }),
+        )
+        .await;
+    }
+    Ok(())
+}
+
+async fn assert_private_http_is_unscoped() -> laravel::Result<()> {
+    let identity = db::default_connection()?
+        .query("SELECT current_user::text")
+        .use_write_connection()
+        .scalar::<String>()
+        .await?;
+    assert_eq!(identity.as_deref(), Some("feedback_private_http_test"));
+    assert_no_postgres_workspace().await?;
+    assert_eq!(Project::query().count().await?, 0);
+    assert_eq!(Feedback::query().count().await?, 0);
+    assert_eq!(FeedbackNote::query().count().await?, 0);
     Ok(())
 }
 
@@ -296,5 +429,265 @@ async fn explicit_workspace_selection_keeps_each_tab_scoped_and_hides_nonmembers
         .form([("name", "Not allowed"), ("origin", "https://south.example")])
         .await
         .assert_not_found();
+    Ok(())
+}
+
+#[laravel::test]
+async fn public_widget_writes_follow_the_saved_project_and_origin(app: Application) -> laravel::Result<()> {
+    let north = app::testing::legacy_project().await?;
+    let user = User::factory().create().await?;
+    let south_id = member(&user, "south", "owner").await?;
+    let south = create!(Project {
+        name: "South website",
+        workspace_id: Some(south_id)
+    })
+    .await?;
+    let north_origin = create!(ProjectOrigin {
+        project_id: north.id,
+        origin: "https://north.example"
+    })
+    .await?;
+    let south_origin = create!(ProjectOrigin {
+        project_id: south.id,
+        origin: "https://south.example"
+    })
+    .await?;
+
+    if db::default_connection()?.driver() == db::Driver::Postgres {
+        let connection = db::default_connection()?;
+        connection
+            .query(
+                r"
+            CREATE FUNCTION check_widget_workspace_context() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                IF NULLIF(current_setting('app.workspace_id', true), '')
+                    IS DISTINCT FROM (SELECT workspace_id::text FROM projects WHERE id = NEW.project_id)
+                THEN
+                    RAISE EXCEPTION 'widget write used the wrong transaction workspace';
+                END IF;
+                IF TG_TABLE_NAME = 'feedbacks' THEN
+                    IF NEW.message = 'Synthetic rollback' THEN
+                        RAISE EXCEPTION 'synthetic rollback after checking the workspace';
+                    END IF;
+                END IF;
+                RETURN NEW;
+            END $$;
+        ",
+            )
+            .statement()
+            .await?;
+        connection
+            .query(
+                "
+            CREATE TRIGGER check_widget_feedback_context BEFORE INSERT ON feedbacks
+            FOR EACH ROW EXECUTE FUNCTION check_widget_workspace_context();
+        ",
+            )
+            .statement()
+            .await?;
+        connection
+            .query(
+                "
+            CREATE TRIGGER check_widget_presence_context BEFORE UPDATE ON project_origins
+            FOR EACH ROW EXECUTE FUNCTION check_widget_workspace_context();
+        ",
+            )
+            .statement()
+            .await?;
+    }
+
+    app.post(format!("/api/feedback/{}", south.id))
+        .header("origin", "https://north.example")
+        .json(json!({
+            "message": "Wrong origin",
+            "workspace_id": south_id,
+            "category": "bug",
+            "reproduction_context": {
+                "page_path": "/north/private",
+                "viewport": { "width": 1200, "height": 800 },
+            },
+        }))
+        .await
+        .assert_status(403)
+        .assert_header_missing("access-control-allow-origin");
+    app.post(format!("/api/feedback/{}", north.id))
+        .header("origin", "https://north.example")
+        .json(json!({
+            "message": "Saved to the authorized project",
+            "workspace_id": south_id,
+            "category": "bug",
+            "reproduction_context": {
+                "page_path": "/north/support",
+                "app_version": "north-2.1",
+                "viewport": { "width": 1200, "height": 800 },
+            },
+        }))
+        .await
+        .assert_created();
+    app.post(format!("/api/widget-presence/{}", north.id))
+        .header("origin", "https://north.example")
+        .await
+        .assert_no_content();
+    app.assert_database_has(
+        "feedbacks",
+        json!({
+            "project_id": north.id,
+            "workspace_id": north.workspace_id,
+            "message": "Saved to the authorized project",
+            "reproduction_path": "/north/support",
+            "reproduction_app_version": "north-2.1",
+            "reproduction_viewport_width": 1200,
+            "reproduction_viewport_height": 800,
+        }),
+    )
+    .await;
+    app.assert_database_missing("feedbacks", json!({ "project_id": south.id }))
+        .await;
+    app.assert_database_missing(
+        "project_origins",
+        json!({ "id": north_origin.id, "last_seen_at": null }),
+    )
+    .await;
+    app.assert_database_has(
+        "project_origins",
+        json!({ "id": south_origin.id, "last_seen_at": null }),
+    )
+    .await;
+    if db::default_connection()?.driver() == db::Driver::Postgres {
+        assert_no_postgres_workspace().await?;
+        app.post(format!("/api/feedback/{}", north.id))
+            .header("origin", "https://north.example")
+            .json(json!({
+                "message": "Synthetic rollback",
+                "category": "bug",
+                "reproduction_context": {
+                    "page_path": "/north/rollback",
+                    "viewport": { "width": 1200, "height": 800 },
+                },
+            }))
+            .await
+            .assert_status(500);
+        app.assert_database_missing(
+            "feedbacks",
+            json!({ "message": "Synthetic rollback", "reproduction_path": "/north/rollback" }),
+        )
+        .await;
+        assert_no_postgres_workspace().await?;
+    }
+    app.post(format!("/api/feedback/{}", south.id))
+        .header("origin", "https://south.example")
+        .json(json!({ "message": "South report", "workspace_id": north.workspace_id }))
+        .await
+        .assert_created();
+    app.post(format!("/api/widget-presence/{}", south.id))
+        .header("origin", "https://south.example")
+        .await
+        .assert_no_content();
+    if db::default_connection()?.driver() == db::Driver::Postgres {
+        assert_no_postgres_workspace().await?;
+    }
+    Ok(())
+}
+
+async fn assert_no_postgres_workspace() -> laravel::Result<()> {
+    let workspace = db::default_connection()?
+        .query("SELECT coalesce(current_setting('app.workspace_id', true), '')")
+        .use_write_connection()
+        .scalar::<String>()
+        .await?;
+    assert_eq!(workspace.as_deref(), Some(""));
+    Ok(())
+}
+
+#[laravel::test]
+async fn public_widget_routes_work_under_restricted_postgres_role(app: Application) -> laravel::Result<()> {
+    let connection = db::default_connection()?;
+    if connection.driver() != db::Driver::Postgres {
+        return Ok(());
+    }
+
+    let north = app::testing::legacy_project().await?;
+    let user = User::factory().create().await?;
+    let south_id = member(&user, "widget-south", "owner").await?;
+    let south = create!(Project {
+        name: "South private project name",
+        workspace_id: Some(south_id)
+    })
+    .await?;
+    let north_origin = create!(ProjectOrigin {
+        project_id: north.id,
+        workspace_id: north.workspace_id,
+        origin: "https://north.example"
+    })
+    .await?;
+    let south_origin = create!(ProjectOrigin {
+        project_id: south.id,
+        workspace_id: south.workspace_id,
+        origin: "https://south.example"
+    })
+    .await?;
+
+    connection
+        .query(include_str!("fixtures/public_widget_role.sql"))
+        .unprepared()
+        .await?;
+    let active_role = connection.query("SELECT current_user::text").scalar::<String>().await?;
+    assert_eq!(active_role.as_deref(), Some("feedback_public_widget_test"));
+
+    app.get("/embed/0").await.assert_not_found();
+    for (project, allowed_origin, other_origin) in [
+        (&north, "https://north.example", "https://south.example"),
+        (&south, "https://south.example", "https://north.example"),
+    ] {
+        app.get(format!("/embed/{}", project.id))
+            .await
+            .assert_ok()
+            .assert_header("content-security-policy", &format!("frame-ancestors {allowed_origin}"))
+            .assert_dont_see("South private project name");
+        app.request(laravel::http::Method::OPTIONS, format!("/api/feedback/{}", project.id))
+            .header("origin", allowed_origin)
+            .header("access-control-request-method", "POST")
+            .await
+            .assert_no_content()
+            .assert_header("access-control-allow-origin", allowed_origin);
+        app.post(format!("/api/feedback/{}", project.id))
+            .header("origin", other_origin)
+            .json(json!({ "message": "Unauthorized" }))
+            .await
+            .assert_status(403)
+            .assert_header_missing("access-control-allow-origin");
+        app.post(format!("/api/feedback/{}", project.id))
+            .header("origin", allowed_origin)
+            .json(json!({ "message": "Authorized" }))
+            .await
+            .assert_created()
+            .assert_header("access-control-allow-origin", allowed_origin);
+        app.post(format!("/api/widget-presence/{}", project.id))
+            .header("origin", allowed_origin)
+            .await
+            .assert_no_content();
+        assert_no_postgres_workspace().await?;
+        let bootstrap = connection
+            .query("SELECT coalesce(current_setting('app.widget_project_id', true), '')")
+            .scalar::<String>()
+            .await?;
+        assert_eq!(bootstrap.as_deref(), Some(""));
+        for table in ["projects", "project_origins", "feedbacks"] {
+            assert_eq!(db::table(table).count().await?, 0, "unscoped read from {table}");
+        }
+    }
+
+    connection.query("RESET ROLE").unprepared().await?;
+    for (project, origin) in [(&north, &north_origin), (&south, &south_origin)] {
+        app.assert_database_has(
+            "feedbacks",
+            json!({ "project_id": project.id, "workspace_id": project.workspace_id, "message": "Authorized" }),
+        )
+        .await;
+        app.assert_database_missing("project_origins", json!({ "id": origin.id, "last_seen_at": null }))
+            .await;
+    }
+    app.assert_database_missing("feedbacks", json!({ "message": "Unauthorized" }))
+        .await;
     Ok(())
 }

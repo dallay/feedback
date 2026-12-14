@@ -394,7 +394,7 @@ async fn owner_can_add_a_private_note_to_feedback(app: Application) -> laravel::
 
     app.assert_database_has(
         "feedback_notes",
-        json!({ "feedback_id": feedback.id, "body": "Confirmed with the reporter." }),
+        json!({ "feedback_id": feedback.id, "workspace_id": project.workspace_id, "body": "Confirmed with the reporter." }),
     )
     .await;
 
@@ -442,12 +442,12 @@ async fn owner_can_track_feedback_status_changes_in_the_private_timeline(app: Ap
     app.assert_database_count("feedback_status_events", 2).await;
     app.assert_database_has(
         "feedback_status_events",
-        json!({ "feedback_id": feedback.id, "previous_status": "new", "new_status": "in progress" }),
+        json!({ "feedback_id": feedback.id, "workspace_id": project.workspace_id, "previous_status": "new", "new_status": "in progress" }),
     )
     .await;
     app.assert_database_has(
         "feedback_status_events",
-        json!({ "feedback_id": feedback.id, "previous_status": "in progress", "new_status": "resolved" }),
+        json!({ "feedback_id": feedback.id, "workspace_id": project.workspace_id, "previous_status": "in progress", "new_status": "resolved" }),
     )
     .await;
 
@@ -674,6 +674,7 @@ async fn repeated_reply_requests_with_the_same_key_create_one_reply(app: Applica
         json!({
             "feedback_id": feedback.id,
             "idempotency_key": "reply-request-idempotent",
+            "workspace_id": project.workspace_id,
             "body": "Thanks for sharing this.",
             "status": "queued",
         }),
@@ -718,6 +719,9 @@ async fn repeated_request_recovers_dispatch_for_an_existing_queued_reply(app: Ap
     app.assert_database_has("feedback_replies", json!({ "id": reply.id, "status": "queued" }))
         .await;
     queue.assert_pushed_times::<app::jobs::SendFeedbackReply>(1);
+    queue.assert_pushed_where::<app::jobs::SendFeedbackReply>(|job| {
+        job.feedback_reply_id == reply.id && job.workspace_id == project.workspace_id
+    });
     mail.assert_not_sent::<laravel::mail::Message>();
 
     Ok(())
@@ -743,5 +747,114 @@ async fn owner_cannot_reply_to_feedback_from_another_project(app: Application) -
     .assert_not_found();
     app.assert_database_empty("feedback_replies").await;
 
+    Ok(())
+}
+
+#[laravel::test]
+async fn private_feedback_writes_use_the_authorized_transaction_workspace(app: Application) -> laravel::Result<()> {
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
+    let feedback = create_feedback_with_email_and_consent(project.id, Some("visitor@example.com"), true).await?;
+    let detail = format!("/projects/{}/feedback/{}", project.id, feedback.id);
+    let queue = laravel::queue::fake();
+    let mail = laravel::mail::fake();
+    let connection = laravel::db::default_connection()?;
+    if connection.driver() == laravel::db::Driver::Postgres {
+        connection
+            .query(
+                r"
+            CREATE FUNCTION check_triage_workspace() RETURNS trigger LANGUAGE plpgsql AS $$
+            DECLARE expected_workspace bigint;
+            BEGIN
+                IF TG_TABLE_NAME = 'feedbacks' THEN
+                    SELECT workspace_id INTO expected_workspace FROM projects WHERE id = NEW.project_id;
+                ELSE
+                    SELECT projects.workspace_id INTO expected_workspace
+                    FROM feedbacks JOIN projects ON projects.id = feedbacks.project_id
+                    WHERE feedbacks.id = NEW.feedback_id;
+                END IF;
+                IF expected_workspace IS NULL OR NULLIF(current_setting('app.workspace_id', true), '')
+                    IS DISTINCT FROM expected_workspace::text THEN
+                    RAISE EXCEPTION 'private write used the wrong transaction workspace';
+                END IF;
+                RETURN NEW;
+            END $$;
+        ",
+            )
+            .statement()
+            .await?;
+        for sql in [
+            "CREATE TRIGGER triage_scope BEFORE UPDATE ON feedbacks FOR EACH ROW EXECUTE FUNCTION check_triage_workspace()",
+            "CREATE TRIGGER triage_scope BEFORE INSERT ON feedback_notes FOR EACH ROW EXECUTE FUNCTION check_triage_workspace()",
+            "CREATE TRIGGER triage_scope BEFORE INSERT ON feedback_status_events FOR EACH ROW EXECUTE FUNCTION check_triage_workspace()",
+            "CREATE TRIGGER triage_scope BEFORE INSERT ON feedback_replies FOR EACH ROW EXECUTE FUNCTION check_triage_workspace()",
+        ] {
+            connection.query(sql).statement().await?;
+        }
+    }
+
+    app.post(format!("{detail}/notes"))
+        .acting_as(&owner)
+        .from(&detail)
+        .form([("body", "Workspace-only note")])
+        .await
+        .assert_redirect();
+    app.patch(format!("{detail}/status"))
+        .acting_as(&owner)
+        .from(&detail)
+        .form([("status", "resolved")])
+        .await
+        .assert_redirect();
+    app.patch(format!("{detail}/issue-link"))
+        .acting_as(&owner)
+        .from(&detail)
+        .form([("external_issue_url", "https://github.com/example/project/issues/42")])
+        .await
+        .assert_redirect();
+    app.post(format!("{detail}/replies"))
+        .acting_as(&owner)
+        .from(&detail)
+        .form([
+            ("body", "Thanks for the report"),
+            ("idempotency_key", "triage-workspace-test"),
+        ])
+        .await
+        .assert_redirect();
+
+    app.assert_database_has(
+        "feedback_notes",
+        json!({
+            "feedback_id": feedback.id, "workspace_id": project.workspace_id, "body": "Workspace-only note"
+        }),
+    )
+    .await;
+    app.assert_database_has(
+        "feedback_status_events",
+        json!({
+            "feedback_id": feedback.id, "workspace_id": project.workspace_id, "new_status": "resolved"
+        }),
+    )
+    .await;
+    app.assert_database_has("feedbacks", json!({
+        "id": feedback.id, "status": "resolved", "external_issue_url": "https://github.com/example/project/issues/42"
+    })).await;
+    app.assert_database_has(
+        "feedback_replies",
+        json!({
+            "feedback_id": feedback.id, "workspace_id": project.workspace_id, "status": "queued"
+        }),
+    )
+    .await;
+    queue.assert_pushed_times::<app::jobs::SendFeedbackReply>(1);
+    queue.assert_pushed_where::<app::jobs::SendFeedbackReply>(|job| job.workspace_id == project.workspace_id);
+    mail.assert_not_sent::<laravel::mail::Message>();
+    if connection.driver() == laravel::db::Driver::Postgres {
+        let active = connection
+            .query("SELECT coalesce(current_setting('app.workspace_id', true), '')")
+            .use_write_connection()
+            .scalar::<String>()
+            .await?;
+        assert_eq!(active.as_deref(), Some(""));
+    }
     Ok(())
 }

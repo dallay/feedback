@@ -75,6 +75,11 @@ interface LoaderOptions {
     locale?: string;
     languages?: string[];
     language?: string;
+    pagePath?: string;
+    routeTemplate?: string;
+    appVersion?: string;
+    viewportWidth?: number;
+    viewportHeight?: number;
 }
 
 function startLoader(fetcher: (...args: unknown[]) => Promise<unknown>, options: LoaderOptions = {}) {
@@ -83,7 +88,12 @@ function startLoader(fetcher: (...args: unknown[]) => Promise<unknown>, options:
     const document = {
         currentScript: {
             src: `${applicationOrigin}/feedback-loader.js`,
-            dataset: { projectId: '42', locale: options.locale },
+            dataset: {
+                projectId: '42',
+                locale: options.locale,
+                routeTemplate: options.routeTemplate,
+                appVersion: options.appVersion,
+            },
         },
         createElement,
         body: {
@@ -93,6 +103,14 @@ function startLoader(fetcher: (...args: unknown[]) => Promise<unknown>, options:
         },
     };
     const window = {
+        location: {
+            pathname: options.pagePath ?? '/projects/123',
+            search: '?secret=private',
+            hash: '#section',
+            href: `https://customer.example${options.pagePath ?? '/projects/123'}?secret=private#section`,
+        },
+        innerWidth: options.viewportWidth ?? 1365,
+        innerHeight: options.viewportHeight ?? 768,
         addEventListener(type: string, listener: (event: unknown) => Promise<void>) {
             windowListeners.set(type, listener);
         },
@@ -146,6 +164,20 @@ async function applyAppearance(loader: ReturnType<typeof startLoader>, appearanc
         origin: applicationOrigin,
         data: { type: 'feedback:appearance', appearance },
     });
+}
+
+async function requestContext(
+    loader: ReturnType<typeof startLoader>,
+    source: FakeElement['contentWindow'],
+    origin = applicationOrigin,
+): Promise<unknown> {
+    await loader.onMessage?.({
+        source,
+        origin,
+        data: { type: 'feedback:context-request' },
+    });
+
+    return source.messages.at(-1)?.data;
 }
 
 void test('initializes the iframe only at the application origin', () => {
@@ -509,6 +541,144 @@ void test('submits the selected category from the app iframe through the host pa
         data: { type: 'feedback:response', ok: true, errors: null, message: null },
         targetOrigin: applicationOrigin,
     });
+});
+
+void test('returns only sanitized context to a valid request from the app iframe', async () => {
+    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }), {
+        pagePath: '/account/123?token=private#settings',
+        routeTemplate: '/account/:accountId/settings',
+        appVersion: '2.4.1-beta.2',
+        viewportWidth: 1365,
+        viewportHeight: 768,
+    });
+    const iframe = loader.iframe;
+    assert.ok(iframe);
+
+    const response = await requestContext(loader, iframe.contentWindow);
+
+    assert.deepEqual(JSON.parse(JSON.stringify(response)), {
+        type: 'feedback:context',
+        context: {
+            page_path: '/account/:accountId/settings',
+            app_version: '2.4.1-beta.2',
+            viewport: { width: 1400, height: 800 },
+        },
+    });
+});
+
+void test('shares an explicitly configured static path without the query, fragment, or full page URL', async () => {
+    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }), {
+        pagePath: '/support/articles',
+        routeTemplate: '/support/articles',
+    });
+    const iframe = loader.iframe;
+    assert.ok(iframe);
+
+    const response = (await requestContext(loader, iframe.contentWindow)) as { context?: unknown };
+    assert.deepEqual(JSON.parse(JSON.stringify(response.context)), {
+        page_path: '/support/articles',
+        app_version: null,
+        viewport: { width: 1400, height: 800 },
+    });
+    assert.doesNotMatch(JSON.stringify(response.context), /secret|customer\.example|#section/);
+});
+
+void test('keeps only viewport context when no route template is configured for a concrete path', async () => {
+    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }), {
+        pagePath: '/account/alice',
+    });
+    const iframe = loader.iframe;
+    assert.ok(iframe);
+
+    const response = await requestContext(loader, iframe.contentWindow);
+
+    assert.deepEqual(JSON.parse(JSON.stringify(response)), {
+        type: 'feedback:context',
+        context: {
+            page_path: null,
+            app_version: null,
+            viewport: { width: 1400, height: 800 },
+        },
+    });
+});
+
+void test('omits unsafe configured paths and invalid app versions from the context preview', async () => {
+    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }), {
+        pagePath: '/support/articles',
+        routeTemplate: '/account/:id?token=private',
+        appVersion: 'release candidate with private data',
+    });
+    const iframe = loader.iframe;
+    assert.ok(iframe);
+
+    const response = (await requestContext(loader, iframe.contentWindow)) as {
+        context?: { page_path?: string | null; app_version?: string | null };
+    };
+    assert.equal(response.context?.page_path, null);
+    assert.equal(response.context?.app_version, null);
+});
+
+void test('ignores context requests from another iframe or origin', async () => {
+    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
+    const iframe = loader.iframe;
+    assert.ok(iframe);
+
+    await requestContext(loader, createElement('iframe').contentWindow);
+    await requestContext(loader, iframe.contentWindow, 'https://other.example');
+
+    assert.equal(iframe.contentWindow.messages.length, 0);
+});
+
+void test('forwards previewed context only with a bug report', async () => {
+    const requests: { input: unknown; init: unknown }[] = [];
+    const loader = startLoader(async (input, init) => {
+        requests.push({ input, init });
+        return { ok: true, json: async () => ({}) };
+    });
+    const iframe = loader.iframe;
+    assert.ok(iframe);
+    const reproductionContext = {
+        page_path: '/account/:accountId/settings',
+        app_version: '2.4.1',
+        viewport: { width: 1200, height: 800 },
+    };
+
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: {
+            type: 'feedback:submit',
+            message: 'The account page fails to load.',
+            category: 'bug',
+            reproductionContext,
+        },
+    });
+
+    const bugSubmission = requests[0];
+    assert.ok(bugSubmission);
+    assert.deepEqual(
+        JSON.parse((bugSubmission.init as FetchOptions).body ?? '{}').reproduction_context,
+        reproductionContext,
+    );
+
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: {
+            type: 'feedback:submit',
+            message: 'A feature request.',
+            category: 'feature',
+            reproductionContext,
+        },
+    });
+
+    assert.equal(requests.length, 2);
+    const featureSubmission = requests[1];
+    assert.ok(featureSubmission);
+    assert.equal(
+        Object.hasOwn(JSON.parse((featureSubmission.init as FetchOptions).body ?? '{}'), 'reproduction_context'),
+        false,
+    );
 });
 
 void test('keeps the feedback panel open after a successful submission', async () => {

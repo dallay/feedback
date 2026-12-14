@@ -1,11 +1,14 @@
 use laravel::http::{IntoResponse, Json, NoContent, Request, Response, StatusCode};
 use laravel::inertia::{self, props};
 use laravel::model::{create, update};
-use laravel::prelude::*;
 use laravel::routing::Params;
+use laravel::validation::ValidRequest;
 use serde_json::json;
 
+use crate::feedback::domain::reproduction_context::{ReproductionContext, Viewport};
+use crate::feedback::infrastructure::postgres_workspace;
 use crate::models::{Feedback, Project, ProjectOrigin};
+use crate::services::widget_scope::{WidgetScope, with_public_project};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -16,16 +19,53 @@ pub struct SubmitFeedback {
     #[validate(email, max_length(254))]
     pub email: Option<String>,
     pub reply_consent: Option<bool>,
+    pub reproduction_context: Option<ReproductionContextInput>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct ReproductionContextInput {
+    pub page_path: Option<String>,
+    pub app_version: Option<String>,
+    pub viewport: Option<ViewportInput>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct ViewportInput {
+    pub width: u16,
+    pub height: u16,
+}
+
+impl From<ReproductionContextInput> for ReproductionContext {
+    fn from(input: ReproductionContextInput) -> Self {
+        Self {
+            page_path: input.page_path,
+            app_version: input.app_version,
+            viewport: input.viewport.map(|viewport| Viewport {
+                width: viewport.width,
+                height: viewport.height,
+            }),
+        }
+    }
 }
 
 pub async fn embed(Params(project_id): Params<u64>) -> laravel::Result<Response> {
-    let project = Project::find_or_fail(project_id).await?;
-    let origins = ProjectOrigin::query()
-        .filter(ProjectOrigin::project_id.eq(project.id))
-        .order_by(ProjectOrigin::origin.asc())
-        .get()
-        .await?;
-    let allowed_origins = origins.iter().map(|origin| origin.origin.clone()).collect::<Vec<_>>();
+    let (project, allowed_origins) = with_public_project(project_id, async || {
+        let project = Project::first_where(Project::id.eq(project_id) & Project::workspace_id.is_not_null())
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+        let origins = ProjectOrigin::query()
+            .filter(ProjectOrigin::project_id.eq(project.id))
+            .order_by(ProjectOrigin::origin.asc())
+            .get()
+            .await?;
+        Ok((
+            project,
+            origins.into_iter().map(|origin| origin.origin).collect::<Vec<_>>(),
+        ))
+    })
+    .await?;
     let ancestors = allowed_origins.iter().map(String::as_str).collect::<Vec<_>>();
     let frame_ancestors = if ancestors.is_empty() {
         "frame-ancestors 'none'".to_owned()
@@ -65,27 +105,24 @@ pub async fn loader() -> Response {
 }
 
 pub async fn record_presence(Params(project_id): Params<u64>, request: Request) -> laravel::Result<NoContent> {
-    let Some(origin) = request.header("origin").map(str::to_owned) else {
-        return Err(laravel::abort(403));
-    };
-    let Some(mut project_origin) = ProjectOrigin::first_where(
-        ProjectOrigin::project_id.eq(project_id) & ProjectOrigin::origin.eq(origin.as_str()),
-    )
-    .await?
-    else {
-        return Err(laravel::abort(403));
-    };
-
-    let last_seen_at = laravel::now();
-    update!(project_origin {
-        last_seen_at: &last_seen_at
+    let scope = WidgetScope::from_request(&request, project_id)?;
+    let origin = request.header("origin").ok_or_else(|| laravel::abort(403))?;
+    postgres_workspace::transaction(scope.workspace_id, async || {
+        scope.lock(origin).await?;
+        let mut project_origin = ProjectOrigin::find_or_fail(scope.origin_id).await?;
+        update!(project_origin {
+            last_seen_at: laravel::now()
+        })
+        .await?;
+        Ok(NoContent)
     })
-    .await?;
-
-    Ok(NoContent)
+    .await
 }
 
-pub async fn submit(Params(project_id): Params<u64>, Valid(form): Valid<SubmitFeedback>) -> laravel::Result<Response> {
+pub async fn submit(Params(project_id): Params<u64>, input: ValidRequest<SubmitFeedback>) -> laravel::Result<Response> {
+    let (form, request) = input.into_parts();
+    let scope = WidgetScope::from_request(&request, project_id)?;
+    let origin = request.header("origin").ok_or_else(|| laravel::abort(403))?;
     if form
         .category
         .as_deref()
@@ -98,19 +135,47 @@ pub async fn submit(Params(project_id): Params<u64>, Valid(form): Valid<SubmitFe
         laravel::validation::invalid!(email => "Provide a valid email address to request a reply.");
     }
 
-    Project::find_or_fail(project_id).await?;
+    let reproduction_context = form.reproduction_context.map(ReproductionContext::from);
+    if reproduction_context
+        .as_ref()
+        .is_some_and(|context| form.category.as_deref() != Some("bug") || !context.is_valid())
+    {
+        laravel::validation::invalid!(reproduction_context => "Choose a safe reproduction context for a bug report.");
+    }
+
     let reply_consent_at = if form.reply_consent == Some(true) {
         Some(laravel::now())
     } else {
         None
     };
-    create!(Feedback {
-        project_id,
-        message: &form.message,
-        category: form.category,
-        email: form.email.filter(|email| !email.is_empty()),
-        reply_consent_at,
-        status: "new",
+    let reproduction_context = reproduction_context.filter(|context| !context.is_empty());
+    postgres_workspace::transaction(scope.workspace_id, async || {
+        scope.lock(origin).await?;
+        create!(Feedback {
+            project_id: scope.project_id,
+            workspace_id: Some(scope.workspace_id),
+            message: &form.message,
+            category: form.category,
+            email: form.email.filter(|email| !email.is_empty()),
+            reply_consent_at,
+            reproduction_path: reproduction_context
+                .as_ref()
+                .and_then(|context| context.page_path.clone()),
+            reproduction_app_version: reproduction_context
+                .as_ref()
+                .and_then(|context| context.app_version.clone()),
+            reproduction_viewport_width: reproduction_context
+                .as_ref()
+                .and_then(|context| context.viewport.as_ref())
+                .map(|viewport| i32::from(viewport.width)),
+            reproduction_viewport_height: reproduction_context
+                .as_ref()
+                .and_then(|context| context.viewport.as_ref())
+                .map(|viewport| i32::from(viewport.height)),
+            status: "new",
+        })
+        .await?;
+        Ok(())
     })
     .await?;
 

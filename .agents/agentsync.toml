@@ -1,6 +1,6 @@
 # AgentSync Configuration
 # This file defines how AI agent configurations are synchronized via symbolic links.
-# 
+#
 # Source directory (relative to this config file)
 source_dir = "."
 
@@ -26,12 +26,12 @@ marker = "AI Agent Symlinks"
 # merge_strategy = "merge"  # "merge" (default) or "overwrite"
 #
 # [mcp_servers.filesystem]
-# command = "npx"
-# args = ["-y", "@modelcontextprotocol/server-filesystem", "."]
+# command = "pnpm"
+# args = ["dlx", "@modelcontextprotocol/server-filesystem", "."]
 #
 # [mcp_servers.git]
-# command = "npx"
-# args = ["-y", "@modelcontextprotocol/server-git", "--repository", "."]
+# command = "pnpm"
+# args = ["dlx", "@modelcontextprotocol/server-git", "--repository", "."]
 
 # =============================================================================
 # Agent Configurations

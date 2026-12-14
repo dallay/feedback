@@ -2,6 +2,7 @@ mod app;
 pub mod config;
 mod console;
 pub mod events;
+pub mod feedback;
 pub mod http;
 pub mod jobs;
 pub mod listeners;
@@ -11,5 +12,6 @@ pub mod routes;
 pub mod seeders;
 pub mod services;
 pub mod testing;
+pub mod workspace_invitations;
 
 pub use app::{configure, create};

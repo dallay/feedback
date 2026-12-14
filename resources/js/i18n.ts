@@ -1,7 +1,18 @@
 import { ref } from 'vue';
+import { invitationMessages, type InvitationTranslationKey } from './invitations/messages.ts';
 
 export type Locale = 'en' | 'es';
 export type LocaleStorage = Pick<Storage, 'getItem' | 'setItem'>;
+
+const reproductionContextLabels = {
+    pagePath: ['Page path', 'Ruta de la página'],
+    pathOmitted: [
+        'Omitted because this route has dynamic segments.',
+        'Omitida porque esta ruta tiene segmentos dinámicos.',
+    ],
+    appVersion: ['App version', 'Versión de la aplicación'],
+    viewport: ['Approximate viewport', 'Tamaño aproximado de la ventana'],
+} as const;
 
 const pairedMessages = {
     'workspaces.title': ['Workspaces', 'Espacios de trabajo'],
@@ -39,6 +50,18 @@ const pairedMessages = {
     'feedback.replyStatusQueued': ['Queued', 'En cola'],
     'feedback.replyStatusSent': ['Sent', 'Enviada'],
     'feedback.replyStatusFailed': ['Failed', 'Fallida'],
+    'feedback.duplicateGroup': ['Related reports', 'Reportes relacionados'],
+    'feedback.duplicateCount': ['Reports in this group', 'Reportes en este grupo'],
+    'feedback.duplicateEmpty': ['No related reports yet.', 'Aún no hay reportes relacionados.'],
+    'feedback.duplicateReport': ['Report', 'Reporte'],
+    'feedback.duplicateIdLabel': ['Report ID to link', 'ID del reporte para vincular'],
+    'feedback.linkDuplicate': ['Link report', 'Vincular reporte'],
+    'feedback.unlinkDuplicate': ['Unlink', 'Desvincular'],
+    'feedback.duplicateMember': [
+        'This report is part of the group for report',
+        'Este reporte forma parte del grupo del reporte',
+    ],
+    'feedback.viewCanonical': ['View canonical report', 'Ver reporte principal'],
     'feedback.replyBodyInvalid': [
         'Enter a reply of no more than 2,000 characters.',
         'Escribe una respuesta de no más de 2000 caracteres.',
@@ -68,9 +91,14 @@ const pairedMessages = {
     'projectShow.stepVerify': ['3. Verify the widget', '3. Verifica el widget'],
     'projectShow.originAuthorized': ['Origin authorized', 'Origen autorizado'],
     'projectShow.installInstructions': [
-        'Copy this snippet and add it before the closing body tag on your website.',
-        'Copia este fragmento y agrégalo antes de la etiqueta de cierre body en tu sitio.',
+        'Copy this snippet and add it before the closing body tag. Optional: set data-app-version="2.4.1" and data-route-template="/projects/:projectId" on the script; dynamic paths are omitted unless you configure a safe template.',
+        'Copia este fragmento y agrégalo antes de la etiqueta de cierre body. Opcional: define data-app-version="2.4.1" y data-route-template="/projects/:projectId" en el script; las rutas dinámicas se omiten si no configuras una plantilla segura.',
     ],
+    'feedback.reproductionContext': ['Reproduction context', 'Contexto de reproducción'],
+    'feedback.reproductionPagePath': reproductionContextLabels.pagePath,
+    'feedback.reproductionPathOmitted': reproductionContextLabels.pathOmitted,
+    'feedback.reproductionAppVersion': reproductionContextLabels.appVersion,
+    'feedback.reproductionViewport': reproductionContextLabels.viewport,
     'projectShow.verifyInstructions': [
         'Open each authorized website in a new tab. Then refresh the status to see when the widget last loaded.',
         'Abre cada sitio autorizado en una pestaña nueva. Luego actualiza el estado para ver cuándo cargó el widget por última vez.',
@@ -90,6 +118,49 @@ const pairedMessages = {
     'projectShow.originDescription': [
         'Use an exact HTTP or HTTPS origin. Do not include a path or trailing slash. www and non-www are different origins.',
         'Usa un origen HTTP o HTTPS exacto. No incluyas una ruta ni una barra final. www y el dominio sin www son orígenes distintos.',
+    ],
+    'nav.skipToContent': ['Skip to content', 'Saltar al contenido'],
+    'feedback.tableTitle': ['Feedback messages', 'Comentarios recibidos'],
+    'feedback.table.date': ['Received', 'Recibido'],
+    'feedback.table.message': ['Message', 'Mensaje'],
+    'feedback.table.category': ['Category', 'Categoría'],
+    'feedback.table.status': ['Status', 'Estado'],
+    'feedback.table.project': ['Project', 'Proyecto'],
+    'feedback.table.actions': ['Actions', 'Acciones'],
+    'feedback.tableScrollHint': [
+        'Scroll horizontally to see all columns.',
+        'Desplázate horizontalmente para ver todas las columnas.',
+    ],
+    'tour.start': ['Guided tour', 'Visita guiada'],
+    'tour.progress': ['{{current}} of {{total}}', '{{current}} de {{total}}'],
+    'tour.next': ['Next', 'Siguiente'],
+    'tour.previous': ['Previous', 'Anterior'],
+    'tour.done': ['Finish tour', 'Terminar visita'],
+    'tour.close': ['Close tour', 'Cerrar visita'],
+    'tour.dashboard.title': ['Review the inbox', 'Revisa la bandeja'],
+    'tour.dashboard.description': [
+        'This page collects feedback from all your projects. Filters help you find messages without changing them.',
+        'Esta página reúne los comentarios de todos tus proyectos. Los filtros te ayudan a encontrar mensajes sin modificarlos.',
+    ],
+    'tour.projects.title': ['Create or open a project', 'Crea o abre un proyecto'],
+    'tour.projects.description': [
+        'Create a project for each website you want to collect feedback from. Open an existing project to configure its widget.',
+        'Crea un proyecto por cada sitio del que quieras recibir comentarios. Abre un proyecto existente para configurar su widget.',
+    ],
+    'tour.projectSetup.title': ['Set up the widget', 'Configura el widget'],
+    'tour.projectSetup.description': [
+        'Authorize your website’s exact origin, install the snippet, and check when the widget was last detected. This tour does not change settings.',
+        'Autoriza el origen exacto de tu sitio, instala el fragmento y consulta cuándo se detectó el widget por última vez. La visita no cambia la configuración.',
+    ],
+    'tour.projectFeedback.title': ['Review project feedback', 'Revisa los comentarios del proyecto'],
+    'tour.projectFeedback.description': [
+        'Open an existing message to read its details. The tour will not change its status or add notes.',
+        'Abre un comentario existente para leer sus detalles. La visita no cambia el estado ni agrega notas.',
+    ],
+    'tour.feedbackDetail.title': ['Review a feedback message', 'Revisa un comentario'],
+    'tour.feedbackDetail.description': [
+        'Read the message and review its history here. The tour will not change its status, add notes, or send a reply.',
+        'Lee el mensaje y revisa su historial aquí. La visita no cambia su estado, agrega notas ni envía respuestas.',
     ],
 } as const;
 
@@ -111,7 +182,6 @@ const en = {
     'auth.signIn': 'Sign in',
     'auth.signingIn': 'Signing in…',
     'nav.main': 'Primary',
-    'nav.skipToContent': 'Skip to content',
     'nav.inbox': 'Inbox',
     'nav.projects': 'Projects',
     'nav.signOut': 'Sign out',
@@ -133,14 +203,6 @@ const en = {
     'feedback.project': 'Project',
     'feedback.statusFor': 'Status for feedback',
     'feedback.openTriage': 'Open triage',
-    'feedback.tableTitle': 'Feedback messages',
-    'feedback.table.date': 'Received',
-    'feedback.table.message': 'Message',
-    'feedback.table.category': 'Category',
-    'feedback.table.status': 'Status',
-    'feedback.table.project': 'Project',
-    'feedback.table.actions': 'Actions',
-    'feedback.tableScrollHint': 'Scroll horizontally to see all columns.',
     'feedback.pagination': 'Feedback pages',
     'feedback.page': 'Page',
     'feedback.of': 'of',
@@ -247,6 +309,16 @@ const en = {
     'widget.emailPlaceholder': 'you@example.com',
     'widget.replyConsent': 'I would like a reply by email.',
     'widget.replyConsentDescription': 'To request a reply, enter your email. You can submit feedback without it.',
+    'widget.contextInclude': 'Include reproduction context',
+    'widget.contextDescription':
+        'We read this only when you opt in. We show a safe page path, configured app version, and approximate viewport. We never collect cookies, browser storage, console output, or page contents.',
+    'widget.contextLoading': 'Loading context preview…',
+    'widget.contextUnavailable': 'Context is unavailable. Turn this option off to submit without it.',
+    'widget.contextPreview': 'Context preview',
+    'widget.contextPagePath': reproductionContextLabels.pagePath[0],
+    'widget.contextPathOmitted': reproductionContextLabels.pathOmitted[0],
+    'widget.contextAppVersion': reproductionContextLabels.appVersion[0],
+    'widget.contextViewport': reproductionContextLabels.viewport[0],
     'widget.replyEmailRequired': 'Enter your email address to request a reply.',
     'widget.submitFailed': 'Submission failed',
     'widget.sending': 'Sending…',
@@ -259,7 +331,7 @@ const en = {
     'widget.success': 'Feedback received.',
 } as const;
 
-export type TranslationKey = keyof typeof en | keyof typeof pairedMessages;
+export type TranslationKey = keyof typeof en | keyof typeof pairedMessages | InvitationTranslationKey;
 type CatalogKey = keyof typeof en;
 
 const es: Record<CatalogKey, string> = {
@@ -280,7 +352,6 @@ const es: Record<CatalogKey, string> = {
     'auth.signIn': 'Iniciar sesión',
     'auth.signingIn': 'Iniciando sesión…',
     'nav.main': 'Secciones principales',
-    'nav.skipToContent': 'Saltar al contenido',
     'nav.inbox': 'Bandeja de entrada',
     'nav.projects': 'Proyectos',
     'nav.signOut': 'Cerrar sesión',
@@ -302,14 +373,6 @@ const es: Record<CatalogKey, string> = {
     'feedback.project': 'Proyecto',
     'feedback.statusFor': 'Estado del comentario',
     'feedback.openTriage': 'Abrir triage',
-    'feedback.tableTitle': 'Comentarios recibidos',
-    'feedback.table.date': 'Recibido',
-    'feedback.table.message': 'Mensaje',
-    'feedback.table.category': 'Categoría',
-    'feedback.table.status': 'Estado',
-    'feedback.table.project': 'Proyecto',
-    'feedback.table.actions': 'Acciones',
-    'feedback.tableScrollHint': 'Desplázate horizontalmente para ver todas las columnas.',
     'feedback.pagination': 'Páginas de comentarios',
     'feedback.page': 'Página',
     'feedback.of': 'de',
@@ -419,6 +482,16 @@ const es: Record<CatalogKey, string> = {
     'widget.replyConsent': 'Quiero recibir una respuesta por correo electrónico.',
     'widget.replyConsentDescription':
         'Para solicitar una respuesta, escribe tu correo. Puedes enviar comentarios sin ese dato.',
+    'widget.contextInclude': 'Incluir contexto de reproducción',
+    'widget.contextDescription':
+        'Solo lo leemos si eliges incluirlo. Mostramos una ruta segura, la versión configurada y el tamaño aproximado de la ventana. Nunca recopilamos cookies, almacenamiento del navegador, consola ni contenido de la página.',
+    'widget.contextLoading': 'Cargando vista previa del contexto…',
+    'widget.contextUnavailable': 'El contexto no está disponible. Desactiva esta opción para enviar el reporte sin él.',
+    'widget.contextPreview': 'Vista previa del contexto',
+    'widget.contextPagePath': reproductionContextLabels.pagePath[1],
+    'widget.contextPathOmitted': reproductionContextLabels.pathOmitted[1],
+    'widget.contextAppVersion': reproductionContextLabels.appVersion[1],
+    'widget.contextViewport': reproductionContextLabels.viewport[1],
     'widget.replyEmailRequired': 'Escribe tu correo electrónico para solicitar una respuesta.',
     'widget.submitFailed': 'No se pudo enviar',
     'widget.sending': 'Enviando…',
@@ -541,6 +614,10 @@ export function setLocale(next: Locale, persist = true, storage?: LocaleStorage)
 }
 
 export function translate(key: TranslationKey, locale: Locale): string {
+    if (key.startsWith('invitations.')) {
+        const name = key.slice('invitations.'.length) as keyof typeof invitationMessages;
+        return invitationMessages[name][locale];
+    }
     if (key in pairedMessages) {
         const messages = pairedMessages[key as keyof typeof pairedMessages];
         return messages[locale === 'en' ? 0 : 1];

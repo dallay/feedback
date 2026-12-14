@@ -98,6 +98,7 @@ function categoryLabel(category: FeedbackCategory | null): string {
         v-if="messages.length > 0"
         :aria-label="t('feedback.tableTitle')"
         aria-describedby="feedback-table-scroll-help"
+        data-tour="project-feedback"
     >
         <p id="feedback-table-scroll-help" class="text-xs text-muted-foreground md:hidden">
             {{ t('feedback.tableScrollHint') }}

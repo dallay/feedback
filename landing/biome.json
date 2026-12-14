@@ -8,7 +8,7 @@
       "!**/dist",
       "!**/playwright-report",
       "!**/test-results",
-      "!**/package-lock.json"
+      "!**/pnpm-lock.yaml"
     ]
   },
   "formatter": {

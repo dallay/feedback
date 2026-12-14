@@ -24,7 +24,7 @@ No hay un posicionamiento comparativo confirmado en la documentación revisada. 
 - El propietario entra en el dashboard con autenticación de sesión; no hay registro público ni un usuario predeterminado.
 - El propietario crea un proyecto y registra los orígenes exactos de los sitios donde instalará el widget.
 - Los visitantes envían feedback desde esos sitios. El propietario revisa las entradas en el inbox global o en la página del proyecto.
-- La aplicación y la cola se ejecutan localmente con los comandos descritos en `README.md`; `npm run demo` sirve páginas estáticas separadas para probar la integración.
+- La aplicación y la cola se ejecutan localmente con los comandos descritos en `README.md`; `pnpm run demo` sirve páginas estáticas separadas para probar la integración.
 
 ## Capabilities and Constraints
 

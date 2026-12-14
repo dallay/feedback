@@ -70,19 +70,19 @@ export default defineNuxtConfig({
 
 ```bash
 # Apply a preset code from shadcn-vue.com.
-npx shadcn-vue@latest apply --preset a2r6bw
+pnpm dlx shadcn-vue@latest apply --preset a2r6bw
 
 # Positional shorthand also works.
-npx shadcn-vue@latest apply a2r6bw
+pnpm dlx shadcn-vue@latest apply a2r6bw
 
 # Switch to a named preset and overwrite existing components.
-npx shadcn-vue@latest apply --preset nova
+pnpm dlx shadcn-vue@latest apply --preset nova
 
 # Preserve existing components instead.
-npx shadcn-vue@latest init --preset nova --force
+pnpm dlx shadcn-vue@latest init --preset nova --force
 
 # Use a custom theme URL.
-npx shadcn-vue@latest apply --preset "https://shadcn-vue.com/init?base=reka&style=nova&..."
+pnpm dlx shadcn-vue@latest apply --preset "https://shadcn-vue.com/init?base=reka&style=nova&..."
 ```
 
 Or edit CSS variables directly in `globals.css`.
@@ -91,7 +91,7 @@ Or edit CSS variables directly in `globals.css`.
 
 ## Adding Custom Colors
 
-Add variables to the file at `tailwindCssFile` from `npx shadcn-vue@latest info` (typically `globals.css`). Never create a new CSS file for this.
+Add variables to the file at `tailwindCssFile` from `pnpm dlx shadcn-vue@latest info` (typically `globals.css`). Never create a new CSS file for this.
 
 ```css
 /* 1. Define in the global CSS file. */
@@ -113,7 +113,7 @@ Add variables to the file at `tailwindCssFile` from `npx shadcn-vue@latest info`
 }
 ```
 
-When `tailwindVersion` is `"v3"` (check via `npx shadcn-vue@latest info`), define the variables as bare HSL channels (matching the rest of the v3 theme) and register them in `tailwind.config.js`:
+When `tailwindVersion` is `"v3"` (check via `pnpm dlx shadcn-vue@latest info`), define the variables as bare HSL channels (matching the rest of the v3 theme) and register them in `tailwind.config.js`:
 
 ```css
 /* 1b. Tailwind v3: HSL channels, no color function. */

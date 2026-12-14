@@ -7,6 +7,29 @@ mod ci_seed {
     use crate::models::{Project, ProjectOrigin, User};
     use crate::services::workspaces::{grant_legacy_owner, legacy_workspace_id};
 
+    #[command("ci:seed-invitation")]
+    pub async fn seed_invitation_e2e(console: &mut Console) -> laravel::Result<u8> {
+        use crate::workspace_invitations::{application, laravel_adapter};
+        if std::env::var("APP_ENV").ok().as_deref() != Some("testing") {
+            console.error("Set APP_ENV=testing to create synthetic browser-test data.");
+            return Ok(1);
+        }
+        let owner = User::first_where(User::email.eq("ci-owner@example.com"))
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+        let token = application::prepare_mailbox_invitation(
+            &laravel_adapter::LaravelInvitationStore,
+            &laravel_adapter::OsInvitationTokens,
+            owner.id,
+            legacy_workspace_id().await?,
+            "ci-invitee@example.com",
+        )
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+        println!("{}", token.as_secret());
+        Ok(0)
+    }
+
     #[command("ci:seed-widget")]
     pub async fn seed_widget_e2e(console: &mut Console) -> laravel::Result<u8> {
         if std::env::var("APP_ENV").ok().as_deref() != Some("testing") {
@@ -27,13 +50,15 @@ mod ci_seed {
             })
             .await?;
             grant_legacy_owner(user.id).await?;
+            let workspace_id = legacy_workspace_id().await?;
             let project = create!(Project {
                 name: "CI widget smoke test",
-                workspace_id: Some(legacy_workspace_id().await?),
+                workspace_id: Some(workspace_id),
             })
             .await?;
             create!(ProjectOrigin {
                 project_id: project.id,
+                workspace_id: Some(workspace_id),
                 origin: "http://127.0.0.1:4173",
             })
             .await?;

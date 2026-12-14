@@ -5,7 +5,7 @@ use laravel::testing::prelude::*;
 const ALLOWED_ORIGIN: &str = "https://customer.example";
 
 async fn project_with_allowed_origin() -> laravel::Result<Project> {
-    let project = Project::factory().create().await?;
+    let project = app::testing::legacy_project().await?;
     create!(ProjectOrigin {
         project_id: project.id,
         origin: ALLOWED_ORIGIN,
@@ -34,8 +34,123 @@ async fn allowed_anonymous_submission_is_saved_for_its_project(app: Application)
             "email": null,
             "category": null,
             "reply_consent_at": null,
+            "reproduction_path": null,
+            "reproduction_app_version": null,
+            "reproduction_viewport_width": null,
+            "reproduction_viewport_height": null,
             "status": "new",
         }),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn bug_submission_persists_optional_reproduction_context(app: Application) -> laravel::Result<()> {
+    let project = project_with_allowed_origin().await?;
+
+    app.post(format!("/api/feedback/{}", project.id))
+        .header("origin", ALLOWED_ORIGIN)
+        .json(json!({
+            "message": "The account page fails to load.",
+            "category": "bug",
+            "reproduction_context": {
+                "page_path": "/account/:accountId/settings",
+                "app_version": "2.4.1-beta.2",
+                "viewport": { "width": 1200, "height": 800 },
+            },
+        }))
+        .await
+        .assert_created();
+
+    app.assert_database_has(
+        "feedbacks",
+        json!({
+            "project_id": project.id,
+            "message": "The account page fails to load.",
+            "reproduction_path": "/account/:accountId/settings",
+            "reproduction_app_version": "2.4.1-beta.2",
+            "reproduction_viewport_width": 1200,
+            "reproduction_viewport_height": 800,
+        }),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn reproduction_context_rejects_unsafe_or_unbounded_values(app: Application) -> laravel::Result<()> {
+    let invalid_contexts = [
+        json!({
+            "page_path": "/account?token=secret",
+            "app_version": "2.4.1",
+            "viewport": { "width": 1200, "height": 800 },
+        }),
+        json!({
+            "page_path": "/users/123",
+            "app_version": "2.4.1",
+            "viewport": { "width": 1200, "height": 800 },
+        }),
+        json!({
+            "page_path": format!("/{}", "a".repeat(512)),
+            "app_version": "2.4.1",
+            "viewport": { "width": 1200, "height": 800 },
+        }),
+        json!({
+            "page_path": "/account",
+            "app_version": "2.4.1",
+            "viewport": { "width": 1234, "height": 800 },
+        }),
+        json!({
+            "page_path": "/account",
+            "app_version": "2.4.1",
+            "viewport": { "width": 12_000, "height": 800 },
+        }),
+        json!({
+            "page_path": "/account",
+            "app_version": "v".repeat(65),
+            "viewport": { "width": 1200, "height": 800 },
+        }),
+    ];
+
+    for (index, reproduction_context) in invalid_contexts.into_iter().enumerate() {
+        let project = project_with_allowed_origin().await?;
+        let path = format!("/api/feedback/{}", project.id);
+        let message = format!("Invalid reproduction context {index}");
+        app.post(&path)
+            .header("origin", ALLOWED_ORIGIN)
+            .json(json!({
+                "message": message,
+                "category": "bug",
+                "reproduction_context": reproduction_context,
+            }))
+            .await
+            .assert_status(422);
+
+        app.assert_database_missing("feedbacks", json!({ "message": message }))
+            .await;
+    }
+
+    let project = project_with_allowed_origin().await?;
+    let path = format!("/api/feedback/{}", project.id);
+    app.post(&path)
+        .header("origin", ALLOWED_ORIGIN)
+        .json(json!({
+            "message": "Context is only available for bug reports",
+            "category": "feature",
+            "reproduction_context": {
+                "page_path": "/account/settings",
+                "app_version": null,
+                "viewport": { "width": 1200, "height": 800 },
+            },
+        }))
+        .await
+        .assert_status(422);
+    app.assert_database_missing(
+        "feedbacks",
+        json!({ "message": "Context is only available for bug reports" }),
     )
     .await;
 

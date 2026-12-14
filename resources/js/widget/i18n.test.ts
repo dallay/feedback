@@ -160,3 +160,10 @@ void test('updates the document language when the active locale changes', () => 
         setLocale('en', false);
     }
 });
+
+test('keeps invitation titles and states localized in both supported languages', () => {
+    assert.equal(translate('invitations.acceptTitle', 'en'), 'Join a workspace');
+    assert.equal(translate('invitations.acceptTitle', 'es'), 'Únete a un espacio');
+    assert.equal(translate('invitations.stateRevoked', 'en'), 'Revoked');
+    assert.equal(translate('invitations.stateRevoked', 'es'), 'Revocada');
+});

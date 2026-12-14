@@ -38,9 +38,19 @@ export interface WidgetAppearance {
     panel_width: number | null;
 }
 
+export interface ReproductionContext {
+    page_path: string | null;
+    app_version: string | null;
+    viewport: {
+        width: number;
+        height: number;
+    } | null;
+}
+
 export interface FeedbackMessage {
     id: number;
     project_id: number;
+    canonical_feedback_id: number | null;
     message: string;
     category: FeedbackCategory | null;
     email: string | null;

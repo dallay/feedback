@@ -1,5 +1,4 @@
 use laravel::auth::Authenticated;
-use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
@@ -55,10 +54,14 @@ pub(crate) async fn index(
 ) -> laravel::Result<Page> {
     let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
     workspace.share(params.workspace.as_deref())?;
-    let projects = Project::query()
-        .filter(Project::id.is_in(workspace.project_ids()))
-        .order_by(Project::created_at.desc())
-        .get()
+    let projects = workspace
+        .transaction(async || {
+            Project::query()
+                .filter(Project::id.is_in(workspace.project_ids()))
+                .order_by(Project::created_at.desc())
+                .get()
+                .await
+        })
         .await?;
 
     Ok(inertia::render("Projects/Index", props! { projects }))
@@ -75,21 +78,23 @@ pub(crate) async fn store(
         laravel::validation::invalid!(origin => "Enter an exact HTTP or HTTPS origin without a path.");
     };
 
-    let project_id = db::transaction_with_attempts(3, async |_| {
-        let project = create!(Project {
-            name: &form.name,
-            workspace_id: Some(workspace_id)
-        })
-        .await?;
-        create!(ProjectOrigin {
-            project_id: project.id,
-            origin: &origin,
-        })
-        .await?;
+    let project_id = workspace
+        .transaction_with_attempts(3, async || {
+            let project = create!(Project {
+                name: &form.name,
+                workspace_id: Some(workspace_id)
+            })
+            .await?;
+            create!(ProjectOrigin {
+                project_id: project.id,
+                workspace_id: Some(workspace_id),
+                origin: &origin,
+            })
+            .await?;
 
-        Ok(project.id)
-    })
-    .await?;
+            Ok(project.id)
+        })
+        .await?;
 
     Ok(Redirect::to(
         workspace.project_url(params.workspace.as_deref(), project_id),
@@ -103,74 +108,79 @@ pub(crate) async fn update_appearance(
 ) -> laravel::Result<Redirect> {
     let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
     workspace.owner_workspace_id()?;
-    let mut project = workspace.project(params.project_id).await?;
-    let mut errors = laravel::validation::InvalidInput::new();
+    let project_id = workspace
+        .transaction(async || {
+            let mut project = workspace.project(params.project_id).await?;
+            let mut errors = laravel::validation::InvalidInput::new();
 
-    for (field, label) in [
-        ("button_label_en", form.button_label_en.as_deref()),
-        ("button_label_es", form.button_label_es.as_deref()),
-    ] {
-        if label.is_some_and(|label| label.chars().count() > 40) {
-            errors.add(field, "The button label must not exceed 40 characters.");
-        }
-    }
+            for (field, label) in [
+                ("button_label_en", form.button_label_en.as_deref()),
+                ("button_label_es", form.button_label_es.as_deref()),
+            ] {
+                if label.is_some_and(|label| label.chars().count() > 40) {
+                    errors.add(field, "The button label must not exceed 40 characters.");
+                }
+            }
 
-    for (field, color) in [
-        ("button_background_color", form.button_background_color.as_str()),
-        ("button_text_color", form.button_text_color.as_str()),
-    ] {
-        if !is_hex_color(color) {
-            errors.add(field, "Choose a six-digit hexadecimal color.");
-        }
-    }
+            for (field, color) in [
+                ("button_background_color", form.button_background_color.as_str()),
+                ("button_text_color", form.button_text_color.as_str()),
+            ] {
+                if !is_hex_color(color) {
+                    errors.add(field, "Choose a six-digit hexadecimal color.");
+                }
+            }
 
-    for (field, color) in [
-        ("panel_background_color", form.panel_background_color.as_deref()),
-        ("panel_text_color", form.panel_text_color.as_deref()),
-        ("panel_accent_color", form.panel_accent_color.as_deref()),
-    ] {
-        if color.is_some_and(|color| !is_hex_color(color)) {
-            errors.add(field, "Choose a six-digit hexadecimal color.");
-        }
-    }
+            for (field, color) in [
+                ("panel_background_color", form.panel_background_color.as_deref()),
+                ("panel_text_color", form.panel_text_color.as_deref()),
+                ("panel_accent_color", form.panel_accent_color.as_deref()),
+            ] {
+                if color.is_some_and(|color| !is_hex_color(color)) {
+                    errors.add(field, "Choose a six-digit hexadecimal color.");
+                }
+            }
 
-    if !matches!(form.button_radius.as_str(), "0" | "8" | "16" | "24" | "pill") {
-        errors.add("button_radius", "Choose a supported button corner radius.");
-    }
-    if !matches!(
-        form.button_position.as_str(),
-        "bottom-right" | "bottom-left" | "top-right" | "top-left"
-    ) {
-        errors.add("button_position", "Choose a supported button position.");
-    }
-    if !(320..=520).contains(&form.panel_width) {
-        errors.add("panel_width", "Choose a panel width between 320 and 520 pixels.");
-    }
+            if !matches!(form.button_radius.as_str(), "0" | "8" | "16" | "24" | "pill") {
+                errors.add("button_radius", "Choose a supported button corner radius.");
+            }
+            if !matches!(
+                form.button_position.as_str(),
+                "bottom-right" | "bottom-left" | "top-right" | "top-left"
+            ) {
+                errors.add("button_position", "Choose a supported button position.");
+            }
+            if !(320..=520).contains(&form.panel_width) {
+                errors.add("panel_width", "Choose a panel width between 320 and 520 pixels.");
+            }
 
-    if !errors.is_empty() {
-        return Err(errors.into());
-    }
+            if !errors.is_empty() {
+                return Err(errors.into());
+            }
 
-    let button_label_en = form.button_label_en.filter(|label| !label.is_empty());
-    let button_label_es = form.button_label_es.filter(|label| !label.is_empty());
-    let panel_width = Some(form.panel_width);
+            let button_label_en = form.button_label_en.filter(|label| !label.is_empty());
+            let button_label_es = form.button_label_es.filter(|label| !label.is_empty());
+            let panel_width = Some(form.panel_width);
 
-    update!(project {
-        button_label_en: &button_label_en,
-        button_label_es: &button_label_es,
-        button_background_color: &form.button_background_color,
-        button_text_color: &form.button_text_color,
-        button_radius: &form.button_radius,
-        button_position: &form.button_position,
-        panel_background_color: &form.panel_background_color,
-        panel_text_color: &form.panel_text_color,
-        panel_accent_color: &form.panel_accent_color,
-        panel_width: &panel_width,
-    })
-    .await?;
+            update!(project {
+                button_label_en: &button_label_en,
+                button_label_es: &button_label_es,
+                button_background_color: &form.button_background_color,
+                button_text_color: &form.button_text_color,
+                button_radius: &form.button_radius,
+                button_position: &form.button_position,
+                panel_background_color: &form.panel_background_color,
+                panel_text_color: &form.panel_text_color,
+                panel_accent_color: &form.panel_accent_color,
+                panel_width: &panel_width,
+            })
+            .await?;
+            Ok(project.id)
+        })
+        .await?;
 
     Ok(Redirect::to(
-        workspace.project_url(params.workspace.as_deref(), project.id),
+        workspace.project_url(params.workspace.as_deref(), project_id),
     ))
 }
 
@@ -180,18 +190,7 @@ pub(crate) async fn show(
     Query(filter): Query<ProjectFeedbackFilter>,
 ) -> laravel::Result<Page> {
     let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
-    let project = workspace.project(params.project_id).await?;
     workspace.share(params.workspace.as_deref())?;
-    let origins = ProjectOrigin::query()
-        .filter(ProjectOrigin::project_id.eq(project.id))
-        .order_by(ProjectOrigin::origin.asc())
-        .get()
-        .await?;
-    let has_feedback = Feedback::query()
-        .filter(Feedback::project_id.eq(project.id))
-        .count()
-        .await?
-        > 0;
     let selected_status = filter
         .status
         .filter(|status| is_feedback_filter_status(status))
@@ -204,26 +203,44 @@ pub(crate) async fn show(
         .search
         .map(|search| search.trim().to_owned())
         .filter(|search| !search.is_empty());
-    let mut feedback_query = Feedback::query()
-        .filter(Feedback::project_id.eq(project.id))
-        .order_by(Feedback::created_at.desc())
-        .order_by(Feedback::id.desc());
+    let (project, origins, has_feedback, paginator) = workspace
+        .transaction(async || {
+            let project = workspace.project(params.project_id).await?;
+            let origins = ProjectOrigin::query()
+                .filter(ProjectOrigin::project_id.eq(project.id))
+                .order_by(ProjectOrigin::origin.asc())
+                .get()
+                .await?;
+            let has_feedback = Feedback::query()
+                .filter(Feedback::project_id.eq(project.id))
+                .count()
+                .await?
+                > 0;
+            let mut feedback_query = Feedback::query()
+                .filter(Feedback::project_id.eq(project.id))
+                .order_by(Feedback::created_at.desc())
+                .order_by(Feedback::id.desc());
 
-    if selected_status != "all" {
-        feedback_query = feedback_query.filter(Feedback::status.eq(selected_status.as_str()));
-    }
+            if selected_status != "all" {
+                feedback_query = feedback_query.filter(Feedback::status.eq(selected_status.as_str()));
+            }
 
-    if let Some(search) = selected_search.as_deref() {
-        feedback_query = feedback_query.filter(Feedback::message.contains(search) | Feedback::email.contains(search));
-    }
+            if let Some(search) = selected_search.as_deref() {
+                feedback_query =
+                    feedback_query.filter(Feedback::message.contains(search) | Feedback::email.contains(search));
+            }
 
-    match selected_category.as_str() {
-        "all" => {}
-        "uncategorized" => feedback_query = feedback_query.filter(Feedback::category.is_null()),
-        category => feedback_query = feedback_query.filter(Feedback::category.eq(Some(category.to_owned()))),
-    }
+            match selected_category.as_str() {
+                "all" => {}
+                "uncategorized" => feedback_query = feedback_query.filter(Feedback::category.is_null()),
+                category => feedback_query = feedback_query.filter(Feedback::category.eq(Some(category.to_owned()))),
+            }
 
-    let paginator = feedback_query.paginate(INBOX_PAGE_SIZE).await?.with_query_string();
+            let paginator = feedback_query.paginate(INBOX_PAGE_SIZE).await?;
+            Ok((project, origins, has_feedback, paginator))
+        })
+        .await?;
+    let paginator = paginator.with_query_string();
     let pagination = json!({
         "currentPage": paginator.current_page(),
         "lastPage": paginator.last_page(),
@@ -255,27 +272,33 @@ pub(crate) async fn store_origin(
     Valid(form): Valid<StoreOrigin>,
 ) -> laravel::Result<Redirect> {
     let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
-    workspace.owner_workspace_id()?;
-    let project = workspace.project(params.project_id).await?;
-    let Some(origin) = exact_http_origin(&form.origin) else {
-        laravel::validation::invalid!(origin => "Enter an exact HTTP or HTTPS origin without a path.");
-    };
+    let workspace_id = workspace.owner_workspace_id()?;
+    let project_id = workspace
+        .transaction(async || {
+            let project = workspace.project(params.project_id).await?;
+            let Some(origin) = exact_http_origin(&form.origin) else {
+                laravel::validation::invalid!(origin => "Enter an exact HTTP or HTTPS origin without a path.");
+            };
 
-    let existing = ProjectOrigin::first_where(
-        ProjectOrigin::project_id.eq(project.id) & ProjectOrigin::origin.eq(origin.as_str()),
-    )
-    .await?;
+            let existing = ProjectOrigin::first_where(
+                ProjectOrigin::project_id.eq(project.id) & ProjectOrigin::origin.eq(origin.as_str()),
+            )
+            .await?;
 
-    if existing.is_none() {
-        create!(ProjectOrigin {
-            project_id: project.id,
-            origin: &origin,
+            if existing.is_none() {
+                create!(ProjectOrigin {
+                    project_id: project.id,
+                    workspace_id: Some(workspace_id),
+                    origin: &origin,
+                })
+                .await?;
+            }
+            Ok(project.id)
         })
         .await?;
-    }
 
     Ok(Redirect::to(
-        workspace.project_url(params.workspace.as_deref(), project.id),
+        workspace.project_url(params.workspace.as_deref(), project_id),
     ))
 }
 
@@ -285,17 +308,22 @@ pub(crate) async fn destroy_origin(
 ) -> laravel::Result<Redirect> {
     let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
     workspace.owner_workspace_id()?;
-    let project = workspace.project(params.project_id).await?;
-    let origin = ProjectOrigin::find_or_fail(params.origin_id).await?;
+    let project_id = workspace
+        .transaction(async || {
+            let project = workspace.project(params.project_id).await?;
+            let origin = ProjectOrigin::first_where(
+                ProjectOrigin::id.eq(params.origin_id) & ProjectOrigin::project_id.eq(project.id),
+            )
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
 
-    if origin.project_id != project.id {
-        return Err(laravel::abort(404));
-    }
-
-    origin.delete().await?;
+            origin.delete().await?;
+            Ok(project.id)
+        })
+        .await?;
 
     Ok(Redirect::to(
-        workspace.project_url(params.workspace.as_deref(), project.id),
+        workspace.project_url(params.workspace.as_deref(), project_id),
     ))
 }
 

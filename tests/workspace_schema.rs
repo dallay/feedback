@@ -62,3 +62,74 @@ async fn an_unknown_role_is_rejected(_app: Application) -> laravel::Result<()> {
     assert!(db::is_check_violation(&error), "{error:?}");
     Ok(())
 }
+
+#[path = "../database/migrations/2026_12_13_173000_label_feedback_records_with_workspace.rs"]
+pub mod workspace_labels;
+
+#[laravel::test]
+async fn old_writes_are_backfilled_without_guessing_an_unassigned_workspace(app: Application) -> laravel::Result<()> {
+    use app::models::{Feedback, FeedbackNote, FeedbackReply, FeedbackStatusEvent, Project, ProjectOrigin};
+    use laravel::model::create;
+
+    let assigned = app::testing::legacy_project().await?;
+    let unassigned = Project::factory().create().await?;
+    let origin = create!(ProjectOrigin {
+        project_id: assigned.id,
+        origin: "https://legacy.example.test",
+    })
+    .await?;
+    let report = create!(Feedback {
+        project_id: assigned.id,
+        message: "Old report",
+        status: "new"
+    })
+    .await?;
+    let note = create!(FeedbackNote {
+        feedback_id: report.id,
+        body: "Old note"
+    })
+    .await?;
+    let event = create!(FeedbackStatusEvent {
+        feedback_id: report.id,
+        previous_status: "new",
+        new_status: "resolved",
+    })
+    .await?;
+    let reply = create!(FeedbackReply {
+        feedback_id: report.id,
+        idempotency_key: "legacy-job",
+        to_email: "visitor@example.test",
+        subject: "Old subject",
+        body: "Old reply",
+        status: "queued",
+        delivery_attempts: 0,
+    })
+    .await?;
+    let orphan = create!(Feedback {
+        project_id: unassigned.id,
+        message: "Unassigned report",
+        status: "new"
+    })
+    .await?;
+    assert_eq!(report.workspace_id, None);
+    assert_eq!(reply.workspace_id, None);
+
+    for _ in 0..2 {
+        db::transaction(async |tx| workspace_labels::backfill(tx).await).await?;
+    }
+    for (table, id) in [
+        ("project_origins", origin.id),
+        ("feedbacks", report.id),
+        ("feedback_notes", note.id),
+        ("feedback_status_events", event.id),
+        ("feedback_replies", reply.id),
+    ] {
+        app.assert_database_has(table, json!({ "id": id, "workspace_id": assigned.workspace_id }))
+            .await;
+    }
+    app.assert_database_has("feedbacks", json!({ "id": orphan.id, "workspace_id": null }))
+        .await;
+    app.assert_database_has("feedback_replies", json!({ "id": reply.id, "status": "queued" }))
+        .await;
+    Ok(())
+}

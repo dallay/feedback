@@ -2,7 +2,6 @@
 
 ## [0.3.0](https://github.com/dallay/feedback/compare/v0.2.0...v0.3.0) (2026-12-13)
 
-
 ### Features
 
 * **landing:** integrate Ahrefs Web Analytics ([8e967c3](https://github.com/dallay/feedback/commit/8e967c3acc53268465df1565f62fef221e6d2fc7))
@@ -12,7 +11,6 @@
 * **ux:** improve widget and owner onboarding ([d9138f2](https://github.com/dallay/feedback/commit/d9138f232837b5588091caae15af198526b3be05))
 * **ux:** mejora el widget y el onboarding ([45af72b](https://github.com/dallay/feedback/commit/45af72b0f7a3b05fff2cbd2b322b40fc111b1d7b))
 
-
 ### Bug Fixes
 
 * **ui:** address Sonar quality gate findings ([ef80ea6](https://github.com/dallay/feedback/commit/ef80ea6f15e7eab3dae725ff3d6d449227527a63))
@@ -21,12 +19,10 @@
 * **ui:** wrap long project names in project cards and feedback details ([06ea56e](https://github.com/dallay/feedback/commit/06ea56e0c28f0e50d2d0ea4a3fe2ab08a927d540))
 * **ux:** address SonarCloud findings ([382d340](https://github.com/dallay/feedback/commit/382d340f19c801514edd3f77d11104b5fae698d2))
 
-
 ### Code Refactoring
 
 * **landing:** use Astro typed environment schema ([6ef7c44](https://github.com/dallay/feedback/commit/6ef7c4454ba6ea38ba2ac9cae50284c3c6808cc1))
 * **test:** reduce relay test duplication ([e5ef59c](https://github.com/dallay/feedback/commit/e5ef59c3abcc0aca0f15cfc26298f8693117747e))
-
 
 ### Continuous Integration
 
@@ -37,13 +33,11 @@
 
 ## [0.2.0](https://github.com/dallay/feedback/compare/v0.1.0...v0.2.0) (2026-12-12)
 
-
 ### Features
 
 * **branding:** add Margindrop icons and app manifest ([b0a472a](https://github.com/dallay/feedback/commit/b0a472a0de7063fcb1cb1a4eaa09df3a2719d511))
 * **landing:** enable live Margindrop feedback ([9b05b5c](https://github.com/dallay/feedback/commit/9b05b5c9cfa4f6b7452b59aff449b907bc1b6346))
 * **landing:** enable live Margindrop feedback ([89cbf2b](https://github.com/dallay/feedback/commit/89cbf2b14faf39f94ff9f39f45423d86d9fe35a0))
-
 
 ### Bug Fixes
 
@@ -52,12 +46,10 @@
 * **landing:** prevent feedback launcher style flash ([5d2dddc](https://github.com/dallay/feedback/commit/5d2dddc4d8a2a5c549d57ad03c0a7004ee175592))
 * **release:** stop pinning the initial version ([44da64f](https://github.com/dallay/feedback/commit/44da64f188e4a5b29ea4d32d3727a7de1cef70a6))
 
-
 ### Continuous Integration
 
 * **landing:** deploy Margindrop to Cloudflare Pages ([dcfad5b](https://github.com/dallay/feedback/commit/dcfad5b07f0f58c31f35e448bd9b53a2f7e817cb))
 * **landing:** deploy verified Astro artifacts to Cloudflare Pages ([af002a8](https://github.com/dallay/feedback/commit/af002a82753c22a88499fa5b26d1d584e746e6de))
-
 
 ### Chores
 
@@ -65,7 +57,6 @@
 * **main:** release 0.1.0 ([6e30149](https://github.com/dallay/feedback/commit/6e3014936f774255a9363b3befb0047d537341fc))
 
 ## [0.1.0](https://github.com/dallay/feedback/compare/v0.1.0...v0.1.0) (2026-12-12)
-
 
 ### Features
 
@@ -87,7 +78,6 @@
 * **widget:** add project appearance customization ([d832dc6](https://github.com/dallay/feedback/commit/d832dc60569ea175b45d5d821bfbbc3b275d5e5d))
 * **widget:** record reply consent ([edde6ba](https://github.com/dallay/feedback/commit/edde6bab685118a39cbb52235f79e9474dd0f76a))
 
-
 ### Bug Fixes
 
 * **a11y:** label triage and consent fields ([e26db0a](https://github.com/dallay/feedback/commit/e26db0af24ce8292e1d009f5594ce0257b588b9b))
@@ -105,14 +95,12 @@
 * **test:** prepare SQLite directory in fresh checkouts ([5733d80](https://github.com/dallay/feedback/commit/5733d80f94de05e0ecc5052a020ef3197628fd5d))
 * **widget:** complete appearance relay handshake ([276a638](https://github.com/dallay/feedback/commit/276a63853a1be4a21722b83751aface781ff5a08))
 
-
 ### Documentation
 
 * **ci:** record Sonar and Codecov verification ([bb0a31f](https://github.com/dallay/feedback/commit/bb0a31f8f16c79c8a3c8ab625159beb06a96f718))
 * **rpi:** record container CI validation ([7db59bd](https://github.com/dallay/feedback/commit/7db59bd822755fc993fb3ce031639d8c45e91a1b))
 * **rpi:** record resolved PR status ([2ea39b8](https://github.com/dallay/feedback/commit/2ea39b83ac5c8de041b0f25f72c7de6d572732b7))
 * **rpi:** record resolved PR status ([ab83c87](https://github.com/dallay/feedback/commit/ab83c872641807563c80b608892ce56cef076e11))
-
 
 ### Continuous Integration
 
@@ -121,14 +109,12 @@
 * **landing:** enforce Biome, axe and Lighthouse checks ([b0240bf](https://github.com/dallay/feedback/commit/b0240bfba788ec6a4bdf5dd2531208a59c883089))
 * **landing:** enforce Biome, axe and Lighthouse checks ([ac02f2f](https://github.com/dallay/feedback/commit/ac02f2f22572a5070379f610244cade11dd064bc))
 
-
 ### Tests
 
 * **container:** align login smoke host with app URL ([14953f5](https://github.com/dallay/feedback/commit/14953f59f3da335cf0141f3a29495c23e5a2329a))
 * **container:** expand login smoke diagnostics ([2f59376](https://github.com/dallay/feedback/commit/2f59376987fda29de34826270b7552e402966b0d))
 * **container:** report login smoke response on failure ([a9aea01](https://github.com/dallay/feedback/commit/a9aea01ae9bcb1de99f9df354af322d515f949d6))
 * **landing:** add Astro CI and viewport evidence ([dc11fcc](https://github.com/dallay/feedback/commit/dc11fcc4484348575c2afec3f65682f058bc0b10))
-
 
 ### Chores
 
