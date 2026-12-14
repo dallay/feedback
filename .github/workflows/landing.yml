@@ -154,7 +154,23 @@ jobs:
           [[ "$DEPLOYMENT_URL" =~ ^https://[a-z0-9.-]+\.pages\.dev/?$ ]]
           base="${DEPLOYMENT_URL%/}"
           curl --fail --silent --show-error --retry 4 --retry-all-errors --max-time 15 "$base/" -o published.html
-          cmp dist/index.html published.html
+          # Pages can append its own Web Analytics snippet even when assets match exactly.
+          # Allow that one suffix only; all remaining bytes must match the CI artifact.
+          python3 - <<'PYTHON'
+          import re
+          from pathlib import Path
+
+          expected = Path("dist/index.html").read_bytes()
+          published = Path("published.html").read_bytes()
+          beacon = (
+              rb"<!-- Cloudflare Pages Analytics -->"
+              rb"<script defer src='https://static\.cloudflareinsights\.com/beacon\.min\.js'"
+              rb""" data-cf-beacon='\{"token": "[0-9a-f]{32}"\}'></script>"""
+              rb"<!-- Cloudflare Pages Analytics -->(?=</body></html>\Z)"
+          )
+          if published != expected and re.sub(beacon, b"", published) != expected:
+              raise SystemExit("Published landing HTML differs from the verified artifact.")
+          PYTHON
           curl --fail --silent --show-error --retry 4 --retry-all-errors --max-time 15 "$base/mark.svg" -o published-mark.svg
           cmp dist/mark.svg published-mark.svg
           curl --fail --silent --show-error --retry 4 --retry-all-errors --max-time 15 "$base/favicon.svg" -o published-favicon.svg
