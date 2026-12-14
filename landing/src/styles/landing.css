@@ -634,3 +634,63 @@ footer a:not(:hover) {
     }
   }
 }
+
+.model-line {
+  max-width: 42ch;
+  color: var(--lime);
+  font-weight: 650;
+  line-height: 1.45;
+  margin: -0.9rem 0 1.8rem;
+}
+.button-ghost {
+  color: var(--paper);
+  background: transparent;
+  border-color: #9baa9a;
+}
+.button-ghost:hover {
+  background: #2c4939;
+}
+.copy-button {
+  color: var(--ink);
+  background: var(--lime);
+  cursor: pointer;
+  margin-bottom: 0.9rem;
+}
+.trust-inner {
+  min-height: 0;
+}
+.trust-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(1.2rem, 3vw, 2.4rem);
+  margin-top: 0.6rem;
+}
+.trust-grid > div {
+  border-top: 1px solid var(--line);
+  padding-top: 1rem;
+}
+.trust .trust-grid strong {
+  font-size: 1.23rem;
+}
+.trust .trust-grid p {
+  color: var(--muted);
+  line-height: 1.5;
+  margin: 0.35rem 0 0;
+  max-width: 52ch;
+}
+.trust-cta {
+  margin-top: 2rem;
+}
+footer .footer-inner {
+  flex-wrap: wrap;
+  padding-block: 0.6rem;
+}
+.footer-legal {
+  color: var(--soft);
+  padding-bottom: 1.1rem;
+}
+@media (max-width: 850px) {
+  .trust-grid {
+    grid-template-columns: 1fr;
+  }
+}

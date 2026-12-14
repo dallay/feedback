@@ -4,6 +4,10 @@ import "../styles/landing.css";
 
 const repo = "https://github.com/dallay/feedback";
 const docs = `${repo}#embed-a-project`;
+const getStarted = `${repo}#local-setup`;
+const issues = `${repo}/issues`;
+const license = `${repo}/blob/main/LICENSE.md`;
+const site = "https://feedback.profiletailors.com/";
 const assetBase = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 const mark = `${assetBase}mark.svg`;
 const title = "Margindrop — A private inbox for website feedback";
@@ -24,6 +28,8 @@ const rows = [
     <meta name="site-kind" content="software" />
     <meta name="description" content={description} />
     <meta property="og:type" content="website" />
+    <meta property="og:url" content={site} />
+    <link rel="canonical" href={site} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta name="theme-color" content="#172821" />
@@ -38,7 +44,7 @@ const rows = [
     <header id="top" class="masthead">
       <div class="wrap mast-inner">
         <a class="wordmark" href="#top" aria-label="Margindrop home"><img src={mark} width="34" height="34" alt="" /> Margindrop<span>.</span></a>
-        <nav aria-label="Main"><a href="#how">How it works</a><a href={repo}>GitHub <span aria-hidden="true">↗</span></a></nav>
+        <nav aria-label="Main"><a href="#how">How it works</a><a href="#trust">Trust &amp; privacy</a><a href={repo}>GitHub <span aria-hidden="true">↗</span></a></nav>
       </div>
     </header>
     <main id="main">
@@ -48,8 +54,10 @@ const rows = [
             <p class="label"><span aria-hidden="true"></span> Website feedback, privately</p>
             <h1 id="headline">A small button.<br /> <em>A direct line.</em></h1>
             <p class="lede">Let visitors report a bug, ask a question or suggest a change without making an account. Their notes land in your private inbox.</p>
+            <p class="model-line">Open source (MIT). Self-hosted on your own server. No account for your visitors, and no public signup.</p>
             <div class="hero-actions">
-              <a class="button button-primary" href="#try">Try the no-save demo</a>
+              <a class="button button-primary" href={getStarted}>Get started <span aria-hidden="true">↗</span></a>
+              <a class="button button-ghost" href="#try">Try the no-save demo</a>
               <button class="button hero-feedback" id="real-feedback-button" type="button" hidden>
                 Send feedback about Margindrop
               </button>
@@ -122,16 +130,43 @@ const rows = [
   async&gt;
 &lt;/script&gt;</code></pre>
               <p>Copy the working snippet and project ID from your Margindrop dashboard.</p>
+              <button class="button copy-button" id="copy-embed" type="button">Copy snippet</button>
+              <span class="visually-hidden" id="copy-status" aria-live="polite"></span>
               <a class="button button-primary" href={docs}>Read the integration guide <span aria-hidden="true">↗</span></a>
             </div>
           </div>
+        </div>
+      </section>
+      <section class="paper trust" id="trust" aria-labelledby="trust-heading">
+        <div class="wrap section-inner trust-inner">
+          <p class="eyebrow">03 / Trust &amp; privacy</p>
+          <h2 id="trust-heading">Your server.<br />Your data.</h2>
+          <p class="section-lede">Margindrop is open source under the MIT License and runs on infrastructure you control. There is no hosted plan to sign up for and no third-party inbox holding your visitors' notes.</p>
+          <div class="trust-grid">
+            <div><strong>Feedback stays with you</strong><p>Submissions are stored in your own PostgreSQL database and reviewed in a private, sign-in-only dashboard. Visitors never create an account.</p></div>
+            <div><strong>Abuse controls built in</strong><p>Only exact website origins you register can submit or embed the widget, with input validation and a rate limit of five submissions per minute per project and IP.</p></div>
+            <div><strong>Email replies by consent</strong><p>Visitors can ask for an email reply by leaving an address and ticking a consent box. You preview and send every reply yourself; nothing is emailed automatically.</p></div>
+            <div><strong>What you need to run it</strong><p>A server with PostgreSQL, plus Rust 1.99, Node.js 24 and pnpm to build from source — or the published container images for GHCR and Docker Hub.</p></div>
+          </div>
+          <p class="trust-cta"><a class="button button-ink" href={getStarted}>Read the self-hosting guide <span aria-hidden="true">↗</span></a></p>
         </div>
       </section>
       <aside class="wrap" aria-label="Website analytics">
       <small>We use <a href="https://help.ahrefs.com/en/articles/10247870-about-ahrefs-web-analytics">Ahrefs Web Analytics</a> to measure visits to this landing page without analytics cookies. It does not receive messages entered in the demo or feedback form.</small>
     </aside>
     </main>
-    <footer><div class="wrap footer-inner"><a class="wordmark" href="#top" aria-label="Margindrop home"><img src={mark} width="30" height="30" alt="" /> Margindrop<span>.</span></a><a href={repo}>Source on GitHub <span aria-hidden="true">↗</span></a></div></footer>
+    <footer>
+      <div class="wrap footer-inner">
+        <a class="wordmark" href="#top" aria-label="Margindrop home"><img src={mark} width="30" height="30" alt="" /> Margindrop<span>.</span></a>
+        <nav aria-label="Footer">
+          <a href="#trust">Privacy</a>
+          <a href={issues}>Contact via GitHub issues <span aria-hidden="true">↗</span></a>
+          <a href={license}>MIT License <span aria-hidden="true">↗</span></a>
+          <a href={repo}>Source on GitHub <span aria-hidden="true">↗</span></a>
+        </nav>
+      </div>
+      <div class="wrap footer-legal"><small>© 2026 Margindrop. Open source under the MIT License; self-hosted, with no public signup.</small></div>
+    </footer>
     <script>
       const embed = document.querySelector("#widget-embed");
       const realFeedbackButton = document.querySelector<HTMLButtonElement>("#real-feedback-button");
@@ -220,6 +255,23 @@ const rows = [
         script.addEventListener("load", stop, { once: true });
         script.addEventListener("error", stop, { once: true });
       }
+
+      const copyButton = document.querySelector<HTMLButtonElement>("#copy-embed");
+      const copyStatus = document.querySelector("#copy-status");
+      copyButton?.addEventListener("click", async () => {
+        const text = embed?.textContent?.trim() ?? "";
+        try {
+          await navigator.clipboard.writeText(text);
+          copyButton.textContent = "Copied ✓";
+          if (copyStatus) copyStatus.textContent = "Embed snippet copied to the clipboard.";
+        } catch {
+          copyButton.textContent = "Copy failed — select the snippet manually";
+          if (copyStatus) copyStatus.textContent = "Copy failed. Select the snippet text manually.";
+        }
+        window.setTimeout(() => {
+          copyButton.textContent = "Copy snippet";
+        }, 3000);
+      });
 
       const form = document.querySelector<HTMLFormElement>("#sample-form");
       const button = form?.querySelector<HTMLButtonElement>("button");
