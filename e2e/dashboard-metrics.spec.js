@@ -19,6 +19,7 @@ test('workspace metrics preserve their period when inbox filters change and fit 
     await expect(page).toHaveURL(/\/dashboard$/);
 
     const overview = page.getByRole('region', { name: 'Workspace overview' });
+    await expect(overview.getByRole('group', { name: 'Metrics period' })).toBeVisible();
     await expect(overview.getByRole('button', { name: '30 days' })).toHaveAttribute('aria-pressed', 'true');
     await overview.getByRole('button', { name: '7 days' }).click();
     await expect(page).toHaveURL(/days=7/);

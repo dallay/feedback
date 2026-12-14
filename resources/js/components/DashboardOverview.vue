@@ -70,27 +70,26 @@ function dayLabel(day: string): string {
                     >{{ t('metrics.jumpToMessages') }}</a
                 >
             </div>
-            <div
-                role="group"
-                :aria-label="t('metrics.period')"
-                class="inline-flex max-w-full flex-wrap gap-1 rounded-lg border bg-card p-1"
-            >
-                <button
-                    v-for="range in ranges"
-                    :key="range.days"
-                    type="button"
-                    :aria-pressed="metrics.days === range.days"
-                    class="min-h-10 rounded-md px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                    :class="
-                        metrics.days === range.days
-                            ? 'bg-accent font-medium text-accent-foreground'
-                            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                    "
-                    @click="emit('rangeChange', range.days)"
-                >
-                    {{ t(range.label) }}
-                </button>
-            </div>
+            <fieldset class="min-w-0 max-w-full rounded-lg border bg-card p-1">
+                <legend class="sr-only">{{ t('metrics.period') }}</legend>
+                <div class="flex flex-wrap gap-1">
+                    <button
+                        v-for="range in ranges"
+                        :key="range.days"
+                        type="button"
+                        :aria-pressed="metrics.days === range.days"
+                        class="min-h-10 rounded-md px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        :class="
+                            metrics.days === range.days
+                                ? 'bg-accent font-medium text-accent-foreground'
+                                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                        "
+                        @click="emit('rangeChange', range.days)"
+                    >
+                        {{ t(range.label) }}
+                    </button>
+                </div>
+            </fieldset>
         </div>
 
         <dl class="grid grid-cols-2 gap-3 xl:grid-cols-4">
