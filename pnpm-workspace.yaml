@@ -1,5 +1,5 @@
 packages:
-  - '.'
+    - '.'
 minimumReleaseAge: 1440
 minimumReleaseAgeStrict: true
 blockExoticSubdeps: true
@@ -8,7 +8,9 @@ strictDepBuilds: true
 # Chokidar uses fsevents' native binding for macOS file watching. Pin approval to this lockfile version.
 # Lefthook installs Git hooks through postinstall and skips it when CI is true.
 allowBuilds:
-  fsevents@2.3.3: true
-  lefthook@2.3.2: true
+    fsevents@2.3.3: true
+    lefthook@2.3.2: true
 overrides:
-  vite: 'npm:@voidzero-dev/vite-plus-core@8.4.2000'
+    katex: 0.18.2
+    minimatch: 11.0.10
+    vite: 'npm:@voidzero-dev/vite-plus-core@8.4.2000'

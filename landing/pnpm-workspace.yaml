@@ -4,8 +4,7 @@ minimumReleaseAge: 1440
 minimumReleaseAgeStrict: true
 blockExoticSubdeps: true
 trustPolicy: no-downgrade
-# This version is already locked and has an npm registry signature, but Chromium's
-# current publishing flow omits the provenance that no-downgrade expects.
+# This version is already locked and has an npm registry signature, but Chromium's current publishing flow omits the provenance that no-downgrade expects.
 # Re-evaluate and remove this exact-version exclusion when chromium-bidi changes.
 # See https://issues.chromium.org/575161903
 trustPolicyExclude:
@@ -14,3 +13,5 @@ strictDepBuilds: true
 # Astro's file watcher uses fsevents' native binding on macOS. Pin approval to this lockfile version.
 allowBuilds:
   fsevents@2.3.3: true
+overrides:
+  css-what: 8.1.0
