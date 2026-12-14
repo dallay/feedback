@@ -330,6 +330,7 @@ function categoryLabel(category: FeedbackCategory | null): string {
                                 <FieldLabel for="related-feedback-id">{{ t('feedback.duplicateIdLabel') }} </FieldLabel>
                                 <Input
                                     id="related-feedback-id"
+                                    :aria-label="t('feedback.duplicateIdLabel')"
                                     v-model="duplicateForm.related_feedback_id"
                                     type="number"
                                     min="1"

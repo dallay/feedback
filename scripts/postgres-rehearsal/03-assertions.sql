@@ -1,9 +1,11 @@
 CREATE TEMP TABLE rehearsal_constants (
+    workspace_id_setting_name text,
     workspace_tables text[],
     queued_status text,
     feedback_submitted_event_type text
 );
 INSERT INTO rehearsal_constants VALUES (
+    'app.workspace_id',
     ARRAY['projects','project_origins','feedbacks','feedback_notes','feedback_status_events','feedback_replies','project_webhooks','webhook_deliveries'],
     'queued',
     'feedback.submitted'
@@ -40,7 +42,7 @@ END
 $no_context$;
 
 BEGIN;
-SELECT set_config('app.workspace_id', '801', true);
+SELECT set_config((SELECT workspace_id_setting_name FROM pg_temp.rehearsal_constants), '801', true);
 DO $workspace_a$
 DECLARE constants record; t text; visible bigint[];
 BEGIN
@@ -112,7 +114,7 @@ END
 $after_commit$;
 
 BEGIN;
-SELECT set_config('app.workspace_id', '802', true);
+SELECT set_config((SELECT workspace_id_setting_name FROM pg_temp.rehearsal_constants), '802', true);
 DO $workspace_b$
 DECLARE constants record; t text; visible bigint[];
 BEGIN
@@ -137,7 +139,7 @@ END
 $after_rollback$;
 
 BEGIN;
-SELECT set_config('app.workspace_id', 'invalid', true);
+SELECT set_config((SELECT workspace_id_setting_name FROM pg_temp.rehearsal_constants), 'invalid', true);
 DO $invalid_context$
 BEGIN
     IF EXISTS (SELECT FROM public.feedbacks) THEN RAISE EXCEPTION 'invalid context exposed rows'; END IF;

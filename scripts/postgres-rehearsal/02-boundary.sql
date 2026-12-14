@@ -13,6 +13,7 @@ DECLARE
     project_id_column_name CONSTANT text := 'project_id';
     feedback_id_column_name CONSTANT text := 'feedback_id';
     feedbacks_table_name CONSTANT text := 'feedbacks';
+    workspace_id_setting_name CONSTANT text := 'app.workspace_id';
 BEGIN
     -- Dependency order is significant: the parent must have its new workspace column already.
     FOR t, parent, fk IN VALUES
@@ -59,14 +60,14 @@ BEGIN
         EXECUTE format($policy$
             CREATE POLICY workspace_isolation ON public.%I TO feedback_rls_rehearsal_runtime
             USING (workspace_id = CASE
-                WHEN pg_input_is_valid(current_setting('app.workspace_id', true), 'bigint')
-                THEN current_setting('app.workspace_id', true)::bigint
+                WHEN pg_input_is_valid(current_setting(%L, true), 'bigint')
+                THEN current_setting(%L, true)::bigint
             END)
             WITH CHECK (workspace_id = CASE
-                WHEN pg_input_is_valid(current_setting('app.workspace_id', true), 'bigint')
-                THEN current_setting('app.workspace_id', true)::bigint
+                WHEN pg_input_is_valid(current_setting(%L, true), 'bigint')
+                THEN current_setting(%L, true)::bigint
             END)
-        $policy$, t);
+        $policy$, t, workspace_id_setting_name, workspace_id_setting_name, workspace_id_setting_name, workspace_id_setting_name);
     END LOOP;
 END
 $schema$;
