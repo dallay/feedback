@@ -26,6 +26,9 @@ x-application: &application
 services:
     web:
         <<: *application
+        environment:
+            <<: *application_env
+            MARGINDROP_METRICS_TOKEN_SHA256: ${MARGINDROP_METRICS_TOKEN_SHA256:-}
         command: []
         healthcheck:
             test:
@@ -42,6 +45,11 @@ services:
             retries: 3
             start_period: 20s
         deploy:
+            labels:
+                traefik.http.routers.margindrop-metrics-deny.rule: 'Host(`margindrop.profiletailors.com`) && (Path(`/metrics`) || PathPrefix(`/metrics/`))'
+                traefik.http.routers.margindrop-metrics-deny.entrypoints: web
+                traefik.http.routers.margindrop-metrics-deny.priority: '1000'
+                traefik.http.routers.margindrop-metrics-deny.service: noop@internal
             replicas: 2
             placement:
                 max_replicas_per_node: 1
