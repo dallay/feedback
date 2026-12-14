@@ -1,0 +1,121 @@
+name: Widget performance
+
+on:
+    pull_request:
+        branches: [main]
+        paths:
+            - 'src/**'
+            - 'config/**'
+            - 'routes/**'
+            - 'database/**'
+            - 'Cargo.*'
+            - 'tests/performance/**'
+            - '.github/workflows/widget-performance.yml'
+    workflow_dispatch:
+        inputs:
+            profile:
+                description: Load profile (smoke or 10,000 synthetic users)
+                type: choice
+                options: [smoke, capacity]
+                default: smoke
+
+permissions:
+    contents: read
+
+defaults:
+    run:
+        shell: bash
+
+concurrency:
+    group: widget-performance-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    widget:
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        services:
+            postgres:
+                image: postgres:17-alpine
+                env:
+                    POSTGRES_DB: feedback_perf
+                    POSTGRES_USER: postgres
+                    POSTGRES_PASSWORD: postgres
+                ports:
+                    - 127.0.0.1:5432:5432
+                options: >-
+                    --health-cmd "pg_isready -U postgres -d feedback_perf"
+                    --health-interval 10s
+                    --health-timeout 5s
+                    --health-retries 5
+        env:
+            APP_ENV: testing
+            APP_DEBUG: 'false'
+            APP_KEY: 'base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+            APP_URL: http://127.0.0.1:8000
+            SERVER_PORT: '8000'
+            DB_CONNECTION: postgres
+            DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/feedback_perf
+            BCRYPT_ROUNDS: '4'
+            SESSION_DRIVER: memory
+            CACHE_STORE: memory
+            QUEUE_CONNECTION: sync
+            MAIL_MAILER: log
+            BROADCAST_CONNECTION: log
+            OTEL_SDK_DISABLED: 'true'
+            INERTIA_SSR: 'false'
+            WORKSPACE_INVITATIONS_ENABLED: 'false'
+            PERF_PROFILE: ${{ inputs.profile || 'smoke' }}
+
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+              with:
+                  toolchain: stable
+
+            - name: Build and seed disposable application
+              run: |
+                  cargo build --locked --bin feedback
+                  target/debug/feedback migrate
+                  project_id="$(target/debug/feedback ci:seed-widget)"
+                  [[ "$project_id" =~ ^[1-9][0-9]*$ ]]
+                  printf 'PERF_PROJECT_ID=%s\n' "$project_id" >> "$GITHUB_ENV"
+
+            - name: Run widget load against localhost
+              run: |
+                  mkdir -p .tmp/widget-performance
+                  target/debug/feedback > .tmp/widget-performance/server.log 2>&1 &
+                  pid=$!
+                  trap 'kill "$pid" 2>/dev/null || true' EXIT
+                  curl --noproxy '*' --fail --silent --show-error --retry 30 \
+                    --retry-connrefused --retry-delay 1 --max-time 2 http://127.0.0.1:8000/up
+                  docker run --rm --network host --ulimit nofile=65536:65536 --user "$(id -u):$(id -g)" \
+                    -e PERF_PROFILE -e PERF_PROJECT_ID \
+                    -v "$PWD/tests/performance:/tests:ro" -v "$PWD/.tmp/widget-performance:/results" \
+                    grafana/k6:1.6.1@sha256:a5ad6bc089a08d77c3ec49f3db8c6fa7a148e4073efcac44c675dbaf3568d8e1 \
+                    run --local-ips=127.65.0.0/16 --out csv=/results/metrics.csv /tests/widget.k6.js | tee .tmp/widget-performance/report.txt
+
+            - name: Verify feedback persisted and publish summary
+              env:
+                  POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+              run: |
+                  expected=20
+                  if [[ "$PERF_PROFILE" == capacity ]]; then expected=10000; fi
+                  actual=$(docker exec "$POSTGRES_CONTAINER" psql -U postgres -d feedback_perf -Atc \
+                    "SELECT count(*) || '/' || count(DISTINCT message) FROM feedbacks WHERE project_id = ${PERF_PROJECT_ID} AND message LIKE '[perf-fixture] %'")
+                  echo "Synthetic messages persisted (total/distinct): $actual; expected $expected/$expected" | tee -a .tmp/widget-performance/report.txt
+                  cat .tmp/widget-performance/report.txt >> "$GITHUB_STEP_SUMMARY"
+                  [[ "$actual" == "$expected/$expected" ]]
+
+            - name: Retain performance evidence
+              if: always()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: widget-performance-${{ github.run_id }}
+                  path: .tmp/widget-performance/
+                  include-hidden-files: true
+                  if-no-files-found: ignore
+                  retention-days: 7
