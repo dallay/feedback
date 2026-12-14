@@ -13,7 +13,7 @@ COPY public ./public
 COPY vite.config.ts tsconfig.json ./
 RUN pnpm run build
 
-FROM rust:1.99-bookworm AS rust-build
+FROM rust:1.100-bookworm AS rust-build
 
 WORKDIR /app
 
