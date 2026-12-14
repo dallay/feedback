@@ -3,6 +3,7 @@ pub mod dashboard;
 pub mod feedback;
 pub(crate) mod invitations;
 pub mod projects;
+mod social_preview;
 pub mod webhooks;
 pub mod welcome;
 pub mod widget;

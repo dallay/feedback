@@ -1,6 +1,7 @@
 import { defineConfig, envField } from "astro/config";
 
 export default defineConfig({
+  site: "https://feedback.profiletailors.com",
   output: "static",
   env: {
     schema: {

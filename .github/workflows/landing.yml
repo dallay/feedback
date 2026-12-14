@@ -123,6 +123,7 @@ jobs:
           test -s dist/404.html
           test -s dist/mark.svg
           test -s dist/favicon.svg
+          test -s dist/og/margindrop-landing-v1.png
       - name: Publish static artifact
         id: deploy
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
@@ -131,7 +132,7 @@ jobs:
           accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           wranglerVersion: '4.173.1'
           command: pages deploy dist --project-name=${{ vars.LANDING_PAGES_PROJECT }} --branch=main --commit-hash=${{ github.sha }}
-      - name: Verify published HTML, favicon and not-found status
+      - name: Verify published HTML, social image, favicon and not-found status
         shell: bash
         env:
           DEPLOYMENT_URL: ${{ steps.deploy.outputs.deployment-url }}
@@ -144,5 +145,7 @@ jobs:
           cmp dist/mark.svg published-mark.svg
           curl --fail --silent --show-error --retry 4 --retry-all-errors --max-time 15 "$base/favicon.svg" -o published-favicon.svg
           cmp dist/favicon.svg published-favicon.svg
+          curl --fail --silent --show-error --retry 4 --retry-all-errors --max-time 15 "$base/og/margindrop-landing-v1.png" -o published-social.png
+          cmp dist/og/margindrop-landing-v1.png published-social.png
           status=$(curl --silent --show-error --max-time 15 --output /dev/null --write-out '%{http_code}' "$base/margindrop-not-found-smoke")
           test "$status" = 404

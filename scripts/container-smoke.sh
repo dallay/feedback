@@ -25,7 +25,7 @@ for secret_name in APP_KEY DATABASE_URL RESEND_API_KEY; do
 done
 
 docker run --rm --entrypoint /bin/sh "$image" \
-    -c 'test ! -e /app/.env && test -s /app/public/build/manifest.json && test -s /app/resources/views/app.html'
+    -c 'test ! -e /app/.env && test -s /app/public/build/manifest.json && test -s /app/resources/views/app.html && test -s /app/public/brand/margindrop-app-og-v1.png'
 
 docker run --detach \
     --name "$container" \

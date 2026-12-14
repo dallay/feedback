@@ -7,9 +7,11 @@ const docs = `${repo}#embed-a-project`;
 const getStarted = `${repo}#local-setup`;
 const issues = `${repo}/issues`;
 const license = `${repo}/blob/main/LICENSE.md`;
-const site = "https://feedback.profiletailors.com/";
+const site = new URL(Astro.url.pathname, Astro.site);
 const assetBase = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 const mark = `${assetBase}mark.svg`;
+const socialImage = new URL(`${assetBase}og/margindrop-landing-v1.png`, site).href;
+const socialImageAlt = "Margindrop: a visitor’s feedback note next to a sample private inbox.";
 const title = "Margindrop — A private inbox for website feedback";
 const description = "Give visitors a place to report bugs or suggest changes without signing in. Read and sort the feedback in one private inbox.";
 const categories = ["Bug", "Feature request", "Question", "Praise"];
@@ -28,10 +30,22 @@ const rows = [
     <meta name="site-kind" content="software" />
     <meta name="description" content={description} />
     <meta property="og:type" content="website" />
-    <meta property="og:url" content={site} />
-    <link rel="canonical" href={site} />
+    <meta property="og:url" content={site.href} />
+    <link rel="canonical" href={site.href} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
+    <meta property="og:site_name" content="Margindrop" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:image" content={socialImage} />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={socialImageAlt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={socialImage} />
+    <meta name="twitter:image:alt" content={socialImageAlt} />
     <meta name="theme-color" content="#172821" />
     <meta http-equiv="Content-Security-Policy" content="form-action 'none'" />
     <link rel="icon" href={`${assetBase}favicon.ico`} sizes="any" />
