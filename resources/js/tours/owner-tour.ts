@@ -1,6 +1,8 @@
 export interface OwnerTourStorage {
     getItem(key: string): string | null;
+
     setItem(key: string, value: string): void;
+
     removeItem(key: string): void;
 }
 
@@ -13,7 +15,11 @@ const steps = [
     { id: 'dashboard-inbox', route: '/dashboard', selector: '[data-tour="dashboard-inbox"]' },
     { id: 'projects-list', route: '/projects', selector: '[data-tour="projects-list"]' },
     { id: 'project-setup', route: '/projects/:projectId', selector: '[data-tour="project-setup"]' },
-    { id: 'project-feedback', route: '/projects/:projectId', selector: '[data-tour="project-feedback"]' },
+    {
+        id: 'project-feedback',
+        route: '/projects/:projectId',
+        selector: '[data-tour="project-feedback"]',
+    },
     {
         id: 'feedback-detail',
         route: '/projects/:projectId/feedback/:feedbackId',

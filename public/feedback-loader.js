@@ -150,7 +150,12 @@
             );
         } catch {
             iframe.contentWindow.postMessage(
-                { type: 'feedback:response', ok: false, errors: null, message: 'Unable to submit. Please try again.' },
+                {
+                    type: 'feedback:response',
+                    ok: false,
+                    errors: null,
+                    message: 'Unable to submit. Please try again.',
+                },
                 applicationOrigin,
             );
         }
@@ -307,7 +312,12 @@
         const coarseWidth = coarseViewportDimension(width);
         const coarseHeight = coarseViewportDimension(height);
 
-        return coarseWidth !== null && coarseHeight !== null ? { width: coarseWidth, height: coarseHeight } : null;
+        return coarseWidth !== null && coarseHeight !== null
+            ? {
+                  width: coarseWidth,
+                  height: coarseHeight,
+              }
+            : null;
     }
 
     function coarseViewportDimension(value) {

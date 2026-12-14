@@ -1,3 +1,4 @@
+use laravel::db::{self, values};
 use laravel::http::{IntoResponse, Json, NoContent, Request, Response, StatusCode};
 use laravel::inertia::{self, props};
 use laravel::model::{create, update};
@@ -7,8 +8,10 @@ use serde_json::json;
 
 use crate::feedback::domain::reproduction_context::{ReproductionContext, Viewport};
 use crate::feedback::infrastructure::postgres_workspace;
+use crate::jobs::SendWebhookDelivery;
 use crate::models::{Feedback, Project, ProjectOrigin};
 use crate::services::widget_scope::{WidgetScope, with_public_project};
+use crate::webhooks::laravel_adapter::active_project_webhook_id;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -149,9 +152,9 @@ pub async fn submit(Params(project_id): Params<u64>, input: ValidRequest<SubmitF
         None
     };
     let reproduction_context = reproduction_context.filter(|context| !context.is_empty());
-    postgres_workspace::transaction(scope.workspace_id, async || {
+    let delivery_job = postgres_workspace::transaction(scope.workspace_id, async || {
         scope.lock(origin).await?;
-        create!(Feedback {
+        let feedback = create!(Feedback {
             project_id: scope.project_id,
             workspace_id: Some(scope.workspace_id),
             message: &form.message,
@@ -175,9 +178,40 @@ pub async fn submit(Params(project_id): Params<u64>, input: ValidRequest<SubmitF
             status: "new",
         })
         .await?;
-        Ok(())
+
+        if let Some(project_webhook_id) = active_project_webhook_id(scope.project_id, scope.workspace_id).await? {
+            let now = laravel::now();
+            let delivery_id = db::table("webhook_deliveries")
+                .insert_get_id(
+                    values! {
+                        workspace_id: scope.workspace_id,
+                        project_webhook_id: project_webhook_id,
+                        project_id: scope.project_id,
+                        feedback_id: feedback.id,
+                        event_type: "feedback.submitted",
+                        category: feedback.category,
+                        previous_status: None::<String>,
+                        status: feedback.status.as_str(),
+                        delivery_status: "queued",
+                        attempts: 0,
+                        failure_detail: None::<String>,
+                        delivery_started_at: None::<laravel::time::Timestamp>,
+                        delivered_at: None::<laravel::time::Timestamp>,
+                        created_at: now.clone(),
+                        updated_at: now,
+                    },
+                    "id",
+                )
+                .await?;
+            let webhook_delivery_id = u64::try_from(delivery_id).map_err(|_| laravel::abort(500))?;
+            return Ok(Some(SendWebhookDelivery::new(webhook_delivery_id, scope.workspace_id)));
+        }
+        Ok(None)
     })
     .await?;
+    if let Some(job) = delivery_job {
+        job.dispatch_recoverably().await;
+    }
 
     Ok(Json(json!({ "message": "Feedback received." })).with_status(StatusCode::CREATED))
 }

@@ -81,6 +81,12 @@ services:
             resources:
                 limits: { cpus: '0.5', memory: 256M }
             restart_policy: { condition: on-failure, delay: 10s }
+    scheduler:
+        <<: *application
+        command: [schedule:work]
+        deploy:
+            replicas: 1
+            restart_policy: { condition: on-failure, delay: 10s }
     db:
         image: postgres:18-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
         environment:

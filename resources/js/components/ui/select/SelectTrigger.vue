@@ -8,7 +8,12 @@ import { cn } from 'cn';
 import { SelectIcon, SelectTrigger, useForwardProps } from 'reka-ui';
 
 const props = withDefaults(
-    defineProps<SelectTriggerProps & { class?: HTMLAttributes['class']; size?: 'sm' | 'default' }>(),
+    defineProps<
+        SelectTriggerProps & {
+            class?: HTMLAttributes['class'];
+            size?: 'sm' | 'default';
+        }
+    >(),
     { size: 'default' },
 );
 

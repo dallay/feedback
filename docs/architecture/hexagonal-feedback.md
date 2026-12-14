@@ -29,8 +29,8 @@ cover persisted timestamps, deduplication, and tenant scoping.
 
 ## Follow-on
 
-Move other capabilities when a feature benefits from a clear boundary
-(for example feedback capture, triage, or invitation acceptance). Put
+Move other capabilities when a feature benefits from a clear boundary (for example feedback capture,
+triage, or invitation acceptance). Put
 business rules in their owning context, not a generic shared layer.
 Use a port for an actual external boundary; keep data migrations and
 tenant enforcement separate from module moves.

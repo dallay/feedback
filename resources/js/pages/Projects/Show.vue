@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { Link, router, useForm } from '@inertiajs/vue3';
+import { computed, ref, watch } from 'vue';
+import { Link, router, useForm, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
 import FeedbackList from '@/components/FeedbackList.vue';
 import WidgetAppearanceEditor from '@/components/WidgetAppearanceEditor.vue';
@@ -20,6 +20,8 @@ import {
     type FeedbackPagination,
     type Project,
     type ProjectOrigin,
+    type ProjectWebhook,
+    type WebhookDelivery,
 } from '@/types/feedback';
 import { formatDate, t, translateFieldError, type TranslationKey } from '@/i18n';
 import { isFeedbackCategoryFilter } from '@/widget/category';
@@ -36,9 +38,24 @@ const props = defineProps<{
     selectedStatus: FeedbackFilter;
     selectedCategory: FeedbackCategoryFilter;
     selectedSearch: string;
+    canManageWebhooks: boolean;
+    webhook: ProjectWebhook | null;
+    webhookDeliveries: WebhookDelivery[];
+    webhookHistory: Pick<FeedbackPagination, 'previousUrl' | 'nextUrl'> | null;
 }>();
 
+const page = usePage();
+const webhookSecret = ref<string | null>(null);
+watch(
+    () => page.flash.webhookSecret,
+    (secret) => {
+        webhookSecret.value = typeof secret === 'string' ? secret : null;
+    },
+    { immediate: true },
+);
+
 const originForm = useForm({ origin: '' });
+const webhookForm = useForm({ endpoint_url: props.webhook?.endpoint_url ?? '' });
 const originValue = computed({
     get: () => originForm.origin,
     set: (value: string | number) => {
@@ -46,13 +63,23 @@ const originValue = computed({
     },
 });
 const originError = computed(() => originForm.errors.origin);
+const webhookError = computed(() => webhookForm.errors.endpoint_url);
 const originProcessing = computed(() => originForm.processing);
 const copyMessageKey = ref<TranslationKey | null>(null);
 const statusMessageKey = ref<TranslationKey | null>(null);
 const checkingStatus = ref(false);
+const retryingWebhookDeliveryId = ref<number | null>(null);
 const selectedStatus = ref<FeedbackFilter>(props.selectedStatus);
 const selectedCategory = ref<FeedbackCategoryFilter>(props.selectedCategory);
 const search = ref(props.selectedSearch);
+watch(
+    () => [props.selectedStatus, props.selectedCategory, props.selectedSearch] as const,
+    ([status, category, selectedSearch]) => {
+        selectedStatus.value = status;
+        selectedCategory.value = category;
+        search.value = selectedSearch;
+    },
+);
 const loaderSnippet = computed(() => {
     const applicationOrigin = typeof window === 'undefined' ? '' : window.location.origin;
     const closingScriptTag = '</' + 'script>';
@@ -128,6 +155,64 @@ async function copySnippet(): Promise<void> {
         copyMessageKey.value = 'projectShow.snippetCopied';
     } catch {
         copyMessageKey.value = 'projectShow.clipboardUnavailable';
+    }
+}
+
+function saveWebhook(): void {
+    webhookForm.post(workspacePath(`/projects/${props.project.id}/webhooks`), { preserveScroll: true });
+}
+
+function rotateWebhookSecret(): void {
+    router.post(workspacePath(`/projects/${props.project.id}/webhooks/rotate-secret`), {}, { preserveScroll: true });
+}
+
+function disableWebhook(): void {
+    router.delete(workspacePath(`/projects/${props.project.id}/webhooks`), { preserveScroll: true });
+}
+
+function retryWebhookDelivery(deliveryId: number): void {
+    retryingWebhookDeliveryId.value = deliveryId;
+    router.post(
+        workspacePath(`/projects/${props.project.id}/webhooks/deliveries/${deliveryId}/retry`),
+        {},
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                retryingWebhookDeliveryId.value = null;
+            },
+        },
+    );
+}
+
+async function copyWebhookSecret(): Promise<void> {
+    if (!webhookSecret.value) {
+        return;
+    }
+
+    try {
+        await navigator.clipboard.writeText(webhookSecret.value);
+        copyMessageKey.value = 'projectShow.webhookCopySecretSuccess';
+    } catch {
+        copyMessageKey.value = 'projectShow.webhookCopySecretFailed';
+    }
+}
+
+function webhookEventLabel(eventType: WebhookDelivery['event_type']): string {
+    return t(
+        eventType === 'feedback.submitted'
+            ? 'projectShow.webhookEventSubmitted'
+            : 'projectShow.webhookEventStatusChanged',
+    );
+}
+
+function webhookStatusLabel(status: WebhookDelivery['delivery_status']): string {
+    switch (status) {
+        case 'delivered':
+            return t('projectShow.webhookStatusDelivered');
+        case 'failed':
+            return t('projectShow.webhookStatusFailed');
+        default:
+            return t('projectShow.webhookStatusQueued');
     }
 }
 
@@ -311,6 +396,220 @@ function refreshStatus(): void {
             </Card>
 
             <WidgetAppearanceEditor :project="props.project" />
+
+            <Card v-if="props.canManageWebhooks">
+                <CardHeader>
+                    <h2 class="text-base leading-snug font-medium cn-font-heading">
+                        {{ t('projectShow.webhooksTitle') }}
+                    </h2>
+                    <CardDescription>{{ t('projectShow.webhooksDescription') }}</CardDescription>
+                </CardHeader>
+                <CardContent class="flex flex-col gap-6">
+                    <section
+                        v-if="webhookSecret"
+                        aria-labelledby="webhook-secret-title"
+                        class="flex flex-col gap-3 rounded-lg border p-4"
+                    >
+                        <div class="flex flex-col gap-1">
+                            <h3 id="webhook-secret-title" class="font-semibold" aria-live="polite">
+                                {{ t('projectShow.webhookSecretTitle') }}
+                            </h3>
+                            <p class="text-sm text-muted-foreground">{{ t('projectShow.webhookSecretHelp') }}</p>
+                        </div>
+                        <code class="break-all rounded bg-muted p-3 text-sm">{{ webhookSecret }}</code>
+                        <div class="flex flex-wrap items-center gap-3">
+                            <Button variant="outline" @click="copyWebhookSecret">{{
+                                t('projectShow.webhookCopySecret')
+                            }}</Button>
+                            <output class="text-sm text-muted-foreground" aria-live="polite">
+                                {{ copyMessageKey ? t(copyMessageKey) : '' }}
+                            </output>
+                        </div>
+                    </section>
+
+                    <div v-if="props.webhook" class="flex flex-col gap-3 rounded-lg border p-4">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <Badge :variant="props.webhook.active ? 'default' : 'outline'">
+                                {{
+                                    props.webhook.active
+                                        ? t('projectShow.webhookActive')
+                                        : t('projectShow.webhookInactive')
+                                }}
+                            </Badge>
+                            <span class="break-all text-sm text-muted-foreground">{{
+                                props.webhook.endpoint_url
+                            }}</span>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <Button variant="outline" @click="rotateWebhookSecret">
+                                {{ t('projectShow.webhookRotate') }}
+                            </Button>
+                            <Button v-if="props.webhook.active" variant="destructive" @click="disableWebhook">
+                                {{ t('projectShow.webhookDisable') }}
+                            </Button>
+                        </div>
+                    </div>
+
+                    <form class="flex flex-col gap-4" @submit.prevent="saveWebhook">
+                        <FieldGroup>
+                            <Field :data-invalid="webhookError ? 'true' : undefined">
+                                <label
+                                    for="webhook-endpoint-url"
+                                    class="flex w-fit items-center gap-2 leading-snug text-sm font-medium select-none"
+                                >
+                                    {{ t('projectShow.webhookEndpoint') }}
+                                </label>
+                                <Input
+                                    id="webhook-endpoint-url"
+                                    v-model="webhookForm.endpoint_url"
+                                    name="endpoint_url"
+                                    type="url"
+                                    inputmode="url"
+                                    autocomplete="url"
+                                    autocapitalize="none"
+                                    autocorrect="off"
+                                    spellcheck="false"
+                                    required
+                                    maxlength="2048"
+                                    :placeholder="t('projectShow.webhookEndpointPlaceholder')"
+                                    :aria-invalid="Boolean(webhookError)"
+                                    :aria-describedby="
+                                        webhookError
+                                            ? 'webhook-endpoint-help webhook-endpoint-error'
+                                            : 'webhook-endpoint-help'
+                                    "
+                                />
+                                <p id="webhook-endpoint-help" class="text-sm text-muted-foreground">
+                                    {{ t('projectShow.webhookEndpointHelp') }}
+                                </p>
+                                <FieldError v-if="webhookError" id="webhook-endpoint-error">
+                                    {{ translateFieldError('webhookEndpoint') }}
+                                </FieldError>
+                            </Field>
+                        </FieldGroup>
+                        <Button type="submit" :disabled="webhookForm.processing">
+                            {{
+                                webhookForm.processing
+                                    ? t('projectShow.webhookSaving')
+                                    : props.webhook
+                                      ? t('projectShow.webhookUpdate')
+                                      : t('projectShow.webhookSave')
+                            }}
+                        </Button>
+                    </form>
+
+                    <section aria-labelledby="webhook-deliveries-title" class="flex flex-col gap-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 id="webhook-deliveries-title" class="font-semibold">
+                                {{
+                                    t(
+                                        props.webhookHistory
+                                            ? 'projectShow.webhookFailedTitle'
+                                            : 'projectShow.webhookDeliveriesTitle',
+                                    )
+                                }}
+                            </h3>
+                            <Link
+                                class="text-sm underline"
+                                :href="
+                                    workspacePath(
+                                        `/projects/${props.project.id}${props.webhookHistory ? '' : '?deliveries=failed'}`,
+                                    )
+                                "
+                                preserve-scroll
+                            >
+                                {{
+                                    t(
+                                        props.webhookHistory
+                                            ? 'projectShow.webhookDeliveriesTitle'
+                                            : 'projectShow.webhookFailedTitle',
+                                    )
+                                }}
+                            </Link>
+                        </div>
+                        <p v-if="props.webhookDeliveries.length === 0" class="text-sm text-muted-foreground">
+                            {{
+                                t(
+                                    props.webhookHistory
+                                        ? 'projectShow.webhookFailedEmpty'
+                                        : 'projectShow.webhookDeliveriesEmpty',
+                                )
+                            }}
+                        </p>
+                        <ul v-else class="flex flex-col gap-3">
+                            <li
+                                v-for="delivery in props.webhookDeliveries"
+                                :key="delivery.id"
+                                class="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between"
+                            >
+                                <div class="flex min-w-0 flex-col gap-2">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <Badge variant="outline">{{ webhookEventLabel(delivery.event_type) }}</Badge>
+                                        <Badge>{{ webhookStatusLabel(delivery.delivery_status) }}</Badge>
+                                    </div>
+                                    <time class="text-sm text-muted-foreground" :datetime="delivery.created_at">
+                                        {{ formatDate(delivery.created_at) }}
+                                    </time>
+                                    <p class="text-sm text-muted-foreground">
+                                        {{ t('projectShow.webhookAttempts') }}: {{ delivery.attempts }}
+                                    </p>
+                                    <p v-if="delivery.failure_detail" class="text-sm text-destructive">
+                                        {{ t('projectShow.webhookFailure') }}
+                                    </p>
+                                </div>
+                                <div
+                                    v-if="delivery.delivery_status === 'failed'"
+                                    class="flex flex-col items-start gap-2"
+                                >
+                                    <p
+                                        v-if="props.webhook?.active !== true"
+                                        :id="`webhook-retry-help-${delivery.id}`"
+                                        class="text-sm text-muted-foreground"
+                                    >
+                                        {{ t('projectShow.webhookRetryRequiresActive') }}
+                                    </p>
+                                    <Button
+                                        variant="outline"
+                                        :aria-describedby="
+                                            props.webhook?.active !== true
+                                                ? `webhook-retry-help-${delivery.id}`
+                                                : undefined
+                                        "
+                                        :disabled="
+                                            retryingWebhookDeliveryId === delivery.id || props.webhook?.active !== true
+                                        "
+                                        @click="retryWebhookDelivery(delivery.id)"
+                                    >
+                                        {{
+                                            retryingWebhookDeliveryId === delivery.id
+                                                ? t('projectShow.webhookRetrying')
+                                                : t('projectShow.webhookRetry')
+                                        }}
+                                    </Button>
+                                </div>
+                            </li>
+                        </ul>
+                        <div v-if="props.webhookHistory" class="flex gap-4 text-sm">
+                            <Link
+                                v-if="props.webhookHistory.previousUrl"
+                                :href="props.webhookHistory.previousUrl"
+                                class="underline"
+                                preserve-scroll
+                            >
+                                {{ t('projectShow.webhookPrevious') }}
+                            </Link>
+                            <Link
+                                v-if="props.webhookHistory.nextUrl"
+                                :href="props.webhookHistory.nextUrl"
+                                class="underline"
+                                preserve-scroll
+                            >
+                                {{ t('projectShow.webhookNext') }}
+                            </Link>
+                        </div>
+                    </section>
+                </CardContent>
+            </Card>
 
             <section class="flex flex-col gap-4">
                 <div class="flex flex-col gap-3">

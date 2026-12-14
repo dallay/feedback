@@ -121,6 +121,57 @@ const pairedMessages = {
         'Use an exact HTTP or HTTPS origin. Do not include a path or trailing slash. www and non-www are different origins.',
         'Usa un origen HTTP o HTTPS exacto. No incluyas una ruta ni una barra final. www y el dominio sin www son orígenes distintos.',
     ],
+    'projectShow.webhooksTitle': ['Signed webhook', 'Webhook firmado'],
+    'projectShow.webhooksDescription': [
+        'Send signed project events to your HTTPS endpoint. Payloads omit feedback text, visitor email, and reproduction context.',
+        'Envía eventos firmados del proyecto a un endpoint HTTPS. Los datos no incluyen el texto, el correo ni el contexto de reproducción.',
+    ],
+    'projectShow.webhookEndpoint': ['HTTPS endpoint URL', 'URL del endpoint HTTPS'],
+    'projectShow.webhookEndpointPlaceholder': ['https://hooks.example.com/events', 'https://hooks.example.com/events'],
+    'projectShow.webhookEndpointHelp': [
+        'Use a DNS hostname with HTTPS on port 443. Do not include credentials, a query, or a fragment.',
+        'Usa un nombre de host DNS con HTTPS en el puerto 443. No incluyas credenciales, parámetros ni fragmentos.',
+    ],
+    'projectShow.webhookSave': ['Save endpoint', 'Guardar endpoint'],
+    'projectShow.webhookUpdate': ['Update endpoint', 'Actualizar endpoint'],
+    'projectShow.webhookSaving': ['Saving…', 'Guardando…'],
+    'projectShow.webhookActive': ['Active', 'Activo'],
+    'projectShow.webhookInactive': ['Disabled', 'Desactivado'],
+    'projectShow.webhookDisable': ['Disable endpoint', 'Desactivar endpoint'],
+    'projectShow.webhookRotate': ['Rotate signing key', 'Rotar clave de firma'],
+    'projectShow.webhookSecretTitle': ['Save your signing key', 'Guarda tu clave de firma'],
+    'projectShow.webhookSecretHelp': [
+        'This key is shown once. Copy it now and store it in a secure place.',
+        'Esta clave se muestra una sola vez. Cópiala ahora y guárdala en un lugar seguro.',
+    ],
+    'projectShow.webhookCopySecret': ['Copy key', 'Copiar clave'],
+    'projectShow.webhookCopySecretSuccess': ['Signing key copied.', 'Clave de firma copiada.'],
+    'projectShow.webhookCopySecretFailed': ['Could not copy the key.', 'No se pudo copiar la clave.'],
+    'projectShow.webhookDeliveriesTitle': ['Recent deliveries', 'Entregas recientes'],
+    'projectShow.webhookFailedTitle': ['Failed deliveries', 'Entregas fallidas'],
+    'projectShow.webhookPrevious': ['Previous deliveries', 'Entregas anteriores'],
+    'projectShow.webhookNext': ['Next deliveries', 'Entregas siguientes'],
+    'projectShow.webhookDeliveriesEmpty': [
+        'No webhook events have been sent yet.',
+        'Todavía no se enviaron eventos webhook.',
+    ],
+    'projectShow.webhookEventSubmitted': ['Feedback submitted', 'Comentario recibido'],
+    'projectShow.webhookEventStatusChanged': ['Feedback status changed', 'Estado del comentario actualizado'],
+    'projectShow.webhookStatusQueued': ['Queued', 'En cola'],
+    'projectShow.webhookStatusDelivered': ['Delivered', 'Entregado'],
+    'projectShow.webhookStatusFailed': ['Failed', 'Fallido'],
+    'projectShow.webhookAttempts': ['Attempts', 'Intentos'],
+    'projectShow.webhookFailedEmpty': ['No failed deliveries.', 'No hay entregas fallidas.'],
+    'projectShow.webhookFailure': [
+        'The receiver did not confirm delivery. You can retry this event.',
+        'El receptor no confirmó la entrega. Puedes volver a intentarlo.',
+    ],
+    'projectShow.webhookRetry': ['Retry delivery', 'Reintentar entrega'],
+    'projectShow.webhookRetryRequiresActive': [
+        'Activate the webhook endpoint before retrying.',
+        'Activa el endpoint del webhook antes de reintentar.',
+    ],
+    'projectShow.webhookRetrying': ['Retrying…', 'Reintentando…'],
     'nav.skipToContent': ['Skip to content', 'Saltar al contenido'],
     'feedback.tableTitle': ['Feedback messages', 'Comentarios recibidos'],
     'feedback.table.date': ['Received', 'Recibido'],
@@ -291,6 +342,8 @@ const en = {
     'error.password': 'Check the password and try again.',
     'error.projectName': 'Enter a project name with no more than 120 characters.',
     'error.origin': 'Enter an exact HTTP or HTTPS origin without a path.',
+    'error.webhookEndpoint':
+        'Enter an HTTPS endpoint on port 443 that uses a DNS hostname and has no credentials, query, or fragment.',
     'error.appearanceLabel': 'Use a button label of no more than 40 characters.',
     'error.appearanceColor': 'Choose a six-digit hexadecimal color (#RRGGBB).',
     'error.appearanceRadius': 'Choose one of the supported corner radii.',
@@ -463,6 +516,8 @@ const es: Record<CatalogKey, string> = {
     'error.password': 'Revisa la contraseña e inténtalo de nuevo.',
     'error.projectName': 'Escribe un nombre de proyecto de 120 caracteres o menos.',
     'error.origin': 'Escribe un origen HTTP o HTTPS exacto, sin una ruta.',
+    'error.webhookEndpoint':
+        'Escribe un endpoint HTTPS en el puerto 443 que use un nombre de host DNS y no tenga credenciales, parámetros ni fragmentos.',
     'error.appearanceLabel': 'Usa un texto de botón de 40 caracteres o menos.',
     'error.appearanceColor': 'Elige un color hexadecimal de seis dígitos (#RRGGBB).',
     'error.appearanceRadius': 'Elige uno de los radios de esquina disponibles.',
@@ -513,6 +568,7 @@ export type FieldError =
     | 'password'
     | 'projectName'
     | 'origin'
+    | 'webhookEndpoint'
     | 'appearanceLabel'
     | 'appearanceColor'
     | 'appearanceRadius'
@@ -527,6 +583,7 @@ const fieldErrorKeys: Record<FieldError, TranslationKey> = {
     password: 'error.password',
     projectName: 'error.projectName',
     origin: 'error.origin',
+    webhookEndpoint: 'error.webhookEndpoint',
     appearanceLabel: 'error.appearanceLabel',
     appearanceColor: 'error.appearanceColor',
     appearanceRadius: 'error.appearanceRadius',

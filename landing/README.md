@@ -58,7 +58,8 @@ One-time setup:
    Do not enable a second deployment integration.
 2. Create the GitHub environment `landing-production` and restrict it to `main`. Add
    `CLOUDFLARE_ACCOUNT_ID` as an environment variable and `CLOUDFLARE_API_TOKEN` as an environment
-   secret. Follow [Cloudflare's CI guide](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/);
+   secret.
+   Follow [Cloudflare's CI guide](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/);
    the token only needs **Cloudflare Pages: Edit** on the chosen account, not DNS permissions.
 3. Set the repository Actions variable `LANDING_PAGES_PROJECT` to the project name to enable
    production deployment. If it is unset, CI still verifies and packages the site.
@@ -98,7 +99,8 @@ public loader origin stable and change where it routes.
 Production builds can set the public, project-specific Ahrefs identifiers with GitHub Actions
 variables `LANDING_AHREFS_KEY` and `LANDING_AHREFS_VERIFICATION`. They appear in the generated
 homepage and must not be API credentials. Astro declares both as optional public strings in
-`env.schema` and exposes them through `astro:env/client`. PR builds and local builds without the corresponding
+`env.schema` and exposes them through `astro:env/client`. PR builds and local builds without the
+corresponding
 `AHREFS_*` environment variables emit neither tag. The authenticated application, feedback
 widget and 404 page do not contain this component. Check installation in the Ahrefs Dashboard after
 the Cloudflare Pages deployment.

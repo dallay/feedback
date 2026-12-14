@@ -36,7 +36,7 @@ spacing:
 
 ## Overview
 
-**Creative North Star: “Sample archive”**
+**Creative North Star:** “Sample archive”
 
 `DESIGN.md` describes only the `demo/index.html` gallery and its five static host pages under `demo/`. The teal field, warm paper, and clay, sage, and ochre accents frame the samples; Bodoni Moda gives character to the headings and Source Sans 3 keeps text and labels readable. This language belongs to the gallery: it does not define the visual system of the dashboard or the owner app.
 
@@ -113,14 +113,14 @@ Cards have square corners and a `1px` border; they have no radius or elevation s
 
 ## Do's and Don'ts
 
-### Do:
+### Do
 
 - **Do:** Limit this palette, Bodoni Moda, and Source Sans 3 to the `demo/index.html` gallery.
 - **Do:** Keep Marea, Shop, Portfolio, Studio, and Fieldnotes as static examples with their own identities.
 - **Do:** Keep the widget integration pattern as the common element, not a shared host palette.
 - **Do:** Keep focus and link states visible, and run the entrance animation only when `prefers-reduced-motion: no-preference`.
 
-### Don't:
+### Don't
 
 - **Don't:** Present this system as the visual language of the dashboard or the owner app.
 - **Don't:** Apply the gallery palette to the five host sites or erase their differences.

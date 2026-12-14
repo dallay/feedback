@@ -1,5 +1,5 @@
 use laravel::auth::Authenticated;
-use laravel::db::{self, FromRow, col};
+use laravel::db::{self, FromRow, col, values};
 use laravel::http::Redirect;
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
@@ -10,8 +10,9 @@ use serde::Serialize;
 use url::Url;
 
 use super::workspace::{DuplicateFeedbackParams, FeedbackParams, PrivateWorkspace};
-use crate::jobs::SendFeedbackReply;
+use crate::jobs::{SendFeedbackReply, SendWebhookDelivery};
 use crate::models::{Feedback, FeedbackNote, FeedbackReply, FeedbackStatusEvent, Project, User};
+use crate::webhooks::laravel_adapter::active_project_webhook_id;
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -373,7 +374,7 @@ pub(crate) async fn update_status(
     }
 
     let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
-    workspace
+    let delivery_job = workspace
         .transaction_with_attempts(3, async || {
             let project = workspace.project(params.project_id).await?;
             let workspace_id = project.workspace_id.ok_or_else(|| laravel::abort(404))?;
@@ -394,11 +395,41 @@ pub(crate) async fn update_status(
                     new_status: &form.status,
                 })
                 .await?;
+                if let Some(project_webhook_id) = active_project_webhook_id(project.id, workspace_id).await? {
+                    let now = laravel::now();
+                    let delivery_id = db::table("webhook_deliveries")
+                        .insert_get_id(
+                            values! {
+                                workspace_id: workspace_id,
+                                project_webhook_id: project_webhook_id,
+                                project_id: project.id,
+                                feedback_id: feedback.id,
+                                event_type: "feedback.status_changed",
+                                category: feedback.category,
+                                previous_status: Some(previous_status.as_str()),
+                                status: form.status.as_str(),
+                                delivery_status: "queued",
+                                attempts: 0,
+                                failure_detail: None::<String>,
+                                delivery_started_at: None::<Timestamp>,
+                                delivered_at: None::<Timestamp>,
+                                created_at: now.clone(),
+                                updated_at: now,
+                            },
+                            "id",
+                        )
+                        .await?;
+                    let webhook_delivery_id = u64::try_from(delivery_id).map_err(|_| laravel::abort(500))?;
+                    return Ok(Some(SendWebhookDelivery::new(webhook_delivery_id, workspace_id)));
+                }
             }
 
-            Ok(())
+            Ok(None)
         })
         .await?;
+    if let Some(job) = delivery_job {
+        job.dispatch_recoverably().await;
+    }
 
     Ok(Redirect::back())
 }

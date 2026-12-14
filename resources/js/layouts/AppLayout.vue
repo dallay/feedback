@@ -109,8 +109,14 @@ const tourCopy: Record<OwnerTourStepId, { title: TranslationKey; description: Tr
     'dashboard-inbox': { title: 'tour.dashboard.title', description: 'tour.dashboard.description' },
     'projects-list': { title: 'tour.projects.title', description: 'tour.projects.description' },
     'project-setup': { title: 'tour.projectSetup.title', description: 'tour.projectSetup.description' },
-    'project-feedback': { title: 'tour.projectFeedback.title', description: 'tour.projectFeedback.description' },
-    'feedback-detail': { title: 'tour.feedbackDetail.title', description: 'tour.feedbackDetail.description' },
+    'project-feedback': {
+        title: 'tour.projectFeedback.title',
+        description: 'tour.projectFeedback.description',
+    },
+    'feedback-detail': {
+        title: 'tour.feedbackDetail.title',
+        description: 'tour.feedbackDetail.description',
+    },
 };
 
 function pageSteps(): readonly OwnerTourStep[] {
@@ -133,7 +139,10 @@ function findHrefForStep(containerSelector: string, stepId: OwnerTourStepId): st
     return link?.getAttribute('href') ?? null;
 }
 
-function nextDestination(stepId: OwnerTourStepId): { stepId: OwnerTourStepId; href: string } | null {
+function nextDestination(stepId: OwnerTourStepId): {
+    stepId: OwnerTourStepId;
+    href: string;
+} | null {
     if (stepId === 'dashboard-inbox') {
         return { stepId: 'projects-list', href: workspacePath('/projects') };
     }
@@ -153,7 +162,10 @@ function nextDestination(stepId: OwnerTourStepId): { stepId: OwnerTourStepId; hr
     return null;
 }
 
-function previousDestination(stepId: OwnerTourStepId): { stepId: OwnerTourStepId; href: string } | null {
+function previousDestination(stepId: OwnerTourStepId): {
+    stepId: OwnerTourStepId;
+    href: string;
+} | null {
     if (stepId === 'projects-list') {
         return { stepId: 'dashboard-inbox', href: workspacePath('/dashboard') };
     }

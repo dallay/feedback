@@ -10,17 +10,18 @@ GRANT SELECT ON public.projects, public.project_origins, public.feedbacks,
 GRANT INSERT ON public.feedback_notes TO feedback_private_http_test;
 GRANT USAGE ON SEQUENCE public.feedback_notes_id_seq TO feedback_private_http_test;
 
-DO $policies$
-DECLARE
-    t text;
-BEGIN
-    FOREACH t IN ARRAY ARRAY[
-        'projects', 'project_origins', 'feedbacks', 'feedback_notes', 'feedback_status_events', 'feedback_replies'
-    ]
-    LOOP
-        EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
-        EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', t);
-        EXECUTE format($policy$
+DO
+$policies$
+    DECLARE
+        t text;
+    BEGIN
+        FOREACH t IN ARRAY ARRAY [
+            'projects', 'project_origins', 'feedbacks', 'feedback_notes', 'feedback_status_events', 'feedback_replies'
+            ]
+            LOOP
+                EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
+                EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', t);
+                EXECUTE format($policy$
             CREATE POLICY test_workspace_isolation ON public.%I TO feedback_private_http_test
             USING (workspace_id = CASE
                 WHEN pg_input_is_valid(current_setting('app.workspace_id', true), 'bigint')
@@ -31,8 +32,8 @@ BEGIN
                 THEN current_setting('app.workspace_id', true)::bigint
             END)
         $policy$, t);
-    END LOOP;
-END
+            END LOOP;
+    END
 $policies$;
 
 SET LOCAL ROLE feedback_private_http_test;

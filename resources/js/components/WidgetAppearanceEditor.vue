@@ -161,9 +161,9 @@ function saveAppearance(): void {
                                     :aria-invalid="Boolean(errorFor('button_label_en'))"
                                     @update:model-value="updateTextField('button_label_en', $event)"
                                 />
-                                <FieldError v-if="errorFor('button_label_en')">{{
-                                    errorFor('button_label_en')
-                                }}</FieldError>
+                                <FieldError v-if="errorFor('button_label_en')"
+                                    >{{ errorFor('button_label_en') }}
+                                </FieldError>
                             </Field>
                             <Field :data-invalid="errorFor('button_label_es') ? 'true' : undefined">
                                 <FieldLabel for="button-label-es">{{ t('appearance.labelSpanish') }}</FieldLabel>
@@ -174,14 +174,14 @@ function saveAppearance(): void {
                                     :aria-invalid="Boolean(errorFor('button_label_es'))"
                                     @update:model-value="updateTextField('button_label_es', $event)"
                                 />
-                                <FieldError v-if="errorFor('button_label_es')">{{
-                                    errorFor('button_label_es')
-                                }}</FieldError>
+                                <FieldError v-if="errorFor('button_label_es')"
+                                    >{{ errorFor('button_label_es') }}
+                                </FieldError>
                             </Field>
                             <Field :data-invalid="errorFor('button_background_color') ? 'true' : undefined">
-                                <FieldLabel for="button-background-color">{{
-                                    t('appearance.buttonBackground')
-                                }}</FieldLabel>
+                                <FieldLabel for="button-background-color"
+                                    >{{ t('appearance.buttonBackground') }}
+                                </FieldLabel>
                                 <Input
                                     id="button-background-color"
                                     type="color"
@@ -189,9 +189,9 @@ function saveAppearance(): void {
                                     :aria-invalid="Boolean(errorFor('button_background_color'))"
                                     @update:model-value="updateTextField('button_background_color', $event)"
                                 />
-                                <FieldError v-if="errorFor('button_background_color')">{{
-                                    errorFor('button_background_color')
-                                }}</FieldError>
+                                <FieldError v-if="errorFor('button_background_color')"
+                                    >{{ errorFor('button_background_color') }}
+                                </FieldError>
                             </Field>
                             <Field :data-invalid="errorFor('button_text_color') ? 'true' : undefined">
                                 <FieldLabel for="button-text-color">{{ t('appearance.buttonText') }}</FieldLabel>
@@ -202,9 +202,9 @@ function saveAppearance(): void {
                                     :aria-invalid="Boolean(errorFor('button_text_color'))"
                                     @update:model-value="updateTextField('button_text_color', $event)"
                                 />
-                                <FieldError v-if="errorFor('button_text_color')">{{
-                                    errorFor('button_text_color')
-                                }}</FieldError>
+                                <FieldError v-if="errorFor('button_text_color')"
+                                    >{{ errorFor('button_text_color') }}
+                                </FieldError>
                             </Field>
                             <Field :data-invalid="errorFor('button_radius') ? 'true' : undefined">
                                 <FieldLabel for="button-radius">{{ t('appearance.buttonRadius') }}</FieldLabel>
@@ -225,9 +225,9 @@ function saveAppearance(): void {
                                         </SelectGroup>
                                     </SelectContent>
                                 </Select>
-                                <FieldError v-if="errorFor('button_radius')">{{
-                                    errorFor('button_radius')
-                                }}</FieldError>
+                                <FieldError v-if="errorFor('button_radius')"
+                                    >{{ errorFor('button_radius') }}
+                                </FieldError>
                             </Field>
                             <Field :data-invalid="errorFor('button_position') ? 'true' : undefined">
                                 <FieldLabel for="button-position">{{ t('appearance.buttonPosition') }}</FieldLabel>
@@ -240,24 +240,24 @@ function saveAppearance(): void {
                                     </SelectTrigger>
                                     <SelectContent>
                                         <SelectGroup>
-                                            <SelectItem value="bottom-right">{{
-                                                t('appearance.positionBottomRight')
-                                            }}</SelectItem>
-                                            <SelectItem value="bottom-left">{{
-                                                t('appearance.positionBottomLeft')
-                                            }}</SelectItem>
-                                            <SelectItem value="top-right">{{
-                                                t('appearance.positionTopRight')
-                                            }}</SelectItem>
-                                            <SelectItem value="top-left">{{
-                                                t('appearance.positionTopLeft')
-                                            }}</SelectItem>
+                                            <SelectItem value="bottom-right"
+                                                >{{ t('appearance.positionBottomRight') }}
+                                            </SelectItem>
+                                            <SelectItem value="bottom-left"
+                                                >{{ t('appearance.positionBottomLeft') }}
+                                            </SelectItem>
+                                            <SelectItem value="top-right"
+                                                >{{ t('appearance.positionTopRight') }}
+                                            </SelectItem>
+                                            <SelectItem value="top-left"
+                                                >{{ t('appearance.positionTopLeft') }}
+                                            </SelectItem>
                                         </SelectGroup>
                                     </SelectContent>
                                 </Select>
-                                <FieldError v-if="errorFor('button_position')">{{
-                                    errorFor('button_position')
-                                }}</FieldError>
+                                <FieldError v-if="errorFor('button_position')"
+                                    >{{ errorFor('button_position') }}
+                                </FieldError>
                             </Field>
                         </FieldGroup>
                     </FieldSet>
@@ -266,9 +266,9 @@ function saveAppearance(): void {
                         <FieldLegend>{{ t('appearance.panelSection') }}</FieldLegend>
                         <FieldGroup class="grid gap-4 sm:grid-cols-2">
                             <Field :data-invalid="errorFor('panel_background_color') ? 'true' : undefined">
-                                <FieldLabel for="panel-background-color">{{
-                                    t('appearance.panelBackground')
-                                }}</FieldLabel>
+                                <FieldLabel for="panel-background-color"
+                                    >{{ t('appearance.panelBackground') }}
+                                </FieldLabel>
                                 <Input
                                     id="panel-background-color"
                                     type="color"
@@ -276,9 +276,9 @@ function saveAppearance(): void {
                                     :aria-invalid="Boolean(errorFor('panel_background_color'))"
                                     @update:model-value="updateTextField('panel_background_color', $event)"
                                 />
-                                <FieldError v-if="errorFor('panel_background_color')">{{
-                                    errorFor('panel_background_color')
-                                }}</FieldError>
+                                <FieldError v-if="errorFor('panel_background_color')"
+                                    >{{ errorFor('panel_background_color') }}
+                                </FieldError>
                             </Field>
                             <Field :data-invalid="errorFor('panel_text_color') ? 'true' : undefined">
                                 <FieldLabel for="panel-text-color">{{ t('appearance.panelText') }}</FieldLabel>
@@ -289,9 +289,9 @@ function saveAppearance(): void {
                                     :aria-invalid="Boolean(errorFor('panel_text_color'))"
                                     @update:model-value="updateTextField('panel_text_color', $event)"
                                 />
-                                <FieldError v-if="errorFor('panel_text_color')">{{
-                                    errorFor('panel_text_color')
-                                }}</FieldError>
+                                <FieldError v-if="errorFor('panel_text_color')"
+                                    >{{ errorFor('panel_text_color') }}
+                                </FieldError>
                             </Field>
                             <Field :data-invalid="errorFor('panel_accent_color') ? 'true' : undefined">
                                 <FieldLabel for="panel-accent-color">{{ t('appearance.panelAccent') }}</FieldLabel>
@@ -302,9 +302,9 @@ function saveAppearance(): void {
                                     :aria-invalid="Boolean(errorFor('panel_accent_color'))"
                                     @update:model-value="updateTextField('panel_accent_color', $event)"
                                 />
-                                <FieldError v-if="errorFor('panel_accent_color')">{{
-                                    errorFor('panel_accent_color')
-                                }}</FieldError>
+                                <FieldError v-if="errorFor('panel_accent_color')"
+                                    >{{ errorFor('panel_accent_color') }}
+                                </FieldError>
                             </Field>
                             <Field :data-invalid="errorFor('panel_width') ? 'true' : undefined">
                                 <FieldLabel for="panel-width">{{ t('appearance.panelWidth') }}</FieldLabel>
@@ -319,7 +319,7 @@ function saveAppearance(): void {
                                     @update:model-value="updatePanelWidth"
                                 />
                                 <p class="text-sm text-muted-foreground">{{ t('appearance.panelWidthDescription') }}</p>
-                                <FieldError v-if="errorFor('panel_width')">{{ errorFor('panel_width') }}</FieldError>
+                                <FieldError v-if="errorFor('panel_width')">{{ errorFor('panel_width') }} </FieldError>
                             </Field>
                         </FieldGroup>
                     </FieldSet>

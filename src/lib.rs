@@ -12,6 +12,7 @@ pub mod routes;
 pub mod seeders;
 pub mod services;
 pub mod testing;
+pub mod webhooks;
 pub mod workspace_invitations;
 
 pub use app::{configure, create};

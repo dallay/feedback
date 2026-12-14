@@ -19,7 +19,10 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.timestamps();
             table.unique(["workspace_id", "user_id"]);
             table.index(["user_id", "workspace_id"]);
-            table.check("workspace_memberships_valid_role", col("role").is_in(["owner", "member"]));
+            table.check(
+                "workspace_memberships_valid_role",
+                col("role").is_in(["owner", "member"]),
+            );
         })
         .await
 }

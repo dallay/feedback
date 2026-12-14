@@ -50,4 +50,15 @@ Verifica la firma contra el cuerpo original de la solicitud con una comparación
 - Usa un nombre de host con una dirección DNS pública. El endpoint debe usar HTTPS en el puerto 443 y no debe incluir credenciales, parámetros ni fragmentos.
 - Antes de cada intento, el trabajador de cola resuelve el nombre de host y rechaza el destino si alguna dirección resuelta no es pública. Fija las direcciones aceptadas, desactiva los proxies del entorno, no sigue redirecciones y aplica límites de tiempo de conexión y solicitud.
 - El trabajador de cola reintenta cada entrega fallida hasta tres veces. La página del proyecto muestra el último estado, la cantidad de intentos y un mensaje genérico de error. El propietario puede iniciar manualmente un nuevo ciclo de tres intentos para una entrega fallida.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:07ff6ab236816134d10052a30ecc7344e1bb6ccf5ca7878ddecff308effaa3b8 -->
+
+- La lista reciente muestra las diez últimas entregas. Abre **Entregas fallidas** para consultar todas las entregas pendientes de reintento, por páginas.
 - El historial de entregas no guarda cuerpos de respuesta, claves de firma, texto de comentarios ni correos de visitantes.
+
+## Recuperación de la cola
+
+Ejecuta `schedule:work` junto con el trabajador de cola. La configuración de producción incluye este servicio. El programador ejecuta `webhooks:recover` cada minuto para buscar entregas pendientes que quedaron sin trabajo en la cola. Una reserva de despacho caduca a los 35 minutos, después del plazo de reintentos del trabajo. También puedes ejecutar `webhooks:recover` manualmente.
+
+<!-- /coderabbit-ai-generated:v1 -->

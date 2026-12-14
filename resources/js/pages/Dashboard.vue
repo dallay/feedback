@@ -108,10 +108,10 @@ function isFeedbackFilter(value: unknown): value is FeedbackFilter {
                     >
                         <ToggleGroupItem value="all">{{ t('status.all') }}</ToggleGroupItem>
                         <ToggleGroupItem :value="FEEDBACK_STATUS.New">{{ t('status.new') }}</ToggleGroupItem>
-                        <ToggleGroupItem :value="FEEDBACK_STATUS.InProgress">{{
-                            t('status.inProgress')
-                        }}</ToggleGroupItem>
-                        <ToggleGroupItem :value="FEEDBACK_STATUS.Resolved">{{ t('status.resolved') }}</ToggleGroupItem>
+                        <ToggleGroupItem :value="FEEDBACK_STATUS.InProgress"
+                            >{{ t('status.inProgress') }}
+                        </ToggleGroupItem>
+                        <ToggleGroupItem :value="FEEDBACK_STATUS.Resolved">{{ t('status.resolved') }} </ToggleGroupItem>
                     </ToggleGroup>
                     <Select :model-value="selectedCategory" @update:model-value="filterCategory">
                         <SelectTrigger class="w-full sm:w-48" :aria-label="t('dashboard.filterCategory')">

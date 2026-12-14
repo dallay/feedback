@@ -440,6 +440,7 @@ async fn owner_can_track_feedback_status_changes_in_the_private_timeline(app: Ap
     }
 
     app.assert_database_count("feedback_status_events", 2).await;
+    app.assert_database_count("webhook_deliveries", 0).await;
     app.assert_database_has(
         "feedback_status_events",
         json!({ "feedback_id": feedback.id, "workspace_id": project.workspace_id, "previous_status": "new", "new_status": "in progress" }),

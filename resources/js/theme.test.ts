@@ -22,7 +22,9 @@ class MemoryStorage {
 
 interface TestStorage {
     getItem(key: string): string | null;
+
     setItem(key: string, value: string): void;
+
     removeItem(key: string): void;
 }
 
@@ -65,7 +67,13 @@ function createThemeFixture(systemPrefersDark: boolean, storage: TestStorage = n
     const colorSchemeMeta = { content: 'light dark' };
     const systemPreference = new FakeSystemPreference(systemPrefersDark);
     const storageEvents = new EventTarget();
-    const theme = createThemePreference({ storage, root, colorSchemeMeta, systemPreference, storageEvents });
+    const theme = createThemePreference({
+        storage,
+        root,
+        colorSchemeMeta,
+        systemPreference,
+        storageEvents,
+    });
 
     return { theme, storage, root, colorSchemeMeta, systemPreference, storageEvents };
 }

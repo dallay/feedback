@@ -207,25 +207,26 @@ function categoryLabel(category: FeedbackCategory | null): string {
     >
         <div class="flex flex-col gap-6">
             <Button as-child variant="ghost" class="w-fit px-0">
-                <Link :href="workspacePath(`/projects/${props.feedback.project_id}`)">{{
-                    t('feedback.backToProject')
-                }}</Link>
+                <Link :href="workspacePath(`/projects/${props.feedback.project_id}`)"
+                    >{{ t('feedback.backToProject') }}
+                </Link>
             </Button>
 
             <Card data-tour="feedback-detail">
                 <CardHeader class="gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div class="flex flex-col gap-1">
-                        <CardTitle class="break-all">{{ props.feedback.email || t('feedback.anonymous') }}</CardTitle>
+                        <CardTitle class="break-all">{{ props.feedback.email || t('feedback.anonymous') }} </CardTitle>
                         <CardDescription class="wrap-anywhere">
-                            {{ t('feedback.duplicateReport') }} #{{ props.feedback.id }} · {{ props.projectName }} ·
+                            {{ t('feedback.duplicateReport') }} #{{ props.feedback.id }} · {{ props.projectName }}
+                            ·
                             {{ formatDate(props.feedback.created_at) }}
                         </CardDescription>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
                         <Badge variant="outline">{{ categoryLabel(props.feedback.category) }}</Badge>
-                        <Badge :variant="statusVariant(props.feedback.status)">{{
-                            statusLabel(props.feedback.status)
-                        }}</Badge>
+                        <Badge :variant="statusVariant(props.feedback.status)"
+                            >{{ statusLabel(props.feedback.status) }}
+                        </Badge>
                     </div>
                 </CardHeader>
                 <CardContent>
@@ -241,10 +242,10 @@ function categoryLabel(category: FeedbackCategory | null): string {
                         @update:model-value="updateStatus"
                     >
                         <ToggleGroupItem :value="FEEDBACK_STATUS.New">{{ t('status.new') }}</ToggleGroupItem>
-                        <ToggleGroupItem :value="FEEDBACK_STATUS.InProgress">{{
-                            t('status.inProgress')
-                        }}</ToggleGroupItem>
-                        <ToggleGroupItem :value="FEEDBACK_STATUS.Resolved">{{ t('status.resolved') }}</ToggleGroupItem>
+                        <ToggleGroupItem :value="FEEDBACK_STATUS.InProgress"
+                            >{{ t('status.inProgress') }}
+                        </ToggleGroupItem>
+                        <ToggleGroupItem :value="FEEDBACK_STATUS.Resolved">{{ t('status.resolved') }} </ToggleGroupItem>
                     </ToggleGroup>
                 </CardFooter>
             </Card>
@@ -280,7 +281,7 @@ function categoryLabel(category: FeedbackCategory | null): string {
             <Card>
                 <CardHeader>
                     <CardTitle>{{ t('feedback.duplicateGroup') }}</CardTitle>
-                    <CardDescription>{{ t('feedback.duplicateCount') }}: {{ props.duplicateCount }}</CardDescription>
+                    <CardDescription>{{ t('feedback.duplicateCount') }}: {{ props.duplicateCount }} </CardDescription>
                 </CardHeader>
                 <CardContent class="flex flex-col gap-5">
                     <p v-if="props.relatedFeedback.length === 0" class="text-sm text-muted-foreground">
@@ -302,9 +303,9 @@ function categoryLabel(category: FeedbackCategory | null): string {
                                     {{ t('feedback.duplicateReport') }} #{{ related.id }}
                                 </Link>
                                 <div class="flex items-center gap-2">
-                                    <Badge :variant="statusVariant(related.status)">{{
-                                        statusLabel(related.status)
-                                    }}</Badge>
+                                    <Badge :variant="statusVariant(related.status)"
+                                        >{{ statusLabel(related.status) }}
+                                    </Badge>
                                     <time :datetime="related.created_at" class="text-sm text-muted-foreground">
                                         {{ formatDate(related.created_at) }}
                                     </time>
@@ -326,7 +327,7 @@ function categoryLabel(category: FeedbackCategory | null): string {
                     <form v-if="isCanonicalFeedback" class="flex flex-col gap-4" @submit.prevent="linkDuplicate">
                         <FieldGroup>
                             <Field :data-invalid="duplicateForm.errors.related_feedback_id ? 'true' : undefined">
-                                <FieldLabel for="related-feedback-id">{{ t('feedback.duplicateIdLabel') }}</FieldLabel>
+                                <FieldLabel for="related-feedback-id">{{ t('feedback.duplicateIdLabel') }} </FieldLabel>
                                 <Input
                                     id="related-feedback-id"
                                     v-model="duplicateForm.related_feedback_id"
@@ -372,7 +373,7 @@ function categoryLabel(category: FeedbackCategory | null): string {
             <Card v-if="props.canReply || props.replies.length > 0">
                 <CardHeader>
                     <CardTitle id="feedback-reply-title">{{ t('feedback.replyTitle') }}</CardTitle>
-                    <CardDescription v-if="props.canReply">{{ t('feedback.replyDescription') }}</CardDescription>
+                    <CardDescription v-if="props.canReply">{{ t('feedback.replyDescription') }} </CardDescription>
                     <CardDescription v-else>{{ t('feedback.replyUnavailable') }}</CardDescription>
                 </CardHeader>
                 <CardContent class="flex flex-col gap-5">

@@ -58,7 +58,7 @@ function submit(): void {
                                 :aria-invalid="Boolean(form.errors.password)"
                                 @update:model-value="updatePassword"
                             />
-                            <FieldError v-if="form.errors.password">{{ translateFieldError('password') }}</FieldError>
+                            <FieldError v-if="form.errors.password">{{ translateFieldError('password') }} </FieldError>
                         </Field>
                     </FieldGroup>
                     <Button type="submit" :disabled="form.processing">

@@ -89,6 +89,25 @@ void test('returns localized navigation and field-error messages', () => {
     );
 });
 
+void test('returns the webhook endpoint help and validation messages in both locales', () => {
+    assert.equal(
+        translate('projectShow.webhookEndpointHelp', 'en'),
+        'Use a DNS hostname with HTTPS on port 443. Do not include credentials, a query, or a fragment.',
+    );
+    assert.equal(
+        translate('projectShow.webhookEndpointHelp', 'es'),
+        'Usa un nombre de host DNS con HTTPS en el puerto 443. No incluyas credenciales, parámetros ni fragmentos.',
+    );
+    assert.equal(
+        translateFieldError('webhookEndpoint', 'en'),
+        'Enter an HTTPS endpoint on port 443 that uses a DNS hostname and has no credentials, query, or fragment.',
+    );
+    assert.equal(
+        translateFieldError('webhookEndpoint', 'es'),
+        'Escribe un endpoint HTTPS en el puerto 443 que use un nombre de host DNS y no tenga credenciales, parámetros ni fragmentos.',
+    );
+});
+
 void test('returns localized owner onboarding messages', () => {
     assert.equal(translate('auth.welcome', 'en'), 'Sign in to Margindrop');
     assert.equal(translate('auth.welcome', 'es'), 'Accede a Margindrop');
@@ -146,7 +165,10 @@ void test('updates the active locale and persists only when requested', () => {
 void test('updates the document language when the active locale changes', () => {
     const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
     const root = { lang: 'en' };
-    Object.defineProperty(globalThis, 'document', { configurable: true, value: { documentElement: root } });
+    Object.defineProperty(globalThis, 'document', {
+        configurable: true,
+        value: { documentElement: root },
+    });
 
     try {
         setLocale('es', false);
