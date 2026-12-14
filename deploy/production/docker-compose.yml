@@ -28,6 +28,7 @@ services:
         <<: *application
         environment:
             <<: *application_env
+            WORKSPACE_INVITATIONS_ENABLED: 'true'
             MARGINDROP_METRICS_TOKEN_SHA256: ${MARGINDROP_METRICS_TOKEN_SHA256:-}
         command: []
         healthcheck:
@@ -61,6 +62,7 @@ services:
         <<: *application
         environment:
             <<: *application_env
+            WORKSPACE_INVITATIONS_ENABLED: 'true'
             MAIL_MAILER: resend
             MAIL_FROM_ADDRESS: feedback@notify.profiletailors.com
             MAIL_FROM_NAME: Margindrop
