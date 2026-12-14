@@ -18,7 +18,6 @@ export const options = {
             maxDuration: profile === 'smoke' ? '30s' : '5m',
         },
     },
-    localIPs: '127.65.0.0/16',
     maxRedirects: 0,
     thresholds: {
         checks: ['rate==1'],
