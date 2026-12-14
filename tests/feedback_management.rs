@@ -388,7 +388,7 @@ async fn owner_can_add_a_private_note_to_feedback(app: Application) -> laravel::
     app.post(format!("{detail_path}/notes"))
         .acting_as(&owner)
         .from(&detail_path)
-        .form([("body", "Confirmed with the reporter.")])
+        .form([("body", "  Confirmed with the reporter.  ")])
         .await
         .assert_redirect();
 
@@ -420,6 +420,40 @@ async fn feedback_triage_requires_the_matching_project_context(app: Application)
         .await
         .assert_not_found();
 
+    Ok(())
+}
+
+#[laravel::test]
+async fn annotations_check_the_target_project_before_applying_or_validating_the_edit(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
+    let unrelated = app::testing::legacy_project().await?;
+    let feedback = create_feedback(project.id, "Private report", "new").await?;
+    let wrong = format!("/projects/{}/feedback/{}", unrelated.id, feedback.id);
+
+    app.post(format!("{wrong}/notes"))
+        .acting_as(&owner)
+        .from(&wrong)
+        .form([("body", "Do not attach this note.")])
+        .await
+        .assert_not_found();
+    app.patch(format!("{wrong}/issue-link"))
+        .acting_as(&owner)
+        .from(&wrong)
+        .form([("external_issue_url", "https://example.test/not-an-issue")])
+        .await
+        .assert_not_found();
+
+    app.assert_database_count("feedback_notes", 0).await;
+    app.assert_database_has(
+        "feedbacks",
+        json!({
+            "id": feedback.id, "external_issue_url": null
+        }),
+    )
+    .await;
     Ok(())
 }
 
