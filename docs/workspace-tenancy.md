@@ -299,9 +299,9 @@ not exercise a restricted role.
 The test checks that unscoped queries see no tenant rows, each workspace can
 browse its own projects, inbox, grouped detail and notes, private note writes
 persist with the authorized workspace, and attempts across workspaces receive
-404. It also checks the effective role and verifies the absence of residual
-workspace context on the same connection. The SQL rehearsal continues to
-cover composite keys, malformed context and direct database denial separately.
+the `404` status. It also checks the effective role and verifies the absence of
+residual workspace context on the same connection. The SQL rehearsal continues
+to cover composite keys, malformed context and direct database denial separately.
 
 This is not a production role or policy migration. Widget bootstrap, a full
 worker and widget run with restricted roles, legacy-data reconciliation, and
@@ -394,7 +394,8 @@ without an invitation.
 
 Keep the production flag false. The original synchronous delivery in this
 phase is superseded by the worker-only design below. Staging must use a
-restricted sender and disable click tracking so the bearer URL is not rewritten. HTTP tests fake mail and verify the link and recipient.
+restricted sender and disable click tracking so the bearer URL is not rewritten. HTTP tests fake
+mail and verify the link and recipient.
 Playwright uses a debug-only test seed so it checks the real screens and
 the real enrollment transaction without touching a provider. CI attaches
 default-off, owner and mobile recipient screenshots to the invitation

@@ -1,50 +1,50 @@
 pre-commit:
-    parallel: true
-    commands:
-        markdownlint-root:
-            run: pnpm exec markdownlint-cli2 {staged_files}
-            glob: '*.md'
-            exclude:
-                - '**/*.md'
-        markdownlint-docs:
-            run: pnpm exec markdownlint-cli2 {staged_files}
-            glob:
-                - 'docs/*.md'
-                - 'docs/**/*.md'
-            exclude:
-                - '**/README.md'
-        markdownlint-readmes:
-            run: pnpm exec markdownlint-cli2 {staged_files}
-            glob: '**/README.md'
-            exclude:
-                - '.agents/**'
-        rustfmt:
-            run: cargo fmt --all -- --check
-        rust-check:
-            run: cargo check --all-targets
-        frontend:
-            run: pnpm run check -- --no-error-on-unmatched-pattern {staged_files}
-            glob:
-                - 'resources/js/*.{js,ts,vue,css,json}'
-                - 'resources/js/**/*.{js,ts,vue,css,json}'
-                - 'public/feedback-loader.js'
-                - 'vite.config.ts'
-                - 'tsconfig.json'
-        landing-biome:
-            root: landing/
-            run: pnpm exec biome ci --error-on-warnings {staged_files}
-            glob:
-                - '*.{astro,css,js,json,ts}'
-                - '**/*.{astro,css,js,json,ts}'
+  parallel: true
+  commands:
+    markdownlint-root:
+      run: pnpm exec markdownlint-cli2 {staged_files}
+      glob: '*.md'
+      exclude:
+        - '**/*.md'
+    markdownlint-docs:
+      run: pnpm exec markdownlint-cli2 {staged_files}
+      glob:
+        - 'docs/*.md'
+        - 'docs/**/*.md'
+      exclude:
+        - '**/README.md'
+    markdownlint-readmes:
+      run: pnpm exec markdownlint-cli2 {staged_files}
+      glob: '**/README.md'
+      exclude:
+        - '.agents/**'
+    rustfmt:
+      run: cargo fmt --all -- --check
+    rust-check:
+      run: cargo check --all-targets
+    frontend:
+      run: pnpm run check -- --no-error-on-unmatched-pattern {staged_files}
+      glob:
+        - 'resources/js/*.{js,ts,vue,css,json}'
+        - 'resources/js/**/*.{js,ts,vue,css,json}'
+        - 'public/feedback-loader.js'
+        - 'vite.config.ts'
+        - 'tsconfig.json'
+    landing-biome:
+      root: landing/
+      run: pnpm exec biome ci --error-on-warnings {staged_files}
+      glob:
+        - '*.{astro,css,js,json,ts}'
+        - '**/*.{astro,css,js,json,ts}'
 
 pre-push:
-    parallel: false
-    commands:
-        clippy:
-            run: cargo clippy --all-targets -- -D warnings
-        backend-tests:
-            run: mkdir -p storage/app && DB_CONNECTION=sqlite DATABASE_URL='sqlite://storage/app/test.sqlite?mode=rwc' cargo test --features laravel-rust/database-sqlite
-        frontend-tests:
-            run: pnpm test
-        frontend-types:
-            run: pnpm run types:check
+  parallel: false
+  commands:
+    clippy:
+      run: cargo clippy --all-targets -- -D warnings
+    backend-tests:
+      run: mkdir -p storage/app && DB_CONNECTION=sqlite DATABASE_URL='sqlite://storage/app/test.sqlite?mode=rwc' cargo test --features laravel-rust/database-sqlite
+    frontend-tests:
+      run: pnpm test
+    frontend-types:
+      run: pnpm run types:check

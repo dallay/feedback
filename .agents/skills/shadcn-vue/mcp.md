@@ -1,6 +1,7 @@
 # shadcn-vue MCP Server
 
-The CLI includes an MCP server that lets AI assistants search, browse, view, and install components from registries.
+The CLI includes an MCP server that lets AI assistants search, browse, view, and install components
+from registries.
 
 ---
 
@@ -12,29 +13,35 @@ pnpm dlx shadcn-vue@latest mcp init                    # prompt for the client a
 pnpm dlx shadcn-vue@latest mcp init --client claude    # claude | cursor | vscode | codex | opencode
 ```
 
-`mcp init` also installs `shadcn-vue` as a devDependency of the project. For Codex it prints the TOML snippet to add to `~/.codex/config.toml` manually.
+`mcp init` also installs `shadcn-vue` as a devDependency of the project. For Codex it prints the
+TOML snippet to add to `~/.codex/config.toml` manually.
 
 Editor config files:
 
-| Editor | Config file |
-|--------|------------|
-| Claude Code | `.mcp.json` |
-| Cursor | `.cursor/mcp.json` |
-| VS Code | `.vscode/mcp.json` |
-| OpenCode | `opencode.json` |
-| Codex | `~/.codex/config.toml` (manual) |
+| Editor      | Config file                     |
+|-------------|---------------------------------|
+| Claude Code | `.mcp.json`                     |
+| Cursor      | `.cursor/mcp.json`              |
+| VS Code     | `.vscode/mcp.json`              |
+| OpenCode    | `opencode.json`                 |
+| Codex       | `~/.codex/config.toml` (manual) |
 
 ---
 
 ## Tools
 
-The server is named `shadcnVue` (config key `shadcnVue`; `shadcn_vue` in Codex's TOML). Clients prefix the tool names below with the server name — in Claude Code they appear as `mcp__shadcnVue__<tool>`, e.g. `mcp__shadcnVue__search_items_in_registries`.
+The server is named `shadcnVue` (config key `shadcnVue`; `shadcn_vue` in Codex's TOML). Clients
+prefix the tool names below with the server name — in Claude Code they appear as
+`mcp__shadcnVue__<tool>`, e.g. `mcp__shadcnVue__search_items_in_registries`.
 
-> **Tip:** MCP tools handle registry operations (search, view, install). For project configuration (aliases, framework, Tailwind version), use `pnpm dlx shadcn-vue@latest info` — there is no MCP equivalent.
+> **Tip:** MCP tools handle registry operations (search, view, install). For project configuration
+> (aliases, framework, Tailwind version), use `pnpm dlx shadcn-vue@latest info` — there is no MCP
+> equivalent.
 
 ### `get_project_registries`
 
-Returns registry names from `components.json`. If there is no `components.json`, it returns a text message telling you to run `init` (not a tool error).
+Returns registry names from `components.json`. If there is no `components.json`, it returns a text
+message telling you to run `init` (not a tool error).
 
 **Input:** none
 
@@ -48,7 +55,8 @@ Lists all items from one or more registries.
 
 Fuzzy search across registries.
 
-**Input:** `registries` (string[]), `query` (string), `limit` (number, optional), `offset` (number, optional)
+**Input:** `registries` (string[]), `query` (string), `limit` (number, optional), `offset` (number,
+optional)
 
 ### `view_items_in_registries`
 
@@ -80,7 +88,10 @@ Returns a checklist for verifying components (imports, deps, lint, TypeScript).
 
 Registries are set in `components.json`. The `@shadcn` registry is always built-in.
 
-Registries listed in the [registry directory](https://shadcn-vue.com/docs/directory) (e.g. `@inspira-ui`, `@mapcn`, `@ai-elements`, `@elevenlabs-ui`) need no configuration: when an unknown `@namespace` is used, the CLI looks it up in the directory and writes it to `components.json`. Configure other registries manually:
+Registries listed in the [registry directory](https://shadcn-vue.com/docs/directory) (e.g.
+`@inspira-ui`, `@mapcn`, `@ai-elements`, `@elevenlabs-ui`) need no configuration: when an unknown
+`@namespace` is used, the CLI looks it up in the directory and writes it to `components.json`.
+Configure other registries manually:
 
 ```json
 {
@@ -98,4 +109,5 @@ Registries listed in the [registry directory](https://shadcn-vue.com/docs/direct
 - Names must start with `@`.
 - URLs must contain `{name}`.
 - `${VAR}` references are resolved from environment variables.
-- The object form accepts `url`, optional `headers` and optional `params` (query parameters added to the request).
+- The object form accepts `url`, optional `headers` and optional `params` (query parameters added to
+  the request).

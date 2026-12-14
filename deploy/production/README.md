@@ -53,22 +53,28 @@ Release Please PR merge → stable tag → release CI and image smoke test
 ```
 
 The release workflow never deploys or pushes to `main`. Its GitHub App opens at most one PR per
-version and changes only the shared web/worker image pin. It refuses to rewind the version or silently
-replace a digest for the same version. Compose-only changes are excluded from Release Please so merging
+version and changes only the shared web/worker image pin. It refuses to rewind the version or
+silently
+replace a digest for the same version. Compose-only changes are excluded from Release Please so
+merging
 a promotion does not create another application release. Existing releases are not automatically
 backfilled when this automation is first installed.
 
 The production service uses a local poller on Fénix, not the optional GitHub Actions → Tailscale
-runner. Keep `MARGINDROP_AUTODEPLOY` unset for this installation. The local poller checks the production
+runner. Keep `MARGINDROP_AUTODEPLOY` unset for this installation. The local poller checks the
+production
 Compose file on `main` every five minutes and waits for successful main CI on the same Compose.
 Dokploy stays on the private network; the scoped webhook credential is stored only on Fénix.
 
 After merge, distinguish webhook acceptance from a healthy rollout: check the latest check timestamp
-and whether a request remains pending, then verify Dokploy marked the rollout done, web 2/2 on distinct
-nodes, worker 1/1, the requested image digest on both app services, the unchanged database volume, and
+and whether a request remains pending, then verify Dokploy marked the rollout done, web 2/2 on
+distinct
+nodes, worker 1/1, the requested image digest on both app services, the unchanged database volume,
+and
 HTTP 200 on `/up`, `/login` and `/feedback-loader.js`. An ambiguous webhook outcome pauses further
 requests until an operator checks Dokploy; do not blindly retry. To roll back, restore the previous
-reviewed Compose pin after confirming database schema compatibility. Never downgrade PostgreSQL in place.
+reviewed Compose pin after confirming database schema compatibility. Never downgrade PostgreSQL in
+place.
 
 References: [Dokploy Docker Compose](https://docs.dokploy.com/docs/core/docker-compose),
 [Dokploy Auto Deploy](https://docs.dokploy.com/docs/core/auto-deploy).
@@ -76,10 +82,12 @@ References: [Dokploy Docker Compose](https://docs.dokploy.com/docs/core/docker-c
 ## Transactional email
 
 The web tasks remain on the internal overlay with the log mailer. Only the queue worker
-uses Laravel Rust's Resend HTTPS transport and the additional egress overlay; no ports are published.
+uses Laravel Rust's Resend HTTPS transport and the additional egress overlay; no ports are
+published.
 Before merging the production Compose change:
 
-1. Verify the outbound sending subdomain in Resend and create a sending-only key scoped to that domain.
+1. Verify the outbound sending subdomain in Resend and create a sending-only key scoped to that
+   domain.
 2. Store the key as an external Swarm secret on the production manager. Set
    `MARGINDROP_RESEND_SECRET` in the same Dokploy service to its **name**, never the key.
 3. Check that the reply queue has no unexpected pending records before enabling real delivery.

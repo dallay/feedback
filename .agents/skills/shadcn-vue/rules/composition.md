@@ -44,13 +44,13 @@ Never render items directly inside the content container.
 
 This applies to all group-based components:
 
-| Item | Group |
-|------|-------|
-| `SelectItem`, `SelectLabel` | `SelectGroup` |
+| Item                                                       | Group               |
+|------------------------------------------------------------|---------------------|
+| `SelectItem`, `SelectLabel`                                | `SelectGroup`       |
 | `DropdownMenuItem`, `DropdownMenuLabel`, `DropdownMenuSub` | `DropdownMenuGroup` |
-| `MenubarItem` | `MenubarGroup` |
-| `ContextMenuItem` | `ContextMenuGroup` |
-| `CommandItem` | `CommandGroup` |
+| `MenubarItem`                                              | `MenubarGroup`      |
+| `ContextMenuItem`                                          | `ContextMenuGroup`  |
+| `CommandItem`                                              | `CommandGroup`      |
 
 ---
 
@@ -96,7 +96,8 @@ toast("File deleted.", {
 </script>
 ```
 
-Toasts only render if `<Toaster />` is mounted once in the root layout, together with the library CSS:
+Toasts only render if `<Toaster />` is mounted once in the root layout, together with the library
+CSS:
 
 ```vue
 <script setup lang="ts">
@@ -116,22 +117,25 @@ The legacy `Toast` component is deprecated — use Sonner.
 
 ## Choosing between overlay components
 
-| Use case | Component |
-|----------|-----------|
-| Focused task that requires input | `Dialog` |
-| Destructive action confirmation | `AlertDialog` |
-| Side panel with details or filters | `Sheet` |
-| Mobile-first swipe-to-dismiss panel | `Drawer` |
-| Quick info on hover | `HoverCard` |
-| Small contextual content on click | `Popover` |
+| Use case                            | Component     |
+|-------------------------------------|---------------|
+| Focused task that requires input    | `Dialog`      |
+| Destructive action confirmation     | `AlertDialog` |
+| Side panel with details or filters  | `Sheet`       |
+| Mobile-first swipe-to-dismiss panel | `Drawer`      |
+| Quick info on hover                 | `HoverCard`   |
+| Small contextual content on click   | `Popover`     |
 
-`Drawer` is built on Reka UI's `Drawer` primitive (not `vaul-vue`). Set its edge with `swipe-direction` (`up`, `right`, `down`, `left`; default `down`) — the direction it dismisses toward. There is no `direction` or `should-scale-background` prop.
+`Drawer` is built on Reka UI's `Drawer` primitive (not `vaul-vue`). Set its edge with
+`swipe-direction` (`up`, `right`, `down`, `left`; default `down`) — the direction it dismisses
+toward. There is no `direction` or `should-scale-background` prop.
 
 ---
 
 ## Dialog, Sheet, and Drawer always need a Title
 
-`DialogTitle`, `SheetTitle`, `DrawerTitle` are required for accessibility. Use `class="sr-only"` if visually hidden.
+`DialogTitle`, `SheetTitle`, `DrawerTitle` are required for accessibility. Use `class="sr-only"` if
+visually hidden.
 
 ```vue
 <DialogContent>
@@ -195,7 +199,9 @@ Never render `TabsTrigger` directly inside `Tabs` — always wrap in `TabsList`:
 
 ## Avatar always needs AvatarFallback
 
-Always include `AvatarFallback` for when the image fails to load. In the `reka-*` styles, size avatars with the `size` prop (`sm`, `default`, `lg`) and use `AvatarGroup` / `AvatarGroupCount` / `AvatarBadge` instead of custom markup:
+Always include `AvatarFallback` for when the image fails to load. In the `reka-*` styles, size
+avatars with the `size` prop (`sm`, `default`, `lg`) and use `AvatarGroup` / `AvatarGroupCount` /
+`AvatarBadge` instead of custom markup:
 
 ```html
 <Avatar>
@@ -208,8 +214,8 @@ Always include `AvatarFallback` for when the image fails to load. In the `reka-*
 
 ## Use existing components instead of custom markup
 
-| Instead of | Use |
-|---|---|
-| `<hr>` or `<div class="border-t">` | `<Separator />` |
+| Instead of                                     | Use                              |
+|------------------------------------------------|----------------------------------|
+| `<hr>` or `<div class="border-t">`             | `<Separator />`                  |
 | `<div class="animate-pulse">` with styled divs | `<Skeleton class="h-4 w-3/4" />` |
-| `<span class="rounded-full bg-green-100 ...">` | `<Badge variant="secondary">` |
+| `<span class="rounded-full bg-green-100 ...">` | `<Badge variant="secondary">`    |

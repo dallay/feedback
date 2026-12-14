@@ -10,242 +10,277 @@ const title = "Margindrop — A private inbox for website feedback";
 const description = "Give visitors a place to report bugs or suggest changes without signing in. Read and sort the feedback in one private inbox.";
 const categories = ["Bug", "Feature request", "Question", "Praise"];
 const rows = [
-  { type: "Feature request", text: "Could you add an export?", tag: "New" },
-  { type: "Question", text: "Where do I change my time zone?", tag: "In progress" },
-  { type: "Praise", text: "The new calendar is much clearer.", tag: "Resolved" },
+  {type: "Feature request", text: "Could you add an export?", tag: "New"},
+  {type: "Question", text: "Where do I change my time zone?", tag: "In progress"},
+  {type: "Praise", text: "The new calendar is much clearer.", tag: "Resolved"},
 ];
 ---
 <!doctype html>
 <html lang="en" data-type="software">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="page-type" content="software" />
-    <meta name="site-kind" content="software" />
-    <meta name="description" content={description} />
-    <meta property="og:type" content="website" />
-    <meta property="og:title" content={title} />
-    <meta property="og:description" content={description} />
-    <meta name="theme-color" content="#172821" />
-    <meta http-equiv="Content-Security-Policy" content="form-action 'none'" />
-    <link rel="icon" href={`${assetBase}favicon.ico`} sizes="any" />
-    <link rel="icon" type="image/svg+xml" href={`${assetBase}favicon.svg`} />
-    <title>{title}</title>
-    <Analytics />
-  </head>
-  <body>
-    <a class="skip" href="#main">Skip to content</a>
-    <header id="top" class="masthead">
-      <div class="wrap mast-inner">
-        <a class="wordmark" href="#top" aria-label="Margindrop home"><img src={mark} width="34" height="34" alt="" /> Margindrop<span>.</span></a>
-        <nav aria-label="Main"><a href="#how">How it works</a><a href={repo}>GitHub <span aria-hidden="true">↗</span></a></nav>
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="page-type" content="software"/>
+  <meta name="site-kind" content="software"/>
+  <meta name="description" content={description}/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:title" content={title}/>
+  <meta property="og:description" content={description}/>
+  <meta name="theme-color" content="#172821"/>
+  <meta http-equiv="Content-Security-Policy" content="form-action 'none'"/>
+  <link rel="icon" href={`${assetBase}favicon.ico`} sizes="any"/>
+  <link rel="icon" type="image/svg+xml" href={`${assetBase}favicon.svg`}/>
+  <title>{title}</title>
+  <Analytics/>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header id="top" class="masthead">
+  <div class="wrap mast-inner">
+    <a class="wordmark" href="#top" aria-label="Margindrop home"><img src={mark} width="34"
+                                                                      height="34" alt=""/>
+      Margindrop<span>.</span></a>
+    <nav aria-label="Main"><a href="#how">How it works</a><a href={repo}>GitHub <span
+        aria-hidden="true">↗</span></a></nav>
+  </div>
+</header>
+<main id="main">
+  <section class="hero" aria-labelledby="headline">
+    <div class="wrap hero-inner">
+      <div class="hero-copy" data-enter>
+        <p class="label"><span aria-hidden="true"></span> Website feedback, privately</p>
+        <h1 id="headline">A small button.<br/> <em>A direct line.</em></h1>
+        <p class="lede">Let visitors report a bug, ask a question or suggest a change without making
+          an account. Their notes land in your private inbox.</p>
+        <div class="hero-actions">
+          <a class="button button-primary" href="#try">Try the no-save demo</a>
+          <button class="button hero-feedback" id="real-feedback-button" type="button" hidden>
+            Send feedback about Margindrop
+          </button>
+        </div>
       </div>
-    </header>
-    <main id="main">
-      <section class="hero" aria-labelledby="headline">
-        <div class="wrap hero-inner">
-          <div class="hero-copy" data-enter>
-            <p class="label"><span aria-hidden="true"></span> Website feedback, privately</p>
-            <h1 id="headline">A small button.<br /> <em>A direct line.</em></h1>
-            <p class="lede">Let visitors report a bug, ask a question or suggest a change without making an account. Their notes land in your private inbox.</p>
-            <div class="hero-actions">
-              <a class="button button-primary" href="#try">Try the no-save demo</a>
-              <button class="button hero-feedback" id="real-feedback-button" type="button" hidden>
-                Send feedback about Margindrop
-              </button>
+      <div class="app-frame" data-enter>
+        <div class="app-chrome"><span class="dots" aria-hidden="true">● ● ●</span><strong>Margindrop
+          / Inbox</strong><span>Sample data</span></div>
+        <div class="board">
+          <div class="board-top"><strong>Feedback inbox</strong><span>All projects</span></div>
+          <div class="feature-row"><span class="category">Bug</span><strong>The save button stays
+            disabled.</strong><span class="status">New</span></div>
+          {rows.map((row) =>
+              <div class="feature-row"><span
+                  class="category">{row.type}</span><strong>{row.text}</strong><span
+                  class="status">{row.tag}</span></div>)}
+        </div>
+        <div class="visitor-note" aria-hidden="true">
+          <div class="note-top"><span>FROM A VISITOR</span><b>↗</b></div>
+          <div class="note-heading">Share feedback</div>
+          <div class="note-text">The save button stays disabled.</div>
+          <div class="note-bottom"><span>Bug</span><span>Sent <b>✓</b></span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="paper" id="try" aria-labelledby="demo-heading">
+    <div class="wrap section-inner">
+      <p class="eyebrow">01 / Try it</p>
+      <h2 id="demo-heading">From their page<br/>to your inbox.</h2>
+      <p class="section-lede" id="demo-note">Send a sample note and see where it lands. This demo
+        stays in this tab; nothing is sent or saved.</p>
+      <div class="demo-frame">
+        <div class="demo-visitor">
+          <p class="demo-label"><b>01</b> Visitor widget</p>
+          <form id="sample-form" aria-describedby="demo-note">
+            <label for="feedback-category">Category</label>
+            <select id="feedback-category" name="category">{categories.map((category) =>
+                <option>{category}</option>)}</select>
+            <label for="feedback-message">Your feedback</label>
+            <textarea id="feedback-message" name="message" rows="3" required maxlength="200">The save button stays disabled.</textarea>
+            <button class="button button-ink" type="submit" disabled>Send sample <span
+                aria-hidden="true">↗</span></button>
+          </form>
+          <noscript><p>This sample needs JavaScript. You can still read the integration guide
+            below.</p></noscript>
+        </div>
+        <div class="demo-owner">
+          <p class="demo-label"><b>02</b> Owner inbox</p>
+          <p class="visually-hidden" id="sample-status" role="status"></p>
+          <div class="owner-list">
+            <div class="sample-result" id="sample-result" hidden>
+              <span class="category" id="sample-category"></span>
+              <strong id="sample-message"></strong>
+              <span class="status">New</span>
             </div>
-          </div>
-          <div class="app-frame" data-enter>
-            <div class="app-chrome"><span class="dots" aria-hidden="true">● ● ●</span><strong>Margindrop / Inbox</strong><span>Sample data</span></div>
-            <div class="board">
-              <div class="board-top"><strong>Feedback inbox</strong><span>All projects</span></div>
-              <div class="feature-row"><span class="category">Bug</span><strong>The save button stays disabled.</strong><span class="status">New</span></div>
-              {rows.map((row) => <div class="feature-row"><span class="category">{row.type}</span><strong>{row.text}</strong><span class="status">{row.tag}</span></div>)}
-            </div>
-            <div class="visitor-note" aria-hidden="true">
-              <div class="note-top"><span>FROM A VISITOR</span><b>↗</b></div>
-              <div class="note-heading">Share feedback</div>
-              <div class="note-text">The save button stays disabled.</div>
-              <div class="note-bottom"><span>Bug</span><span>Sent <b>✓</b></span></div>
-            </div>
+            {rows.slice(0, 2).map((row) =>
+                <div class="sample-result"><span
+                    class="category">{row.type}</span><strong>{row.text}</strong><span
+                    class="status">{row.tag}</span></div>)}
           </div>
         </div>
-      </section>
-      <section class="paper" id="try" aria-labelledby="demo-heading">
-        <div class="wrap section-inner">
-          <p class="eyebrow">01 / Try it</p>
-          <h2 id="demo-heading">From their page<br />to your inbox.</h2>
-          <p class="section-lede" id="demo-note">Send a sample note and see where it lands. This demo stays in this tab; nothing is sent or saved.</p>
-          <div class="demo-frame">
-            <div class="demo-visitor">
-              <p class="demo-label"><b>01</b> Visitor widget</p>
-              <form id="sample-form" aria-describedby="demo-note">
-                <label for="feedback-category">Category</label>
-                <select id="feedback-category" name="category">{categories.map((category) => <option>{category}</option>)}</select>
-                <label for="feedback-message">Your feedback</label>
-                <textarea id="feedback-message" name="message" rows="3" required maxlength="200">The save button stays disabled.</textarea>
-                <button class="button button-ink" type="submit" disabled>Send sample <span aria-hidden="true">↗</span></button>
-              </form>
-              <noscript><p>This sample needs JavaScript. You can still read the integration guide below.</p></noscript>
-            </div>
-            <div class="demo-owner">
-              <p class="demo-label"><b>02</b> Owner inbox</p>
-              <p class="visually-hidden" id="sample-status" role="status"></p>
-              <div class="owner-list">
-                <div class="sample-result" id="sample-result" hidden>
-                  <span class="category" id="sample-category"></span>
-                  <strong id="sample-message"></strong>
-                  <span class="status">New</span>
-                </div>
-                {rows.slice(0, 2).map((row) => <div class="sample-result"><span class="category">{row.type}</span><strong>{row.text}</strong><span class="status">{row.tag}</span></div>)}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-      <section class="setup" id="how" aria-labelledby="setup-heading">
-        <div class="wrap section-inner">
-          <p class="eyebrow">02 / Installation</p>
-          <h2 id="setup-heading">One script on your site.</h2>
-          <p class="section-lede">Run Margindrop on your own server. Create a project, register the exact website origin and copy its embed snippet.</p>
-          <div class="setup-grid">
-            <ol>
-              <li><b>01</b><div><strong>Create a project</strong><p>Keep feedback for different sites separate, with a combined view when you need it.</p></div></li>
-              <li><b>02</b><div><strong>Add the widget</strong><p>Set the button’s placement and colours. Choose English or Spanish, or let the widget use the visitor’s browser language.</p></div></li>
-              <li><b>03</b><div><strong>Review privately</strong><p>Search your inbox and filter feedback by category and status.</p></div></li>
-            </ol>
-            <div class="snippet">
-              <div class="snippet-top"><span>Embed template</span><span>HTML</span></div>
-              <pre><code id="widget-embed">&lt;script
+      </div>
+    </div>
+  </section>
+  <section class="setup" id="how" aria-labelledby="setup-heading">
+    <div class="wrap section-inner">
+      <p class="eyebrow">02 / Installation</p>
+      <h2 id="setup-heading">One script on your site.</h2>
+      <p class="section-lede">Run Margindrop on your own server. Create a project, register the
+        exact website origin and copy its embed snippet.</p>
+      <div class="setup-grid">
+        <ol>
+          <li><b>01</b>
+            <div><strong>Create a project</strong>
+              <p>Keep feedback for different sites separate, with a combined view when you need
+                it.</p></div>
+          </li>
+          <li><b>02</b>
+            <div><strong>Add the widget</strong>
+              <p>Set the button’s placement and colours. Choose English or Spanish, or let the
+                widget use the visitor’s browser language.</p></div>
+          </li>
+          <li><b>03</b>
+            <div><strong>Review privately</strong>
+              <p>Search your inbox and filter feedback by category and status.</p></div>
+          </li>
+        </ol>
+        <div class="snippet">
+          <div class="snippet-top"><span>Embed template</span><span>HTML</span></div>
+          <pre><code id="widget-embed">&lt;script
   src="MARGINDROP_ORIGIN/feedback-loader.js"
   data-project-id="PROJECT_ID"
   async&gt;
 &lt;/script&gt;</code></pre>
-              <p>Copy the working snippet and project ID from your Margindrop dashboard.</p>
-              <a class="button button-primary" href={docs}>Read the integration guide <span aria-hidden="true">↗</span></a>
-            </div>
-          </div>
+          <p>Copy the working snippet and project ID from your Margindrop dashboard.</p>
+          <a class="button button-primary" href={docs}>Read the integration guide <span
+              aria-hidden="true">↗</span></a>
         </div>
-      </section>
-      <aside class="wrap" aria-label="Website analytics">
-      <small>We use <a href="https://help.ahrefs.com/en/articles/10247870-about-ahrefs-web-analytics">Ahrefs Web Analytics</a> to measure visits to this landing page without analytics cookies. It does not receive messages entered in the demo or feedback form.</small>
-    </aside>
-    </main>
-    <footer><div class="wrap footer-inner"><a class="wordmark" href="#top" aria-label="Margindrop home"><img src={mark} width="30" height="30" alt="" /> Margindrop<span>.</span></a><a href={repo}>Source on GitHub <span aria-hidden="true">↗</span></a></div></footer>
-    <script>
-      const embed = document.querySelector("#widget-embed");
-      const realFeedbackButton = document.querySelector<HTMLButtonElement>("#real-feedback-button");
+      </div>
+    </div>
+  </section>
+  <aside class="wrap" aria-label="Website analytics">
+    <small>We use <a href="https://help.ahrefs.com/en/articles/10247870-about-ahrefs-web-analytics">Ahrefs
+      Web Analytics</a> to measure visits to this landing page without analytics cookies. It does
+      not receive messages entered in the demo or feedback form.</small>
+  </aside>
+</main>
+<footer>
+  <div class="wrap footer-inner"><a class="wordmark" href="#top" aria-label="Margindrop home"><img
+      src={mark} width="30" height="30" alt=""/> Margindrop<span>.</span></a><a href={repo}>Source
+    on GitHub <span aria-hidden="true">↗</span></a></div>
+</footer>
+<script>
+  const embed = document.querySelector("#widget-embed");
+  const realFeedbackButton = document.querySelector<HTMLButtonElement>("#real-feedback-button");
 
-      realFeedbackButton?.addEventListener("click", () => {
-        window.dispatchEvent(new CustomEvent("margindrop:open", { detail: { trigger: realFeedbackButton } }));
+  realFeedbackButton?.addEventListener("click", () => {
+    window.dispatchEvent(new CustomEvent("margindrop:open", {detail: {trigger: realFeedbackButton}}));
+  });
+
+  if (embed) {
+    void updateExampleOrigin(embed);
+  }
+
+  async function updateExampleOrigin(example: Element) {
+    try {
+      const response = await fetch(window.location.origin, {
+        method: "HEAD",
+        cache: "no-store",
+        credentials: "omit",
+        redirect: "error",
+        signal: AbortSignal.timeout(2500),
       });
-
-      if (embed) {
-        void updateExampleOrigin(embed);
+      const value = response.ok
+          ? response.headers.get("X-Margindrop-Widget-Origin")
+          : null;
+      if (!value) {
+        return;
       }
-
-      async function updateExampleOrigin(example: Element) {
-        try {
-          const response = await fetch(window.location.origin, {
-            method: "HEAD",
-            cache: "no-store",
-            credentials: "omit",
-            redirect: "error",
-            signal: AbortSignal.timeout(2500),
-          });
-          const value = response.ok
-            ? response.headers.get("X-Margindrop-Widget-Origin")
-            : null;
-          if (!value) {
-            return;
-          }
-          const url = new URL(value);
-          if (
-            url.protocol === "https:" &&
-            (value === url.origin || value === `${url.origin}/`)
-          ) {
-            example.textContent = example.textContent?.replace(
-              "MARGINDROP_ORIGIN",
-              url.origin,
-            ) ?? "";
-            // The edge header may configure example text, but cannot select executable code.
-            if (
-              window.location.origin === "https://feedback.profiletailors.com" &&
-              url.origin === "https://margindrop.profiletailors.com"
-            ) {
-              const widget = document.createElement("script");
-              widget.src = "https://margindrop.profiletailors.com/feedback-loader.js";
-              widget.dataset.projectId = "1";
-              widget.dataset.locale = document.documentElement.lang;
-              widget.async = true;
-              primeLauncher(widget);
-              widget.addEventListener("load", () => {
-                if (realFeedbackButton) {
-                  realFeedbackButton.hidden = false;
-                }
-              });
-              widget.addEventListener("error", () => {
-                if (realFeedbackButton) {
-                  realFeedbackButton.hidden = true;
-                }
-              });
-              document.body.append(widget);
+      const url = new URL(value);
+      if (
+          url.protocol === "https:" &&
+          (value === url.origin || value === `${url.origin}/`)
+      ) {
+        example.textContent = example.textContent?.replace(
+            "MARGINDROP_ORIGIN",
+            url.origin,
+        ) ?? "";
+        // The edge header may configure example text, but cannot select executable code.
+        if (
+            window.location.origin === "https://feedback.profiletailors.com" &&
+            url.origin === "https://margindrop.profiletailors.com"
+        ) {
+          const widget = document.createElement("script");
+          widget.src = "https://margindrop.profiletailors.com/feedback-loader.js";
+          widget.dataset.projectId = "1";
+          widget.dataset.locale = document.documentElement.lang;
+          widget.async = true;
+          primeLauncher(widget);
+          widget.addEventListener("load", () => {
+            if (realFeedbackButton) {
+              realFeedbackButton.hidden = false;
             }
-          }
-        } catch {
-          // A missing or unreadable configuration leaves the static template intact.
+          });
+          widget.addEventListener("error", () => {
+            if (realFeedbackButton) {
+              realFeedbackButton.hidden = true;
+            }
+          });
+          document.body.append(widget);
         }
       }
+    } catch {
+      // A missing or unreadable configuration leaves the static template intact.
+    }
+  }
 
-      function primeLauncher(script: HTMLScriptElement) {
-        const embedUrl = new URL(`/embed/${script.dataset.projectId}`, script.src);
-        const observer = new MutationObserver(() => {
-          const frame = document.querySelector(
-            `body > * > iframe[src^="${embedUrl.href}?"]`,
-          );
-          const launcher = frame?.parentElement?.querySelector<HTMLButtonElement>(
-            ":scope > button[aria-expanded]",
-          );
-          if (!launcher) return;
+  function primeLauncher(script: HTMLScriptElement) {
+    const embedUrl = new URL(`/embed/${script.dataset.projectId}`, script.src);
+    const observer = new MutationObserver(() => {
+      const frame = document.querySelector(
+          `body > * > iframe[src^="${embedUrl.href}?"]`,
+      );
+      const launcher = frame?.parentElement?.querySelector<HTMLButtonElement>(
+          ":scope > button[aria-expanded]",
+      );
+      if (!launcher) return;
 
-          // Paint the landing palette before the iframe replies. Later dashboard styles
-          // can still replace these inline values as usual.
-          launcher.style.background = "var(--lime)";
-          launcher.style.color = "var(--ink)";
-          launcher.style.borderRadius = "8px";
-          observer.disconnect();
-        });
-        observer.observe(document.body, { childList: true });
-        const stop = () => observer.disconnect();
-        script.addEventListener("load", stop, { once: true });
-        script.addEventListener("error", stop, { once: true });
+      // Paint the landing palette before the iframe replies. Later dashboard styles
+      // can still replace these inline values as usual.
+      launcher.style.background = "var(--lime)";
+      launcher.style.color = "var(--ink)";
+      launcher.style.borderRadius = "8px";
+      observer.disconnect();
+    });
+    observer.observe(document.body, {childList: true});
+    const stop = () => observer.disconnect();
+    script.addEventListener("load", stop, {once: true});
+    script.addEventListener("error", stop, {once: true});
+  }
+
+  const form = document.querySelector<HTMLFormElement>("#sample-form");
+  const button = form?.querySelector<HTMLButtonElement>("button");
+  const result = document.querySelector<HTMLElement>("#sample-result");
+  const status = document.querySelector("#sample-status");
+  const category = document.querySelector("#sample-category");
+  const message = document.querySelector("#sample-message");
+  const input = form?.querySelector<HTMLTextAreaElement>("textarea");
+  if (form && button && result && status && category && message && input) {
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const fields = new FormData(form);
+      const note = input.value.trim();
+      if (!note) {
+        input.setCustomValidity("Enter a short note.");
+        input.reportValidity();
+        return;
       }
-
-      const form = document.querySelector<HTMLFormElement>("#sample-form");
-      const button = form?.querySelector<HTMLButtonElement>("button");
-      const result = document.querySelector<HTMLElement>("#sample-result");
-      const status = document.querySelector("#sample-status");
-      const category = document.querySelector("#sample-category");
-      const message = document.querySelector("#sample-message");
-      const input = form?.querySelector<HTMLTextAreaElement>("textarea");
-      if (form && button && result && status && category && message && input) {
-        form.addEventListener("submit", (event) => {
-          event.preventDefault();
-          const fields = new FormData(form);
-          const note = input.value.trim();
-          if (!note) {
-            input.setCustomValidity("Enter a short note.");
-            input.reportValidity();
-            return;
-          }
-          category.textContent = String(fields.get("category") ?? "");
-          message.textContent = note;
-          result.hidden = false;
-          status.textContent = `Sample note added to the inbox: ${note}`;
-        });
-        input.addEventListener("input", () => input.setCustomValidity(""));
-        button.disabled = false;
-      }
-    </script>
-  </body>
+      category.textContent = String(fields.get("category") ?? "");
+      message.textContent = note;
+      result.hidden = false;
+      status.textContent = `Sample note added to the inbox: ${note}`;
+    });
+    input.addEventListener("input", () => input.setCustomValidity(""));
+    button.disabled = false;
+  }
+</script>
+</body>
 </html>

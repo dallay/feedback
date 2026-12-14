@@ -4,7 +4,10 @@ export const invitationMessages = {
         en: 'Accept the invitation to join your team on Margindrop.',
         es: 'Acepta la invitación para unirte a tu equipo en Margindrop.',
     },
-    reopen: { en: 'Open the link from your invitation email.', es: 'Abre el enlace del correo de invitación.' },
+    reopen: {
+        en: 'Open the link from your invitation email.',
+        es: 'Abre el enlace del correo de invitación.',
+    },
     name: { en: 'Your name', es: 'Tu nombre' },
     linkFailed: {
         en: 'This link could not be accepted. If you already have an account, sign in and reopen the email.',

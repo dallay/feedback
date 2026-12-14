@@ -87,7 +87,7 @@ async function revoke(id: number): Promise<void> {
 <template>
     <AppLayout :title="t('invitations.manage')" :description="t('invitations.manageDescription')">
         <div class="mx-auto grid w-full max-w-3xl gap-6">
-            <Link href="/workspaces" class="w-fit text-sm font-medium underline">{{ t('workspaces.title') }}</Link>
+            <Link href="/workspaces" class="w-fit text-sm font-medium underline">{{ t('workspaces.title') }} </Link>
             <form
                 class="grid gap-4 rounded-lg border bg-card p-5 sm:grid-cols-[1fr_auto] sm:items-end"
                 @submit.prevent="issue"

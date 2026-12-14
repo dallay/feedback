@@ -271,7 +271,9 @@ test("the launcher matches the landing before the iframe can send its saved styl
     };
     await route.fulfill({
       contentType: "text/html",
-      body: `<script>parent.postMessage({type:"feedback:appearance", appearance:${JSON.stringify(appearance)}}, ${JSON.stringify(landing)});</script>`,
+      body: `<script>parent.postMessage({type:"feedback:appearance", appearance:${JSON.stringify(
+        appearance,
+      )}}, ${JSON.stringify(landing)});</script>`,
     });
   });
   const button = page.getByRole("button", {

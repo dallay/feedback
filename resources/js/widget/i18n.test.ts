@@ -157,7 +157,10 @@ void test('updates the active locale and persists only when requested', () => {
 void test('updates the document language when the active locale changes', () => {
     const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
     const root = { lang: 'en' };
-    Object.defineProperty(globalThis, 'document', { configurable: true, value: { documentElement: root } });
+    Object.defineProperty(globalThis, 'document', {
+        configurable: true,
+        value: { documentElement: root },
+    });
 
     try {
         setLocale('es', false);

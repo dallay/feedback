@@ -7,7 +7,9 @@ export const THEME_STORAGE_KEY = 'feedback.theme';
 
 interface ThemeStorage {
     getItem(key: string): string | null;
+
     setItem(key: string, value: string): void;
+
     removeItem(key: string): void;
 }
 
@@ -37,7 +39,9 @@ interface ThemePreferenceEnvironment {
 export interface ThemePreferenceController {
     mode: ComputedRef<ThemeMode>;
     resolved: ComputedRef<ResolvedTheme>;
+
     setMode(mode: ThemeMode): void;
+
     dispose(): void;
 }
 
@@ -65,7 +69,10 @@ function isSystemPreferenceEvent(event: Event): event is Event & { matches: bool
     return 'matches' in event && typeof event.matches === 'boolean';
 }
 
-function isStorageEvent(event: Event): event is Event & { key: string | null; newValue: string | null } {
+function isStorageEvent(event: Event): event is Event & {
+    key: string | null;
+    newValue: string | null;
+} {
     return (
         'key' in event &&
         (typeof event.key === 'string' || event.key === null) &&

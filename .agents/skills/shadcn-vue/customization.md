@@ -25,28 +25,32 @@ Components reference semantic CSS variable tokens. Change the variables to chang
 
 ## Color Variables
 
-Most colors follow the `name` / `name-foreground` convention. The base variable is for backgrounds, `-foreground` is for text/icons on that background.
+Most colors follow the `name` / `name-foreground` convention. The base variable is for backgrounds,
+`-foreground` is for text/icons on that background.
 
-| Variable                                 | Purpose                                          |
-| ---------------------------------------- | ------------------------------------------------ |
-| `--background` / `--foreground`          | Page background and default text                 |
-| `--card` / `--card-foreground`           | Card surfaces                                    |
-| `--popover` / `--popover-foreground`     | Popover, DropdownMenu and other floating surfaces |
-| `--primary` / `--primary-foreground`     | Primary buttons and actions                      |
-| `--secondary` / `--secondary-foreground` | Secondary actions                                |
-| `--muted` / `--muted-foreground`         | Muted/disabled states                            |
-| `--accent` / `--accent-foreground`       | Hover and accent states                          |
+| Variable                                 | Purpose                                                                  |
+|------------------------------------------|--------------------------------------------------------------------------|
+| `--background` / `--foreground`          | Page background and default text                                         |
+| `--card` / `--card-foreground`           | Card surfaces                                                            |
+| `--popover` / `--popover-foreground`     | Popover, DropdownMenu and other floating surfaces                        |
+| `--primary` / `--primary-foreground`     | Primary buttons and actions                                              |
+| `--secondary` / `--secondary-foreground` | Secondary actions                                                        |
+| `--muted` / `--muted-foreground`         | Muted/disabled states                                                    |
+| `--accent` / `--accent-foreground`       | Hover and accent states                                                  |
 | `--destructive`                          | Error and destructive actions (no foreground pair in Tailwind v4 themes) |
-| `--border`                               | Default border color                             |
-| `--input`                                | Form input borders                               |
-| `--ring`                                 | Focus ring color                                 |
-| `--chart-1` through `--chart-5`          | Chart/data visualization                         |
-| `--sidebar-*`                            | Sidebar-specific colors                          |
-| `--radius`                               | Base radius (see [Border Radius](#border-radius)) |
+| `--border`                               | Default border color                                                     |
+| `--input`                                | Form input borders                                                       |
+| `--ring`                                 | Focus ring color                                                         |
+| `--chart-1` through `--chart-5`          | Chart/data visualization                                                 |
+| `--sidebar-*`                            | Sidebar-specific colors                                                  |
+| `--radius`                               | Base radius (see [Border Radius](#border-radius))                        |
 
-Don't reference tokens that aren't in the project's CSS file (e.g. `--surface`, `--warning`) — add them first (see below).
+Don't reference tokens that aren't in the project's CSS file (e.g. `--surface`, `--warning`) — add
+them first (see below).
 
-In Tailwind v4 themes, colors use OKLCH: `--primary: oklch(0.205 0 0)` where values are lightness (0–1), chroma (0 = gray), and hue (0–360). Tailwind v3 themes use bare HSL channels instead: `--primary: 0 0% 9%`.
+In Tailwind v4 themes, colors use OKLCH: `--primary: oklch(0.205 0 0)` where values are lightness
+(0–1), chroma (0 = gray), and hue (0–360). Tailwind v3 themes use bare HSL channels instead:
+`--primary: 0 0% 9%`.
 
 ---
 
@@ -91,7 +95,8 @@ Or edit CSS variables directly in `globals.css`.
 
 ## Adding Custom Colors
 
-Add variables to the file at `tailwindCssFile` from `pnpm dlx shadcn-vue@latest info` (typically `globals.css`). Never create a new CSS file for this.
+Add variables to the file at `tailwindCssFile` from `pnpm dlx shadcn-vue@latest info` (typically
+`globals.css`). Never create a new CSS file for this.
 
 ```css
 /* 1. Define in the global CSS file. */
@@ -113,7 +118,8 @@ Add variables to the file at `tailwindCssFile` from `pnpm dlx shadcn-vue@latest 
 }
 ```
 
-When `tailwindVersion` is `"v3"` (check via `pnpm dlx shadcn-vue@latest info`), define the variables as bare HSL channels (matching the rest of the v3 theme) and register them in `tailwind.config.js`:
+When `tailwindVersion` is `"v3"` (check via `pnpm dlx shadcn-vue@latest info`), define the variables
+as bare HSL channels (matching the rest of the v3 theme) and register them in `tailwind.config.js`:
 
 ```css
 /* 1b. Tailwind v3: HSL channels, no color function. */
@@ -152,7 +158,8 @@ module.exports = {
 
 ## Border Radius
 
-`--radius` controls border radius globally. The radius scale is derived from it by multiplication, so changing `--radius` updates every step:
+`--radius` controls border radius globally. The radius scale is derived from it by multiplication,
+so changing `--radius` updates every step:
 
 ```css
 @theme inline {
@@ -230,4 +237,5 @@ const emit = defineEmits(['confirm'])
 </template>
 ```
 
-See [Updating Components in SKILL.md](./SKILL.md#updating-components) for the full smart merge workflow.
+See [Updating Components in SKILL.md](./SKILL.md#updating-components) for the full smart merge
+workflow.

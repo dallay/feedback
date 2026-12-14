@@ -1,18 +1,18 @@
 ---
-import { AHREFS_KEY, AHREFS_VERIFICATION } from "astro:env/client";
+import {AHREFS_KEY, AHREFS_VERIFICATION} from "astro:env/client";
 
 const key = AHREFS_KEY?.trim();
 const verification = AHREFS_VERIFICATION?.trim();
 ---
 
 {verification && (
-  <meta name="ahrefs-site-verification" content={verification} />
-)}
+<meta name="ahrefs-site-verification" content={verification}/>
+    )}
 {key && (
-  <script
+<script
     is:inline
     src="https://analytics.ahrefs.com/analytics.js"
     data-key={key}
     async
-  />
-)}
+/>
+    )}
