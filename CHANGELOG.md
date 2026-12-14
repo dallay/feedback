@@ -1,5 +1,105 @@
 # Changelog
 
+## [0.4.0](https://github.com/dallay/feedback/compare/v0.3.0...v0.4.0) (2026-12-14)
+
+
+### Features
+
+* **dashboard:** add workspace feedback metrics ([67dad97](https://github.com/dallay/feedback/commit/67dad9758dcfa15ec8cfe66a133395dd4be2f401))
+* **dashboard:** add workspace feedback metrics ([9fddf18](https://github.com/dallay/feedback/commit/9fddf1808b1a506d4fe6016a40d17150b4f6bf58))
+* **demo:** refresh showcase sites and embed setup ([b47617a](https://github.com/dallay/feedback/commit/b47617ad76094a9b5904ae699c4a0b2a9006b12c))
+* **feedback:** agrupar reportes duplicados ([61ed617](https://github.com/dallay/feedback/commit/61ed6173cc11d04327022c48456dfedf5874ae5c))
+* **landing:** state the self-hosted model, add trust section and copy button ([2665f13](https://github.com/dallay/feedback/commit/2665f1342896123205e95c3dc61be64f388c9a27))
+* **landing:** state the self-hosted model, add trust section, and translate docs to English ([b880740](https://github.com/dallay/feedback/commit/b88074017b9366a7c4821c4614216e25bef67879))
+* **observability:** add private Margindrop HTTP metrics ([9da90b5](https://github.com/dallay/feedback/commit/9da90b5ae01ce5113dbd65d965f1f96b0136ab77))
+* **observability:** add private Margindrop HTTP metrics ([5d00032](https://github.com/dallay/feedback/commit/5d000322b33f790b6cd7cc7f19b01ce57d8eea0c))
+* **owner-tour:** add guided onboarding to the owner app ([5aa5876](https://github.com/dallay/feedback/commit/5aa5876ee8eeda5609af6d4d27d363ec31e30b32))
+* **tenancy:** add guarded invitation screens and mailbox delivery ([1d61b01](https://github.com/dallay/feedback/commit/1d61b013832782c8d60bc7205173b8b0361b75c1))
+* **tenancy:** add guarded invitation screens and mailbox delivery ([63c2d1c](https://github.com/dallay/feedback/commit/63c2d1c3d88481f0db4a1ba2d8ca677471b8e6b6))
+* **tenancy:** add inactive mailbox enrollment and invitation revocation ([86e5b56](https://github.com/dallay/feedback/commit/86e5b5629158c83ead61908803c2d7dea8821799))
+* **tenancy:** add inactive mailbox enrollment and invitation revocation ([b201363](https://github.com/dallay/feedback/commit/b201363286093f7a00f832f22c45c456edb398cd))
+* **tenancy:** add inactive workspace invitation core ([755c591](https://github.com/dallay/feedback/commit/755c5910bf90a8a9ffd9479a1a3f40e642fdf50d))
+* **tenancy:** add inactive workspace invitation core ([27bbab3](https://github.com/dallay/feedback/commit/27bbab3b66773045de6c9cd9dc81e2896587618d))
+* **tenancy:** add workspace membership foundation ([cb7f1c4](https://github.com/dallay/feedback/commit/cb7f1c456b43329b40ac14d3b862826d2fbb3a86))
+* **tenancy:** add workspace membership foundation ([278b981](https://github.com/dallay/feedback/commit/278b981ce6a075c3f449c9261252a985b7b88548))
+* **tenancy:** bind widget writes to PostgreSQL workspace transactions ([09ae2f4](https://github.com/dallay/feedback/commit/09ae2f481416b71bec247b84081061c2c0e8b20b))
+* **tenancy:** bind widget writes to PostgreSQL workspace transactions ([674090a](https://github.com/dallay/feedback/commit/674090a5e1c5079b1e2eabbd46a94bf6fdb7ebf6))
+* **tenancy:** label feedback records by workspace ([8185082](https://github.com/dallay/feedback/commit/8185082c13d8f00d03bd04e2dcc3d04a5b3f09d0))
+* **tenancy:** scope private feedback writes to PostgreSQL transactions ([ccc3e3c](https://github.com/dallay/feedback/commit/ccc3e3ccb3c210d80658278f06df0f169d5bd2f1))
+* **tenancy:** scope private inbox reads to PostgreSQL transactions ([03bdbc8](https://github.com/dallay/feedback/commit/03bdbc8c83d3ed45283603ef8f6b035e3f3c0f00))
+* **tenancy:** scope private projects and feedback by workspace ([da531e4](https://github.com/dallay/feedback/commit/da531e455efa81c1ded439b65dc61c259c936b8b))
+* **tenancy:** scope private projects and feedback by workspace ([f83bdde](https://github.com/dallay/feedback/commit/f83bdde0a3ce9dcf45bc481543d93e6f12ae8ef1))
+* **tenancy:** scope private projects and origins to PostgreSQL transactions ([5b31b49](https://github.com/dallay/feedback/commit/5b31b49b47e2832ce70eb96ca8637a505b23126e))
+* **tenancy:** scope private projects and origins to PostgreSQL transactions ([d6115f1](https://github.com/dallay/feedback/commit/d6115f1dc569d5ced47e7152b9a270a775d1858f))
+* **tenancy:** scope reply worker PostgreSQL transactions ([70ff1a0](https://github.com/dallay/feedback/commit/70ff1a01abf4b6a39f2570210b0d223dd406c719))
+* **tenancy:** scope widget writes and reply jobs ([ae90c07](https://github.com/dallay/feedback/commit/ae90c0711c5d8174fe15caf37b6ff3cd2da483ac))
+* **tenancy:** select workspace explicitly in private routes ([fb2d685](https://github.com/dallay/feedback/commit/fb2d685a6210d8e871429ad25d0db41939b334a1))
+* **webhooks:** add signed project event delivery ([d97975f](https://github.com/dallay/feedback/commit/d97975fbf56f14cfbe0f3151be21eddfd371506c))
+* **webhooks:** add signed project event delivery ([b3b3456](https://github.com/dallay/feedback/commit/b3b345621ebf1beff68812c78556e48a640d6ac0))
+* **webhooks:** añade entrega firmada de eventos por proyecto ([111cf9b](https://github.com/dallay/feedback/commit/111cf9b1438d3cd483ceceae6d144dd8b45999c5))
+* **webhooks:** deliver signed project events ([8aff2e2](https://github.com/dallay/feedback/commit/8aff2e229f962789a373250917dddcb7c81b0b2c))
+* **widget:** add optional reproduction context ([9d8856c](https://github.com/dallay/feedback/commit/9d8856c42155fa0b014195df72d99f8d89588501))
+
+
+### Bug Fixes
+
+* centraliza el id de feedback del ensayo ([d9a5df1](https://github.com/dallay/feedback/commit/d9a5df1769545d6aa86ec55dce455d01606c2ce1))
+* **ci:** checkout protected main in release workflow ([9871e11](https://github.com/dallay/feedback/commit/9871e1179a978b5f056c2eeb15ec6d960e5a54ed))
+* **ci:** generate disposable database password ([d44c2a8](https://github.com/dallay/feedback/commit/d44c2a8b5b62aef3c843570d9e681756ebaa4ed0))
+* **ci:** isolate rehearsal migration database endpoints ([7cd19f7](https://github.com/dallay/feedback/commit/7cd19f7f4ddeed101b4f542ea58eab939a736acd))
+* **ci:** resolve formatting and CodeQL checks ([dc4a967](https://github.com/dallay/feedback/commit/dc4a96783246d92d99d5c0dbdaf7bda92080d283))
+* corrige checks de calidad de webhooks ([672a2f7](https://github.com/dallay/feedback/commit/672a2f7153526e3358cd1fcb8889f4bc3e96b81b))
+* **dashboard:** pair translations and label period controls natively ([6cc62f7](https://github.com/dallay/feedback/commit/6cc62f7555941c1861d6280624dd6961e1211681))
+* elimina duplicados restantes de ensayo SQL ([17035ca](https://github.com/dallay/feedback/commit/17035ca7d2faf6e7306d6893222327e3f7e37720))
+* **invitations:** address Sonar title, status and translation findings ([6935918](https://github.com/dallay/feedback/commit/693591858c104a0d13b7861d898b82e642b78f3f))
+* **invitations:** deliver mailbox invitations from the database worker ([245e77d](https://github.com/dallay/feedback/commit/245e77d7412e33f7cec4268d0284a73012822ce0))
+* **landing:** verify demo privacy with analytics enabled ([1712691](https://github.com/dallay/feedback/commit/171269114551a8aa09728a15165b45644f09391c))
+* **landing:** verify demo privacy with analytics enabled ([7fe26dc](https://github.com/dallay/feedback/commit/7fe26dc10a6bcbfb2b5fc0ad0460796071960c66))
+* **quality:** address SonarCloud findings ([3cde9d6](https://github.com/dallay/feedback/commit/3cde9d6ab7e492fdab3c9dd4e87006843f5efa45))
+* recupera entregas de webhooks sin trabajo en cola, pagina los fallos y limita la clave de firma a su proyecto ([80b7a15](https://github.com/dallay/feedback/commit/80b7a15bc11332a0b12f19fa467374613caefe84))
+* sync webhook filters and clarify DNS endpoint requirements ([a3c3782](https://github.com/dallay/feedback/commit/a3c3782ab79a3a7b495a6cabfdf78428c127250d))
+* **tenancy:** compare persisted reply lease timestamps ([198405f](https://github.com/dallay/feedback/commit/198405f48f7bb57b2b362e80ea6f5077b2165696))
+* **tenancy:** scope public widget bootstrap to its project ([b9cfdc5](https://github.com/dallay/feedback/commit/b9cfdc5d7279c8da9bf28e6536b335b22dd46fbc))
+* **webhooks:** address PR review feedback ([68600e2](https://github.com/dallay/feedback/commit/68600e247e0f7510bd74e85ccc9d6ad105d2c54f))
+* **widget:** report page paths only from validated route templates ([cdb84ef](https://github.com/dallay/feedback/commit/cdb84ef41db6e982bf8ff356807433ef2beae390))
+
+
+### Documentation
+
+* preserve markdown lint and ADR updates ([5d86dd0](https://github.com/dallay/feedback/commit/5d86dd00d218e2e49c8f7018e920c214c3741f9f))
+
+
+### Code Refactoring
+
+* **feedback:** introduce hexagonal reply delivery ([094f06f](https://github.com/dallay/feedback/commit/094f06fa4639f6a3ad8b304d6b343b82480e71d2))
+* **widget:** remove duplicated reproduction context code ([f4425aa](https://github.com/dallay/feedback/commit/f4425aa8886f926ecc8bbf2676d8bd9a378d94bd))
+
+
+### Tests
+
+* **e2e:** disambiguate context preview locator ([1419bb4](https://github.com/dallay/feedback/commit/1419bb4f4ea4331aa1454acca65637616eef9a10))
+* **e2e:** reuse auth state per worker ([fb5d909](https://github.com/dallay/feedback/commit/fb5d9098820688351d7079276c7accd3d7fabb81))
+* **tenancy:** exercise private HTTP under a restricted PostgreSQL role ([135bcbf](https://github.com/dallay/feedback/commit/135bcbfd5aa3df69fb9d9b3661ccddac5ba6fe3b))
+* **tenancy:** exercise reply queue under a restricted PostgreSQL role ([4a98315](https://github.com/dallay/feedback/commit/4a98315c51367a6cb864f66039922aa7cc9f3969))
+* **tenancy:** rehearse postgres row isolation ([6456495](https://github.com/dallay/feedback/commit/6456495fd0f08d1e19807a47153d3c0c548f8180))
+
+
+### Chores
+
+* align CI, deployment, and project configuration ([bbeb390](https://github.com/dallay/feedback/commit/bbeb3907c9fc1df1b59b7112581a49906fd95f44))
+* Delete .agents/rpi/plan/tasks directory ([2520cd9](https://github.com/dallay/feedback/commit/2520cd9e653761744a99c0170822467197f15f78))
+* **deps:** migrate frontend projects to pnpm ([7d06c50](https://github.com/dallay/feedback/commit/7d06c506830d9eaa11c39310953b0d16b082e9c4))
+* **deps:** update googleapis/release-please-action action to v5.0.2 ([8f36472](https://github.com/dallay/feedback/commit/8f36472565dfe50231f5acca0cf6f78f2b98b660))
+* **deps:** update googleapis/release-please-action action to v5.0.2 ([2b965f8](https://github.com/dallay/feedback/commit/2b965f8fe10efcf222ad567136ad1e3411c0ac30))
+* **deps:** update postgres:18-alpine docker digest to 160c9d7 ([2dbca1d](https://github.com/dallay/feedback/commit/2dbca1da1a9766384a4696b3409f2c79205fdb83))
+* **deps:** update postgres:18-alpine docker digest to 160c9d7 ([43a9556](https://github.com/dallay/feedback/commit/43a9556420d3830471cd34aaa0ff9dc27ba78c20))
+* **docs:** add Markdown linting and architecture decision records ([16536a3](https://github.com/dallay/feedback/commit/16536a3dd4edea1a5311f978f2461cd9b103211e))
+* **format:** isolate landing formatter config ([f104ed6](https://github.com/dallay/feedback/commit/f104ed60bb0abe8883e205ec27cf96cd61093245))
+* **rust:** document safety practices and enforce safe code and audits ([ad058fb](https://github.com/dallay/feedback/commit/ad058fba25386a9d5a8a542498c5d024ea7aa7f7))
+* **rust:** rename Rust skill directory ([69c5bc0](https://github.com/dallay/feedback/commit/69c5bc08e57ad1b879d68063289754ce1a4e1092))
+* sync Rust safety checks with main ([5861be3](https://github.com/dallay/feedback/commit/5861be352159744e519bcc922881ef3c0e63ab8d))
+* **sync:** incorporate latest main workspace updates ([8dd7053](https://github.com/dallay/feedback/commit/8dd705303f5b3288c98bfb012450e997222fbf57))
+
 ## [0.3.0](https://github.com/dallay/feedback/compare/v0.2.0...v0.3.0) (2026-12-13)
 
 ### Features
