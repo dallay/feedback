@@ -128,12 +128,28 @@ and replies in the same workspace transaction. Related reports expose only their
 summary. The application calculates the group size and uses the same recipient
 policy as reply scheduling; no request, page prop or database schema changes.
 
+## Before / after: dashboard read
+
+```text
+Before: Dashboard HTTP → parse filters + workspace SQL + metrics + pagination
+After:  Dashboard HTTP → LoadDashboard → scoped Laravel reader
+                             ↓
+                       filter and range policy
+```
+
+The HTTP adapter keeps workspace selection, the session and Inertia prop names.
+The read adapter keeps workspace-wide metrics independent of the filtered inbox.
+Dashboard and project detail reuse the same inbox filter and ordered pagination
+against their own authorized project scopes. The SQL aggregation and time
+boundaries do not change.
+
 ## Migration sequence
 
 1. Feedback intake: move submission validation and the write behind a port.
 2. Inbox: status, notes, issue links, duplicate grouping, reply scheduling and
-   the private report detail are extracted. Next move other scoped query
-   projections behind read ports without changing tenant filters.
+   the private report detail are extracted. Dashboard reads use a scoped reader;
+   project detail shares inbox filtering and pagination. Keep moving scoped
+   reads without changing tenant filters.
 3. Projects and widget configuration: extract project/origin policies and write
    use cases. Keep product changes, such as a new project lifecycle, separate.
 4. Workspace and remaining capabilities: review membership, auth, presence and
