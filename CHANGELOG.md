@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.7.0](https://github.com/dallay/feedback/compare/v0.6.0...v0.7.0) (2026-12-14)
+
+
+### Features
+
+* **landing:** publish the bilingual product changelog ([98b911e](https://github.com/dallay/feedback/commit/98b911e2032149b266431fdbd5d09b4f6b47a2ee))
+* **landing:** publish the bilingual product changelog ([859d6ea](https://github.com/dallay/feedback/commit/859d6ea606041ef6cb203e97cc3859fea516da89))
+
+
+### Bug Fixes
+
+* **ci:** stabilize mobile landing and webhook smoke test ([a490576](https://github.com/dallay/feedback/commit/a490576a1f558c68e229ca6377f79d3d23f1b14d))
+* **landing:** reserve stable rows for mobile navigation ([6295450](https://github.com/dallay/feedback/commit/629545090741c504b6de3aad3454c02107c432f7))
+* **landing:** separate release and heading anchors ([3eb1dbe](https://github.com/dallay/feedback/commit/3eb1dbe394ed4bf7f88f69efe9c4933656871ca3))
+* **renovate:** protect release promotion and runtime compatibility ([d5cf1bb](https://github.com/dallay/feedback/commit/d5cf1bba9f3d58f072beea0185402b202d110f6e))
+
+
+### Chores
+
+* **deps:** optimize Renovate dependency policy ([7317305](https://github.com/dallay/feedback/commit/7317305415f471c381e1e710a5663fe0ce300d98))
+* **deps:** optimize Renovate dependency policy ([ce173eb](https://github.com/dallay/feedback/commit/ce173ebed2077c0b602be88bf3f4380b28910757))
+* **deps:** update actions/download-artifact action to v8 ([fee1d9a](https://github.com/dallay/feedback/commit/fee1d9a2d93bcdb5a1041fd3c649ce2eaed4b0d8))
+* **deps:** update actions/download-artifact action to v8 ([1a0de13](https://github.com/dallay/feedback/commit/1a0de131b121e0fb952181a8e1c8d792b612c7f8))
+* **deps:** update dependency katex to v0.19.1 ([74f850c](https://github.com/dallay/feedback/commit/74f850cc0240536b7e9f32f00c8e18399c8bf00e))
+* **deps:** update dependency minimatch to v11.0.12 ([77607fe](https://github.com/dallay/feedback/commit/77607feb7e1619734c19bd38be97dc18e2dae4c1))
+* **deps:** update dependency vue-tsc to ~3.4.0 ([fdcd930](https://github.com/dallay/feedback/commit/fdcd930ce44192a0b9dc2aaf9c5aaf06b72a1f84))
+* **deps:** update dependency vue-tsc to ~3.4.0 ([c634b6c](https://github.com/dallay/feedback/commit/c634b6ce6e07c07329bde1d97db02c20c8c4d203))
+
 ## [0.6.0](https://github.com/dallay/feedback/compare/v0.5.0...v0.6.0) (2026-12-14)
 
 
