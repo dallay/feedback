@@ -72,6 +72,14 @@ const retryingWebhookDeliveryId = ref<number | null>(null);
 const selectedStatus = ref<FeedbackFilter>(props.selectedStatus);
 const selectedCategory = ref<FeedbackCategoryFilter>(props.selectedCategory);
 const search = ref(props.selectedSearch);
+watch(
+    () => [props.selectedStatus, props.selectedCategory, props.selectedSearch] as const,
+    ([status, category, selectedSearch]) => {
+        selectedStatus.value = status;
+        selectedCategory.value = category;
+        search.value = selectedSearch;
+    },
+);
 const loaderSnippet = computed(() => {
     const applicationOrigin = typeof window === 'undefined' ? '' : window.location.origin;
     const closingScriptTag = '</' + 'script>';

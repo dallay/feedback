@@ -89,14 +89,22 @@ void test('returns localized navigation and field-error messages', () => {
     );
 });
 
-void test('returns the webhook endpoint validation message in both locales', () => {
+void test('returns the webhook endpoint help and validation messages in both locales', () => {
+    assert.equal(
+        translate('projectShow.webhookEndpointHelp', 'en'),
+        'Use a DNS hostname with HTTPS on port 443. Do not include credentials, a query, or a fragment.',
+    );
+    assert.equal(
+        translate('projectShow.webhookEndpointHelp', 'es'),
+        'Usa un nombre de host DNS con HTTPS en el puerto 443. No incluyas credenciales, parámetros ni fragmentos.',
+    );
     assert.equal(
         translateFieldError('webhookEndpoint', 'en'),
-        'Enter an HTTPS endpoint on port 443 without credentials, a query, or a fragment.',
+        'Enter an HTTPS endpoint on port 443 that uses a DNS hostname and has no credentials, query, or fragment.',
     );
     assert.equal(
         translateFieldError('webhookEndpoint', 'es'),
-        'Escribe un endpoint HTTPS en el puerto 443, sin credenciales, parámetros ni fragmentos.',
+        'Escribe un endpoint HTTPS en el puerto 443 que use un nombre de host DNS y no tenga credenciales, parámetros ni fragmentos.',
     );
 });
 

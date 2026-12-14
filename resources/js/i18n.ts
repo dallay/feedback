@@ -129,8 +129,8 @@ const pairedMessages = {
     'projectShow.webhookEndpoint': ['HTTPS endpoint URL', 'URL del endpoint HTTPS'],
     'projectShow.webhookEndpointPlaceholder': ['https://hooks.example.com/events', 'https://hooks.example.com/events'],
     'projectShow.webhookEndpointHelp': [
-        'Use HTTPS on port 443. Do not include credentials, a query, or a fragment.',
-        'Usa HTTPS en el puerto 443. No incluyas credenciales, parámetros ni fragmentos.',
+        'Use a DNS hostname with HTTPS on port 443. Do not include credentials, a query, or a fragment.',
+        'Usa un nombre de host DNS con HTTPS en el puerto 443. No incluyas credenciales, parámetros ni fragmentos.',
     ],
     'projectShow.webhookSave': ['Save endpoint', 'Guardar endpoint'],
     'projectShow.webhookUpdate': ['Update endpoint', 'Actualizar endpoint'],
@@ -342,7 +342,8 @@ const en = {
     'error.password': 'Check the password and try again.',
     'error.projectName': 'Enter a project name with no more than 120 characters.',
     'error.origin': 'Enter an exact HTTP or HTTPS origin without a path.',
-    'error.webhookEndpoint': 'Enter an HTTPS endpoint on port 443 without credentials, a query, or a fragment.',
+    'error.webhookEndpoint':
+        'Enter an HTTPS endpoint on port 443 that uses a DNS hostname and has no credentials, query, or fragment.',
     'error.appearanceLabel': 'Use a button label of no more than 40 characters.',
     'error.appearanceColor': 'Choose a six-digit hexadecimal color (#RRGGBB).',
     'error.appearanceRadius': 'Choose one of the supported corner radii.',
@@ -515,7 +516,8 @@ const es: Record<CatalogKey, string> = {
     'error.password': 'Revisa la contraseña e inténtalo de nuevo.',
     'error.projectName': 'Escribe un nombre de proyecto de 120 caracteres o menos.',
     'error.origin': 'Escribe un origen HTTP o HTTPS exacto, sin una ruta.',
-    'error.webhookEndpoint': 'Escribe un endpoint HTTPS en el puerto 443, sin credenciales, parámetros ni fragmentos.',
+    'error.webhookEndpoint':
+        'Escribe un endpoint HTTPS en el puerto 443 que use un nombre de host DNS y no tenga credenciales, parámetros ni fragmentos.',
     'error.appearanceLabel': 'Usa un texto de botón de 40 caracteres o menos.',
     'error.appearanceColor': 'Elige un color hexadecimal de seis dígitos (#RRGGBB).',
     'error.appearanceRadius': 'Elige uno de los radios de esquina disponibles.',

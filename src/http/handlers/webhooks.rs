@@ -39,7 +39,7 @@ pub(crate) async fn store(
     let workspace_id = workspace.owner_workspace_id()?;
     let Some(endpoint_url) = EndpointUrl::parse(&form.endpoint_url) else {
         laravel::validation::invalid!(
-            endpoint_url => "Enter an HTTPS endpoint on port 443 without credentials, query, or fragment."
+            endpoint_url => "Enter an HTTPS endpoint on port 443 that uses a DNS hostname and has no credentials, query, or fragment."
         );
     };
 

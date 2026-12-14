@@ -14,6 +14,7 @@ test('owner can configure a signed webhook and view its signing key only once', 
     await page.getByLabel('Website origin').fill('https://customer.example');
     await page.getByRole('button', { name: 'Create project' }).click();
     await expect(page).toHaveURL(/\/projects\/\d+$/);
+    const projectId = new URL(page.url()).pathname.split('/').at(-1);
 
     await expect(page.getByRole('heading', { name: 'Signed webhook' })).toBeVisible();
     await page.getByLabel('HTTPS endpoint URL').fill('https://hooks.example.test/events');
@@ -24,7 +25,36 @@ test('owner can configure a signed webhook and view its signing key only once', 
     const firstKey = (await signingKey.textContent())?.trim();
     expect(firstKey).toMatch(/^whsec_[0-9a-f]{64}$/);
 
+    const statusFilters = page.getByRole('group', { name: 'Filter feedback by status' });
+    const filterResponse = page.waitForResponse((response) => {
+        const responseUrl = new URL(response.url());
+        return (
+            response.request().method() === 'GET' &&
+            responseUrl.pathname.endsWith(`/projects/${projectId}`) &&
+            responseUrl.searchParams.get('status') === 'resolved' &&
+            response.headers()['x-inertia'] === 'true'
+        );
+    });
+    await statusFilters.getByRole('button', { name: 'Resolved' }).click();
+    const filteredProject = await filterResponse;
+    const filteredProps = await filteredProject.json();
+    expect(filteredProps.props.selectedStatus).toBe('resolved');
+    await expect(statusFilters.getByRole('button', { name: 'Resolved' })).toHaveAttribute('aria-pressed', 'true');
+
+    const projectResponse = page.waitForResponse((response) => {
+        const responseUrl = new URL(response.url());
+        return (
+            response.request().method() === 'GET' &&
+            responseUrl.pathname.endsWith(`/projects/${projectId}`) &&
+            !responseUrl.searchParams.has('status') &&
+            response.headers()['x-inertia'] === 'true'
+        );
+    });
     await page.getByRole('button', { name: 'Rotate signing key' }).click();
+    const updatedProject = await projectResponse;
+    const updatedProps = await updatedProject.json();
+    expect(updatedProps.props.selectedStatus).toBe('all');
+    await expect(statusFilters.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
     await expect(signingKey).not.toHaveText(firstKey);
     const rotatedKey = (await signingKey.textContent())?.trim();
     expect(rotatedKey).not.toBe(firstKey);
