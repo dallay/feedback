@@ -1,14 +1,15 @@
 @font-face {
   font-family: "Newsreader";
   src: url("../../../assets/fonts/newsreader-latin.woff2") format("woff2");
-  font-display: swap;
+  /* Keep the fallback for this visit if the title face misses first paint. */
+  font-display: optional;
   font-weight: 400 700;
 }
 
 @font-face {
   font-family: "Source Sans 3";
   src: url("../../../assets/fonts/source-sans-3-latin.woff2") format("woff2");
-  font-display: swap;
+  font-display: optional;
   font-weight: 400 700;
 }
 
@@ -841,5 +842,32 @@ footer .footer-inner {
 @media (max-width: 850px) {
   .trust-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 620px) {
+  .masthead:has(.home-nav) .mast-inner {
+    align-items: center;
+    display: grid;
+    gap: 0;
+    grid-template-rows: 1.75rem auto;
+    justify-content: stretch;
+    padding-top: 0.55rem;
+  }
+
+  .home-nav {
+    display: grid;
+    grid-template-columns: repeat(4, max-content);
+  }
+
+  .home-nav a {
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 440px) {
+  /* Do not let fallback font widths add or remove a navigation row. */
+  .home-nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

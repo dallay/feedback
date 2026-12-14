@@ -2,7 +2,7 @@ module.exports = {
   ci: {
     collect: {
       staticDistDir: "./dist",
-      url: ["http://localhost/"],
+      url: ["http://localhost/", "http://localhost/changelog/"],
       numberOfRuns: 3,
     },
     assert: {

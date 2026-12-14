@@ -14,6 +14,39 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
+test("the mobile header keeps its rows while fonts load", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 823 });
+  let releaseFonts;
+  const waitForFonts = new Promise((resolve) => {
+    releaseFonts = resolve;
+  });
+  await page.route(/\.woff2$/, async (route) => {
+    await waitForFonts;
+    await route.continue();
+  });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  try {
+    const rowCount = () =>
+      page
+        .getByRole("navigation", { name: "Main" })
+        .getByRole("link")
+        .evaluateAll(
+          (links) =>
+            new Set(links.map((link) => link.getBoundingClientRect().top)).size,
+        );
+    await expect.poll(rowCount).toBe(2);
+    const before = await page.locator("main").boundingBox();
+    releaseFonts();
+    await page.evaluate(() => document.fonts.ready);
+    const after = await page.locator("main").boundingBox();
+    expect(before).not.toBeNull();
+    expect(after?.y).toBe(before?.y);
+    await expect.poll(rowCount).toBe(2);
+  } finally {
+    releaseFonts();
+  }
+});
+
 test("sample is keyboard-operable and stays in the browser", async ({
   page,
 }) => {
