@@ -786,7 +786,7 @@ footer a:not(:hover) {
   margin-top: 1rem;
 }
 
-@media (max-width: 620px) {
+@media (max-width: 1024px) {
   .snippet-actions {
     align-items: stretch;
     flex-direction: column;
