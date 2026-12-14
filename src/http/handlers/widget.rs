@@ -1,17 +1,18 @@
 use laravel::http::{IntoResponse, Json, NoContent, Request, Response, StatusCode};
 use laravel::inertia::{self, props};
-use laravel::model::update;
 use laravel::routing::Params;
 use laravel::validation::ValidRequest;
 use serde_json::json;
 
 use crate::feedback::application::submit_feedback::{SubmitFeedbackError, submit_feedback};
+use crate::feedback::application::widget_configuration::{load_widget, record_widget_presence};
 use crate::feedback::domain::reproduction_context::{ReproductionContext, Viewport};
 use crate::feedback::domain::submission::{InvalidSubmission, Submission};
 use crate::feedback::infrastructure::laravel_feedback_intake::LaravelFeedbackIntake;
-use crate::feedback::infrastructure::postgres_workspace;
-use crate::models::{Project, ProjectOrigin};
-use crate::services::widget_scope::{WidgetScope, with_public_project};
+use crate::feedback::infrastructure::laravel_widget_configuration::{
+    LaravelWidgetConfiguration, LaravelWidgetPresence,
+};
+use crate::services::widget_scope::WidgetScope;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -54,45 +55,15 @@ impl From<ReproductionContextInput> for ReproductionContext {
 }
 
 pub async fn embed(Params(project_id): Params<u64>) -> laravel::Result<Response> {
-    let (project, allowed_origins) = with_public_project(project_id, async || {
-        let project = Project::first_where(Project::id.eq(project_id) & Project::workspace_id.is_not_null())
-            .await?
-            .ok_or_else(|| laravel::abort(404))?;
-        let origins = ProjectOrigin::query()
-            .filter(ProjectOrigin::project_id.eq(project.id))
-            .order_by(ProjectOrigin::origin.asc())
-            .get()
-            .await?;
-        Ok((
-            project,
-            origins.into_iter().map(|origin| origin.origin).collect::<Vec<_>>(),
-        ))
-    })
-    .await?;
-    let ancestors = allowed_origins.iter().map(String::as_str).collect::<Vec<_>>();
-    let frame_ancestors = if ancestors.is_empty() {
-        "frame-ancestors 'none'".to_owned()
-    } else {
-        format!("frame-ancestors {}", ancestors.join(" "))
-    };
+    let widget = load_widget(&LaravelWidgetConfiguration, project_id).await?;
+    let frame_ancestors = widget.frame_ancestors();
 
     Ok(inertia::render(
         "Widget",
         props! {
-            projectId => project.id,
-            allowedOrigins => allowed_origins,
-            appearance => json!({
-                "button_label_en": project.button_label_en,
-                "button_label_es": project.button_label_es,
-                "button_background_color": project.button_background_color,
-                "button_text_color": project.button_text_color,
-                "button_radius": project.button_radius,
-                "button_position": project.button_position,
-                "panel_background_color": project.panel_background_color,
-                "panel_text_color": project.panel_text_color,
-                "panel_accent_color": project.panel_accent_color,
-                "panel_width": project.panel_width,
-            }),
+            projectId => widget.project_id,
+            allowedOrigins => widget.allowed_origins,
+            appearance => widget.appearance,
         },
     )
     .with_header("content-security-policy", frame_ancestors)
@@ -110,16 +81,8 @@ pub async fn loader() -> Response {
 pub async fn record_presence(Params(project_id): Params<u64>, request: Request) -> laravel::Result<NoContent> {
     let scope = WidgetScope::from_request(&request, project_id)?;
     let origin = request.header("origin").ok_or_else(|| laravel::abort(403))?;
-    postgres_workspace::transaction(scope.workspace_id, async || {
-        scope.lock(origin).await?;
-        let mut project_origin = ProjectOrigin::find_or_fail(scope.origin_id).await?;
-        update!(project_origin {
-            last_seen_at: laravel::now()
-        })
-        .await?;
-        Ok(NoContent)
-    })
-    .await
+    record_widget_presence(&LaravelWidgetPresence { scope, origin }).await?;
+    Ok(NoContent)
 }
 
 pub async fn submit(Params(project_id): Params<u64>, input: ValidRequest<SubmitFeedback>) -> laravel::Result<Response> {
