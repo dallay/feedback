@@ -1,0 +1,65 @@
+name: Retry production promotion
+
+on:
+    workflow_dispatch:
+        inputs:
+            release_tag:
+                description: Published stable GitHub tag (vX.Y.Z)
+                required: true
+                type: string
+            release_run_id:
+                description: Release workflow run ID with a passing image smoke job
+                required: true
+                type: string
+
+permissions:
+    actions: read
+    contents: read
+    packages: read
+
+concurrency:
+    group: feedback-production-promotion
+    cancel-in-progress: false
+
+jobs:
+    retry:
+        if: github.repository == 'dallay/feedback' && github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  ref: main
+                  persist-credentials: false
+
+            - name: Log in to GHCR for read-only inspection
+              uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+              with:
+                  registry: ghcr.io
+                  username: ${{ github.repository_owner }}
+                  password: ${{ github.token }}
+
+            - name: Verify the stable release and existing image
+              id: image
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  RELEASE_TAG: ${{ inputs.release_tag }}
+                  RELEASE_RUN_ID: ${{ inputs.release_run_id }}
+              run: bash scripts/verify-published-promotion-image.sh
+
+            - name: Generate scoped GitHub App token
+              id: app-token
+              uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+              with:
+                  client-id: ${{ secrets.APP_ID }}
+                  private-key: ${{ secrets.APP_PRIVATE_KEY }}
+                  permission-contents: write
+                  permission-pull-requests: write
+
+            - name: Propose the verified digest without publishing or deploying
+              env:
+                  GH_TOKEN: ${{ steps.app-token.outputs.token }}
+                  ACTIONS_READ_TOKEN: ${{ github.token }}
+                  VERSION: ${{ steps.image.outputs.version }}
+                  DIGEST: ${{ steps.image.outputs.digest }}
+              run: python3 scripts/propose-production-promotion.py

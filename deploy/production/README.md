@@ -60,6 +60,18 @@ merging
 a promotion does not create another application release. Existing releases are not automatically
 backfilled when this automation is first installed.
 
+Each release gets its own promotion branch. A successful CI run for the current head of a newer
+image-only bot PR retires older image-only bot promotions with a link to the successor. A build
+in progress, a failed candidate, a non-bot PR, or an older PR that carries other changes is not
+retired. Branches are not deleted. A human still reviews the chosen version, confirms migration
+and rollback compatibility, and merges it.
+
+If publication completed but promotion failed, run **Retry production promotion** on `main`
+with the stable tag and the original **Release** workflow run ID. It verifies the original
+tag/CI and image-smoke results, checks GHCR's immutable digest and both architectures' revision
+and version, and proposes the existing image without rebuilding, republishing, or deploying.
+The retry does not treat the moving `:latest` alias as a deployment source.
+
 The production service uses a local poller on Fénix, not the optional GitHub Actions → Tailscale
 runner. Keep `MARGINDROP_AUTODEPLOY` unset for this installation. The local poller checks the
 production

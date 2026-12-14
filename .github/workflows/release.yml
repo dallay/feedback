@@ -417,6 +417,7 @@ jobs:
         runs-on: ubuntu-latest
         timeout-minutes: 10
         permissions:
+            actions: read
             contents: read
         concurrency:
             group: feedback-production-promotion
@@ -440,6 +441,7 @@ jobs:
             - name: Propose the verified GHCR digest
               env:
                   GH_TOKEN: ${{ steps.app-token.outputs.token }}
+                  ACTIONS_READ_TOKEN: ${{ github.token }}
                   VERSION: ${{ needs.verify-release.outputs.version }}
                   DIGEST: ${{ needs.publish-images.outputs.digest }}
               run: python3 scripts/propose-production-promotion.py

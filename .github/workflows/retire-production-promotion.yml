@@ -1,0 +1,47 @@
+name: Retire superseded production promotions
+
+on:
+    workflow_run:
+        workflows: [CI]
+        types: [completed]
+        branches: ['automation/promote-v*']
+
+permissions:
+    actions: read
+    contents: read
+
+concurrency:
+    group: feedback-production-promotion
+    cancel-in-progress: false
+
+jobs:
+    retire:
+        if: >-
+            github.repository == 'dallay/feedback' &&
+            github.event.workflow_run.conclusion == 'success' &&
+            github.event.workflow_run.event == 'pull_request' &&
+            github.event.workflow_run.head_repository.full_name == github.repository
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - name: Check out protected main only
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  ref: main
+                  persist-credentials: false
+
+            - name: Generate scoped GitHub App token
+              id: app-token
+              uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+              with:
+                  client-id: ${{ secrets.APP_ID }}
+                  private-key: ${{ secrets.APP_PRIVATE_KEY }}
+                  permission-pull-requests: write
+
+            - name: Close only older, unchanged bot promotion PRs
+              env:
+                  GH_TOKEN: ${{ steps.app-token.outputs.token }}
+                  ACTIONS_READ_TOKEN: ${{ github.token }}
+                  CI_BRANCH: ${{ github.event.workflow_run.head_branch }}
+                  CI_HEAD: ${{ github.event.workflow_run.head_sha }}
+              run: python3 scripts/propose-production-promotion.py
