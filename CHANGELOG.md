@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.5.0](https://github.com/dallay/feedback/compare/v0.4.0...v0.5.0) (2026-12-14)
+
+
+### Features
+
+* **seo:** add Margindrop social previews ([786756f](https://github.com/dallay/feedback/commit/786756fae079b7b23cc7a5a036429a33be0f2e39))
+* **seo:** add Margindrop social previews ([f77ac4b](https://github.com/dallay/feedback/commit/f77ac4b9930e0fd00c1b7db6926694e8a042b28f))
+
+
+### Bug Fixes
+
+* address widget and SQL quality findings ([1ad2dc3](https://github.com/dallay/feedback/commit/1ad2dc368381b9a16e0fd8672dbf5f2c423e6581))
+* address widget and SQL quality findings ([6b33121](https://github.com/dallay/feedback/commit/6b33121636acbc4de41cb86c8ba72d7989377b95))
+* **deploy:** recover and retire Margindrop image promotions ([7b20dde](https://github.com/dallay/feedback/commit/7b20dded1aec30f180a187b8332dfe8180d9b2d2))
+* **deploy:** recover and retire Margindrop image promotions ([c99b1d2](https://github.com/dallay/feedback/commit/c99b1d2348f793485df57360e4c8ff8f4cd35b1d))
+* **landing:** mejora la disposición responsiva de las acciones ([a60af89](https://github.com/dallay/feedback/commit/a60af895731171ac25ed3e1d3fe8922df3a90b21))
+* **landing:** stack snippet actions on tablets ([5d117b6](https://github.com/dallay/feedback/commit/5d117b6bae539deea61b4a8502c72c8ddd4027d2))
+* update vulnerable pnpm dependencies ([e2049e5](https://github.com/dallay/feedback/commit/e2049e58dec5b4a8bffed7788979465d9dd4d6d0))
+
+
+### Documentation
+
+* fix exact tag matching and peeled SHA selection in pinned-tag guidance ([491b51a](https://github.com/dallay/feedback/commit/491b51a3548c8a16d3785d7b954be14e25163ab5))
+
+
+### Tests
+
+* cover mixed Unicode version digits ([1bc50ef](https://github.com/dallay/feedback/commit/1bc50ef7139ee5eb7bf404f3fee4efdc70e9eb42))
+* reject mixed ASCII and Arabic-Indic digits in promotion versions ([b07399c](https://github.com/dallay/feedback/commit/b07399cf262fb31e5b476128ea067713cb6809d9))
+
+
+### Chores
+
+* format repository and add pinned-tag skill ([b20cc7e](https://github.com/dallay/feedback/commit/b20cc7e9ecb2d9f1fd3b960e0660f8c4a1b38c08))
+
 ## [0.4.0](https://github.com/dallay/feedback/compare/v0.3.0...v0.4.0) (2026-12-14)
 
 
