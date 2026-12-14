@@ -58,6 +58,16 @@ jobs:
                   bash scripts/release-workflow-tests.sh
                   python3 scripts/test-production-promotion.py
 
+            - name: Validate Prometheus configuration and alerts
+              run: |
+                  image=prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+                  docker run --rm --network none --entrypoint /bin/promtool \
+                    -v "$PWD/deploy/observability:/config:ro" -w /config "$image" \
+                    check config --syntax-only prometheus.example.yml
+                  docker run --rm --network none --entrypoint /bin/promtool \
+                    -v "$PWD/deploy/observability:/config:ro" -w /config "$image" \
+                    test rules alerts.test.yml
+
             - name: Set up Node.js and pnpm
               uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
               with:

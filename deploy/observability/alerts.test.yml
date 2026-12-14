@@ -1,0 +1,53 @@
+rule_files:
+    - alerts.yml
+evaluation_interval: 1m
+tests:
+    - interval: 1m
+      input_series:
+          - series: up{job="margindrop-web",instance="a"}
+            values: 1x15
+          - series: up{job="margindrop-web",instance="b"}
+            values: 0x15
+      alert_rule_test:
+          - eval_time: 4m
+            alertname: MargindropWebReplicasMissing
+            exp_alerts: []
+          - eval_time: 5m
+            alertname: MargindropWebReplicasMissing
+            exp_alerts:
+                - exp_labels: {severity: warning}
+                  exp_annotations:
+                      summary: Fewer than two Margindrop web replicas are scrapeable
+                      description: Check Prometheus targets, Swarm tasks, overlay access and the scrape credential.
+    - interval: 1m
+      input_series: []
+      alert_rule_test:
+          - eval_time: 5m
+            alertname: MargindropWebReplicasMissing
+            exp_alerts:
+                - exp_labels: {severity: warning}
+                  exp_annotations:
+                      summary: Fewer than two Margindrop web replicas are scrapeable
+                      description: Check Prometheus targets, Swarm tasks, overlay access and the scrape credential.
+    - interval: 1m
+      input_series:
+          - series: margindrop_http_request_duration_seconds_count{job="margindrop-web",status_class="2xx"}
+            values: 0+90x25
+          - series: margindrop_http_request_duration_seconds_count{job="margindrop-web",status_class="5xx"}
+            values: 0+10x25
+      alert_rule_test:
+          - eval_time: 15m
+            alertname: MargindropHttpErrorsHigh
+            exp_alerts:
+                - exp_labels: {severity: warning}
+                  exp_annotations:
+                      summary: More than five percent of Margindrop requests are returning HTTP 5xx
+                      description: Check the dashboard and correlate failing route groups with service logs.
+    - interval: 1m
+      input_series:
+          - series: margindrop_http_request_duration_seconds_count{job="margindrop-web",status_class="5xx"}
+            values: 0+1x25
+      alert_rule_test:
+          - eval_time: 15m
+            alertname: MargindropHttpErrorsHigh
+            exp_alerts: []
