@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM node:24-bookworm AS frontend-build
+FROM node:24-bookworm@sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624 AS frontend-build
 
 WORKDIR /app
 
@@ -13,17 +13,23 @@ COPY public ./public
 COPY vite.config.ts tsconfig.json ./
 RUN pnpm run build
 
-FROM rust:1.99-bookworm AS rust-build
+FROM rust:1.99-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c AS rust-build
 
 WORKDIR /app
 
 COPY . .
 RUN cargo build --release --locked
 
-FROM debian:bookworm-slim AS runtime
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS runtime
 
-RUN apt-get update \
-    && apt-get install --no-install-recommends -y ca-certificates \
+RUN rm -f /etc/apt/sources.list.d/debian.sources \
+    && printf '%s\n' \
+        'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20261214T000000Z/ bookworm main' \
+        'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20261214T000000Z/ bookworm-updates main' \
+        'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-security/20261214T000000Z/ bookworm-security main' \
+        > /etc/apt/sources.list \
+    && apt-get update \
+    && apt-get install --no-install-recommends -y ca-certificates=20250419~deb12u2 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

@@ -126,7 +126,10 @@ jobs:
     publish-images:
         name: Publish image to GHCR and Docker Hub
         needs: [verify-release, image-smoke]
-        if: needs.image-smoke.result == 'success' && needs.verify-release.outputs.publication_enabled == 'true'
+        if: >-
+            github.ref == 'refs/heads/main' &&
+            needs.image-smoke.result == 'success' &&
+            needs.verify-release.outputs.publication_enabled == 'true'
         runs-on: ubuntu-latest
         permissions:
             contents: read
@@ -270,7 +273,9 @@ jobs:
     update-latest:
         name: Update latest tag for newest stable release
         needs: [verify-release, publish-images]
-        if: needs.publish-images.result == 'success'
+        if: >-
+            github.ref == 'refs/heads/main' &&
+            needs.publish-images.result == 'success'
         runs-on: ubuntu-latest
         concurrency:
             group: release-latest-${{ github.repository }}
