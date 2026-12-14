@@ -1,72 +1,231 @@
 {
     "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-    "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+    "extends": ["config:best-practices"],
     "timezone": "Europe/Madrid",
-    "schedule": ["* 4-6 * * 1"],
-    "minimumReleaseAge": "3 days",
-    "prConcurrentLimit": 4,
+    "schedule": ["* 4-6 * * 1-5"],
+    "minimumReleaseAge": "7 days",
+    "prConcurrentLimit": 5,
     "prHourlyLimit": 2,
     "assignees": ["yacosta738"],
     "reviewers": ["yacosta738"],
     "dependencyDashboard": {
         "enabled": true,
-        "labels": ["dependency-dashboard"]
+        "labels": ["dependency-dashboard", "dependencies"]
     },
     "automerge": false,
     "vulnerabilityAlerts": {
-        "schedule": ["at any time"],
+        "enabled": true,
+        "schedule": [],
         "minimumReleaseAge": null,
         "addLabels": ["security"],
         "automerge": false,
-        "dependencyDashboardApproval": false
+        "dependencyDashboardApproval": false,
+        "prCreation": "immediate",
+        "groupName": null
     },
     "packageRules": [
         {
-            "description": "Do not batch breaking upgrades with routine updates",
-            "matchUpdateTypes": ["major"],
+            "description": "Preserve Cargo version ranges rather than pinning development dependencies",
+            "matchManagers": ["cargo"],
+            "rangeStrategy": "update-lockfile",
+            "addLabels": ["backend"]
+        },
+        {
+            "description": "Apply the repository cooldown to npm packages after inherited presets",
+            "matchManagers": ["npm"],
+            "minimumReleaseAge": "7 days",
+            "addLabels": ["frontend"]
+        },
+        {
+            "description": "Group stable Rust crate updates without Laravel Rust",
+            "matchManagers": ["cargo"],
+            "matchPackageNames": ["!laravel-rust"],
+            "matchCurrentVersion": "!/(^v?0\\.|-)/",
+            "matchUpdateTypes": ["minor", "patch"],
+            "groupName": "Rust stable libraries"
+        },
+        {
+            "description": "Group patches of Rust pre-1.0 crates",
+            "matchManagers": ["cargo"],
+            "matchPackageNames": ["!laravel-rust"],
+            "matchCurrentVersion": "/^v?0\\./",
+            "matchUpdateTypes": ["patch"],
+            "groupName": "Rust pre-1.0 patches"
+        },
+        {
+            "description": "Review potentially breaking Rust pre-1.0 minor upgrades individually",
+            "matchManagers": ["cargo"],
+            "matchCurrentVersion": "/^v?0\\./",
+            "matchUpdateTypes": ["minor"],
+            "groupName": null,
             "dependencyDashboardApproval": true
         },
         {
-            "description": "Update Rust crates together except framework updates and major upgrades",
+            "description": "Keep Laravel Rust framework updates separate from other crates",
             "matchManagers": ["cargo"],
-            "matchUpdateTypes": ["minor", "patch"],
-            "groupName": "Rust libraries",
-            "matchPackageNames": ["!laravel-rust"]
+            "matchPackageNames": ["laravel-rust"],
+            "groupName": null,
+            "dependencyDashboardApproval": true
         },
         {
-            "description": "Review pinned pnpm version upgrades together",
+            "description": "Batch remaining npm runtime dependency updates",
             "matchManagers": ["npm"],
-            "matchDepTypes": ["packageManager"],
-            "matchPackageNames": ["pnpm"],
-            "groupName": "pnpm package manager"
+            "matchDepTypes": ["dependencies"],
+            "matchUpdateTypes": ["minor", "patch"],
+            "groupName": "npm runtime dependencies"
         },
         {
-            "description": "Keep Vue and Inertia peers together for routine updates",
+            "description": "Batch remaining npm development tooling updates",
+            "matchManagers": ["npm"],
+            "matchDepTypes": ["devDependencies"],
+            "matchUpdateTypes": ["minor", "patch"],
+            "groupName": "npm development tooling"
+        },
+        {
+            "description": "Batch development dependency version pins separately",
+            "matchManagers": ["npm"],
+            "matchUpdateTypes": ["pin"],
+            "groupName": "npm dependency pins"
+        },
+        {
+            "description": "Keep Vue and Inertia peers together",
             "matchManagers": ["npm"],
             "matchPackageNames": [
                 "vue",
-                "vue-tsc",
-                "@vitejs/plugin-vue",
-                "@inertiajs/vue3",
-                "@inertiajs/vite",
-                "@vueuse/core",
-                "reka-ui"
+                "@vue/**",
+                "@inertiajs/**",
+                "@vueuse/**",
+                "reka-ui",
+                "@lucide/vue",
+                "class-variance-authority",
+                "cn",
+                "driver.js"
             ],
             "matchUpdateTypes": ["minor", "patch"],
             "groupName": "Vue and Inertia"
         },
         {
-            "description": "Update Tailwind packages together",
+            "description": "Keep Astro and official integrations together",
             "matchManagers": ["npm"],
-            "matchPackageNames": ["tailwindcss", "@tailwindcss/vite", "tw-animate-css"],
+            "matchPackageNames": ["astro", "@astrojs/**"],
+            "matchUpdateTypes": ["minor", "patch"],
+            "groupName": "Astro"
+        },
+        {
+            "description": "Keep Vite Plus core, its npm alias and plugins in one review",
+            "matchManagers": ["npm"],
+            "matchPackageNames": [
+                "vite",
+                "vite-plus",
+                "@voidzero-dev/vite-plus-core",
+                "@vitejs/plugin-vue",
+                "laravel-vite-plugin"
+            ],
+            "matchUpdateTypes": ["minor", "patch"],
+            "groupName": "Vite Plus"
+        },
+        {
+            "description": "Group Tailwind packages together",
+            "matchManagers": ["npm"],
+            "matchPackageNames": ["tailwindcss", "@tailwindcss/**", "tw-animate-css"],
             "matchUpdateTypes": ["minor", "patch"],
             "groupName": "Tailwind CSS"
         },
         {
-            "description": "Review CI digest-only changes as a batch",
+            "description": "Group shared browser testing tooling",
+            "matchManagers": ["npm"],
+            "matchPackageNames": ["@playwright/**", "playwright", "@axe-core/**", "@lhci/cli"],
+            "matchUpdateTypes": ["minor", "patch"],
+            "groupName": "Browser testing"
+        },
+        {
+            "description": "Review TypeScript and vue-tsc compatibility together for non-major updates",
+            "matchManagers": ["npm"],
+            "matchPackageNames": ["typescript", "vue-tsc"],
+            "matchUpdateTypes": ["minor", "patch"],
+            "groupName": "TypeScript and Vue type checking"
+        },
+        {
+            "description": "Coordinate Lefthook updates with the version-specific pnpm allowBuilds approval",
+            "matchManagers": ["npm"],
+            "matchPackageNames": ["lefthook"],
+            "groupName": null,
+            "dependencyDashboardApproval": true
+        },
+        {
+            "description": "Coordinate pnpm pins across app and landing",
+            "matchPackageNames": ["pnpm"],
+            "groupName": "pnpm toolchain",
+            "dependencyDashboardApproval": true
+        },
+        {
+            "description": "Label CI dependency updates",
             "matchManagers": ["github-actions"],
-            "matchUpdateTypes": ["digest", "pinDigest"],
-            "groupName": "GitHub Actions digests"
+            "addLabels": ["ci"]
+        },
+        {
+            "description": "Batch non-major action releases and digest pins independently from Docker service images",
+            "matchManagers": ["github-actions"],
+            "matchDatasources": ["github-tags", "github-releases"],
+            "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
+            "groupName": "GitHub Actions non-major"
+        },
+        {
+            "description": "Label Docker image changes",
+            "matchDatasources": ["docker"],
+            "addLabels": ["infrastructure"]
+        },
+        {
+            "description": "Batch routine Docker images except stateful databases and toolchains",
+            "matchDatasources": ["docker"],
+            "matchPackageNames": ["!postgres", "!node", "!rust"],
+            "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
+            "groupName": "Docker images"
+        },
+        {
+            "description": "Keep PostgreSQL image changes coordinated across Compose and CI",
+            "matchDatasources": ["docker"],
+            "matchPackageNames": ["postgres"],
+            "groupName": "PostgreSQL images"
+        },
+        {
+            "description": "Coordinate Node runtime references independently",
+            "matchPackageNames": ["node", "nodejs"],
+            "groupName": "Node.js toolchain",
+            "dependencyDashboardApproval": true
+        },
+        {
+            "description": "Review Rust toolchain image updates independently",
+            "matchDatasources": ["docker"],
+            "matchPackageNames": ["rust"],
+            "groupName": "Rust toolchain",
+            "dependencyDashboardApproval": true
+        },
+        {
+            "description": "Keep Rust toolchain manifest changes independently reviewed",
+            "matchManagers": ["rust-toolchain"],
+            "groupName": "Rust toolchain",
+            "dependencyDashboardApproval": true
+        },
+        {
+            "description": "Require dashboard approval for breaking upgrades and keep them separate from routine batches",
+            "matchUpdateTypes": ["major"],
+            "dependencyDashboardApproval": true,
+            "automerge": false,
+            "addLabels": ["major-update"]
         }
-    ]
+    ],
+    "labels": ["dependencies", "renovate"],
+    "semanticCommits": "enabled",
+    "semanticCommitType": "chore",
+    "osvVulnerabilityAlerts": true,
+    "separateMajorMinor": true,
+    "separateMinorPatch": false,
+    "lockFileMaintenance": {
+        "enabled": true,
+        "schedule": ["* 4-6 * * 1"],
+        "automerge": false
+    },
+    "prCreation": "immediate",
+    "internalChecksFilter": "strict"
 }
