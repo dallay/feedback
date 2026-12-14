@@ -213,6 +213,32 @@
             "dependencyDashboardApproval": true,
             "automerge": false,
             "addLabels": ["major-update"]
+        },
+        {
+            "description": "Never change the production app image outside the verified release promotion workflow",
+            "matchDatasources": ["docker"],
+            "matchPackageNames": ["ghcr.io/dallay/feedback"],
+            "matchFileNames": ["deploy/production/docker-compose.yml"],
+            "enabled": false
+        },
+        {
+            "description": "Keep PostgreSQL on the major already declared in each file; migrate backed-up volumes in a dedicated PR",
+            "matchDatasources": ["docker"],
+            "matchPackageNames": ["postgres"],
+            "allowedVersions": "/^{{{major}}}(?:[.-]|$)/"
+        },
+        {
+            "description": "Keep the Docker build and workflow Node runtimes on their current major until Corepack is installed explicitly",
+            "matchDatasources": ["docker", "node-version"],
+            "matchPackageNames": ["node", "nodejs"],
+            "matchFileNames": ["Dockerfile", ".github/workflows/**"],
+            "allowedVersions": "/^v?{{{major}}}(?:[.-]|$)/"
+        },
+        {
+            "description": "Hold TypeScript 7 until both vue-tsc and Astro checks pass with it",
+            "matchManagers": ["npm"],
+            "matchPackageNames": ["typescript"],
+            "allowedVersions": "<7"
         }
     ],
     "labels": ["dependencies", "renovate"],
