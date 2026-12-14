@@ -7,11 +7,12 @@ use laravel::prelude::*;
 use laravel::routing::Params;
 use laravel::time::Timestamp;
 use serde::Serialize;
-use url::Url;
 
 use super::workspace::{DuplicateFeedbackParams, FeedbackParams, PrivateWorkspace};
+use crate::feedback::application::annotate_feedback::{add_private_note, set_issue_link};
 use crate::feedback::application::change_status::change_status;
 use crate::feedback::domain::status::FeedbackStatus;
+use crate::feedback::infrastructure::laravel_feedback_annotations::LaravelFeedbackAnnotations;
 use crate::feedback::infrastructure::laravel_feedback_status::LaravelFeedbackStatus;
 use crate::jobs::SendFeedbackReply;
 use crate::models::{Feedback, FeedbackNote, FeedbackReply, FeedbackStatusEvent, Project, User};
@@ -242,26 +243,8 @@ pub(crate) async fn store_note(
     Params(params): Params<FeedbackParams>,
     Valid(form): Valid<StoreFeedbackNote>,
 ) -> laravel::Result<Redirect> {
-    let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
-    workspace
-        .transaction(async || {
-            let project = workspace.project(params.project_id).await?;
-            let workspace_id = project.workspace_id.ok_or_else(|| laravel::abort(404))?;
-            let feedback = feedback_in_project(project.id, params.feedback_id).await?;
-            let body = form.body.trim();
-            if body.is_empty() {
-                laravel::validation::invalid!(body => "Enter a private note.");
-            }
-
-            create!(FeedbackNote {
-                feedback_id: feedback.id,
-                workspace_id: Some(workspace_id),
-                body,
-            })
-            .await?;
-            Ok(())
-        })
-        .await?;
+    let store = annotation_store(user.id, &params).await?;
+    add_private_note(&store, form.body).await?;
 
     Ok(Redirect::back())
 }
@@ -343,25 +326,8 @@ pub(crate) async fn update_issue_link(
     Params(params): Params<FeedbackParams>,
     Valid(form): Valid<UpdateFeedbackIssueLink>,
 ) -> laravel::Result<Redirect> {
-    let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
-    workspace
-        .transaction(async || {
-            let project = workspace.project(params.project_id).await?;
-            let mut feedback = feedback_in_project(project.id, params.feedback_id).await?;
-
-            if let Some(issue_url) = form.external_issue_url.as_deref()
-                && !is_supported_issue_url(issue_url)
-            {
-                laravel::validation::invalid!(external_issue_url => "Enter a valid HTTPS GitHub or Linear issue URL.");
-            }
-
-            update!(feedback {
-                external_issue_url: &form.external_issue_url
-            })
-            .await?;
-            Ok(())
-        })
-        .await?;
+    let store = annotation_store(user.id, &params).await?;
+    set_issue_link(&store, form.external_issue_url).await?;
 
     Ok(Redirect::back())
 }
@@ -385,42 +351,19 @@ pub(crate) async fn update_status(
     Ok(Redirect::back())
 }
 
+async fn annotation_store(user_id: u64, params: &FeedbackParams) -> laravel::Result<LaravelFeedbackAnnotations> {
+    let workspace = PrivateWorkspace::for_request(user_id, params.workspace.as_deref()).await?;
+    Ok(LaravelFeedbackAnnotations {
+        workspace_id: workspace.verified_id(),
+        project_id: params.project_id,
+        feedback_id: params.feedback_id,
+    })
+}
+
 async fn feedback_in_project(project_id: u64, feedback_id: u64) -> laravel::Result<Feedback> {
     Feedback::first_where(Feedback::id.eq(feedback_id) & Feedback::project_id.eq(project_id))
         .await?
         .ok_or_else(|| laravel::abort(404))
-}
-
-fn is_supported_issue_url(value: &str) -> bool {
-    let Ok(url) = Url::parse(value) else {
-        return false;
-    };
-
-    if url.scheme() != "https"
-        || url.username() != ""
-        || url.password().is_some()
-        || url.port().is_some()
-        || url.query().is_some()
-        || url.fragment().is_some()
-    {
-        return false;
-    }
-
-    let Some(segments) = url.path_segments() else {
-        return false;
-    };
-    let segments = segments.collect::<Vec<_>>();
-
-    match (url.host_str(), segments.as_slice()) {
-        (Some("github.com"), [owner, repository, "issues", number]) => {
-            is_url_segment(owner) && is_url_segment(repository) && number.parse::<u64>().is_ok_and(|number| number > 0)
-        }
-        (Some("linear.app"), [workspace, "issue", identifier])
-        | (Some("linear.app"), [workspace, "issue", identifier, _]) => {
-            is_url_segment(workspace) && is_linear_issue_identifier(identifier)
-        }
-        _ => false,
-    }
 }
 
 fn feedback_reply_subject(message: &str) -> String {
@@ -434,19 +377,4 @@ fn feedback_reply_subject(message: &str) -> String {
         .collect::<String>();
 
     format!("Re: {excerpt}")
-}
-
-fn is_url_segment(value: &str) -> bool {
-    !value.is_empty()
-        && value
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.'))
-}
-
-fn is_linear_issue_identifier(value: &str) -> bool {
-    let Some((team, number)) = value.split_once('-') else {
-        return false;
-    };
-
-    is_url_segment(team) && !number.is_empty() && number.parse::<u64>().is_ok_and(|number| number > 0)
 }

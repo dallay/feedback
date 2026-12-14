@@ -27,6 +27,18 @@ if not (src / "feedback/application/change_status.rs").is_file() or not re.searc
 if re.search(r"\bdb::|\bcreate!|\bupdate!|\.transaction", change):
     violations.append("feedback status controller must not implement persistence")
 
+for controller, next_controller, use_case in (
+    ("store_note", "store_reply", "add_private_note"),
+    ("update_issue_link", "update_status", "set_issue_link"),
+):
+    body = handler.split(f"pub(crate) async fn {controller}(", 1)[1].split(
+        f"\npub(crate) async fn {next_controller}(", 1
+    )[0]
+    if not re.search(rf"\b{use_case}\s*\(", body):
+        violations.append(f"{controller} must delegate to the application use case")
+    if re.search(r"\bdb::|\bcreate!|\bupdate!|\.transaction", body):
+        violations.append(f"{controller} must not implement persistence")
+
 for folder in ("feedback/domain", "feedback/application"):
     for path in sorted((src / folder).rglob("*.rs")):
         if re.search(r"\blaravel::|\bsqlx::|\binfrastructure::|\bcrate::models\b", path.read_text()):
