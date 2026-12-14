@@ -3,71 +3,65 @@
 
 # Feedback
 
-**Recibe y organiza comentarios anónimos desde una bandeja privada para propietarios de sitios
-web.**
+**Receive and organize anonymous feedback from a private inbox for website owners.**
 
-[![Estado de CI](https://img.shields.io/github/actions/workflow/status/dallay/feedback/ci.yml?branch=main&label=CI)](https://github.com/dallay/feedback/actions/workflows/ci.yml)
-[![Licencia MIT](https://img.shields.io/github/license/dallay/feedback)](LICENSE.md)
+[![CI status](https://img.shields.io/github/actions/workflow/status/dallay/feedback/ci.yml?branch=main&label=CI)](https://github.com/dallay/feedback/actions/workflows/ci.yml)
+[![MIT license](https://img.shields.io/github/license/dallay/feedback)](LICENSE.md)
 
 </div>
 <!-- markdownlint-enable MD041 -->
 
-Feedback permite instalar un widget por proyecto en sitios autorizados. Los visitantes envían
-comentarios sin crear una cuenta y el propietario los revisa en un panel privado.
+Feedback lets you install a per-project widget on authorized sites. Visitors send feedback without creating an account, and the owner reviews it in a private dashboard.
 
-## Contenido
+## Contents
 
-- [Funciones](#funciones)
-- [Arquitectura](#arquitectura)
-- [Inicio rápido](#inicio-rápido)
-- [Instalar el widget](#instalar-el-widget)
-- [Probar la demo](#probar-la-demo)
-- [Respuestas por correo](#respuestas-por-correo)
-- [Seguridad y límites](#seguridad-y-límites)
-- [Desarrollo y pruebas](#desarrollo-y-pruebas)
-- [Despliegue](#despliegue)
-- [Documentación](#documentación)
-- [Licencia](#licencia)
+- [Features](#features)
+- [Architecture](#architecture)
+- [Quick start](#quick-start)
+- [Install the widget](#install-the-widget)
+- [Try the demo](#try-the-demo)
+- [Email replies](#email-replies)
+- [Security and limits](#security-and-limits)
+- [Development and tests](#development-and-tests)
+- [Deployment](#deployment)
+- [Documentation](#documentation)
+- [License](#license)
 
-## Funciones
+## Features
 
-| Capacidad           | Descripción                                                                                           |
-|---------------------|-------------------------------------------------------------------------------------------------------|
-| Widget por proyecto | Recibe comentarios anónimos desde los orígenes web autorizados para cada proyecto.                    |
-| Bandeja privada     | Organiza los comentarios por proyecto, categoría y estado.                                            |
-| Categorías          | Clasifica los envíos como `Bug`, `Feature request`, `Question` o `Praise`.                            |
-| Personalización     | Configura etiquetas en inglés y español, colores, posición y ancho del widget.                        |
-| Respuestas manuales | Previsualiza y aprueba cada respuesta por correo desde el panel; no se envían respuestas automáticas. |
-| Webhooks opcionales | Envía eventos firmados por proyecto sin incluir el texto del comentario ni el correo del visitante.   |
+| Capability | Description |
+| --- | --- |
+| Per-project widget | Receives anonymous feedback from the web origins authorized for each project. |
+| Private inbox | Organizes feedback by project, category, and status. |
+| Categories | Classifies submissions as `Bug`, `Feature request`, `Question`, or `Praise`. |
+| Customization | Configure labels in English and Spanish, colors, position, and widget width. |
+| Manual replies | Preview and approve every email reply from the dashboard; no automatic replies are sent. |
+| Optional webhooks | Sends signed per-project events without including the feedback text or the visitor's email. |
 
-## Arquitectura
+## Architecture
 
-| Componente               | Tecnología                                                        |
-|--------------------------|-------------------------------------------------------------------|
-| Aplicación y API         | Rust con `laravel-rust`                                           |
-| Panel del propietario    | Vue 3 e Inertia.js                                                |
-| Base de datos de runtime | PostgreSQL                                                        |
-| Widget                   | Script de carga e iframe servido por la aplicación                |
-| Sitio de marketing       | Astro independiente en `landing/`; no lo sirve la aplicación Rust |
+| Component | Technology |
+| --- | --- |
+| Application and API | Rust with `laravel-rust` |
+| Owner dashboard | Vue 3 and Inertia.js |
+| Runtime database | PostgreSQL |
+| Widget | Loader script and iframe served by the application |
+| Marketing site | Standalone Astro site in `landing/`; not served by the Rust application |
 
-La aplicación y `landing/` son proyectos pnpm separados. Cada uno tiene su propio
-`pnpm-workspace.yaml` y archivo de bloqueo. Instala las dependencias desde el directorio
-correspondiente.
+The application and `landing/` are separate pnpm projects. Each keeps its own `pnpm-workspace.yaml` and lockfile. Install dependencies from the matching project directory.
 
-## Inicio rápido
+## Quick start
 
-### Requisitos
+### Requirements
 
-- Rust 1.99 o posterior.
-- Node.js 24 y pnpm 12.26.0.
-- PostgreSQL para ejecutar la aplicación.
+- Rust 1.99 or later.
+- Node.js 24 and pnpm 12.26.0.
+- PostgreSQL to run the application.
 
-### Preparar la aplicación
+### Set up the application
 
-1. Copia `.env.example` a `.env` y configura `APP_URL`, `DB_CONNECTION=postgres` y `DATABASE_URL`
-   para una base PostgreSQL disponible.
-2. Genera la clave de la aplicación, ejecuta las migraciones y crea la primera cuenta de
-   propietario:
+1. Copy `.env.example` to `.env` and configure `APP_URL`, `DB_CONNECTION=postgres`, and `DATABASE_URL` for an available PostgreSQL database.
+2. Generate the application key, run the migrations, and create the first owner account:
 
    ```sh
    cargo run -- key:generate
@@ -75,10 +69,9 @@ correspondiente.
    cargo run -- owner:provision
    ```
 
-   `owner:provision` solicita los datos de la cuenta y la contraseña. No hay registro público ni
-   credenciales predeterminadas.
+   `owner:provision` prompts for the account details and password. There is no public signup and no default credentials.
 
-3. Instala las dependencias y arranca la aplicación, el worker de cola y Vite:
+3. Install dependencies and start the application, the queue worker, and Vite:
 
    ```sh
    corepack enable
@@ -86,38 +79,32 @@ correspondiente.
    pnpm dev
    ```
 
-## Instalar el widget
+## Install the widget
 
-1. Inicia sesión y crea un proyecto.
-2. Registra el origen exacto del sitio, incluido el esquema y el puerto si no es el predeterminado.
-   No incluyas rutas, parámetros, comodines ni fragmentos.
-3. Copia el fragmento generado para el proyecto y añádelo a la página del sitio:
+1. Sign in and create a project.
+2. Register the site's exact origin, including the scheme and the port if it is not the default. Do not include paths, parameters, wildcards, or fragments.
+3. Copy the snippet generated for the project and add it to the site's page:
 
    ```html
    <script src="https://feedback.example.com/feedback-loader.js" data-project-id="PROJECT_ID" async></script>
    ```
 
-Para fijar el idioma, añade `data-locale="es"` o `data-locale="en"`. Si no hay una preferencia
-válida, el widget usa el primer idioma compatible del navegador y recurre al inglés cuando no
-encuentra uno.
+To pin the language, add `data-locale="es"` or `data-locale="en"`. Without a valid preference, the widget uses the browser's first supported language and falls back to English when it finds none.
 
-## Probar la demo
+## Try the demo
 
-Completa el [inicio rápido](#inicio-rápido) y mantén la aplicación en ejecución. Luego:
+Complete the [quick start](#quick-start) and keep the application running. Then:
 
-1. Ejecuta `pnpm run demo` desde la raíz del repositorio y usa la URL que imprime el servidor.
-2. Añade ese origen exacto a los orígenes permitidos del proyecto. `localhost` y `127.0.0.1` son
-   orígenes distintos.
-3. En las páginas de `demo/`, sustituye `data-project-id="1"` por el ID de tu proyecto y configura
-   el atributo `src` del script con el `APP_URL` de la aplicación.
-4. Abre la demo en el navegador, envía un comentario de prueba y confirma que aparece en el panel.
+1. Run `pnpm run demo` from the repository root and use the URL the server prints.
+2. Add that exact origin to the project's allowed origins. `localhost` and `127.0.0.1` are different origins.
+3. In the `demo/` pages, replace `data-project-id="1"` with your project ID and set the script's `src` attribute to the application's `APP_URL`.
+4. Open the demo in the browser, send a test submission, and confirm it appears in the dashboard.
 
-No abras la demo con una URL `file://`: el navegador no la reconocerá como un origen HTTP permitido.
+Do not open the demo with a `file://` URL: the browser will not recognize it as an allowed HTTP origin.
 
-## Respuestas por correo
+## Email replies
 
-La configuración de ejemplo usa `MAIL_MAILER=log` y no envía correo a un proveedor externo. Para
-usar Resend, configura estos valores en `.env`:
+The example configuration uses `MAIL_MAILER=log` and does not send mail to an external provider. To use Resend, configure these values in `.env`:
 
 ```dotenv
 MAIL_MAILER=resend
@@ -127,59 +114,45 @@ MAIL_FROM_NAME="Feedback"
 QUEUE_CONNECTION=database
 ```
 
-El propietario debe previsualizar y enviar cada respuesta de forma explícita. Los envíos y cambios
-de estado no generan correos automáticos. Mantén activo el worker de cola; `pnpm dev` lo inicia
-junto con la aplicación. Si no se puede confirmar la aceptación del proveedor, la respuesta queda
-marcada como fallida y no se reenvía automáticamente.
+The owner must preview and explicitly send each reply. Submissions and status changes do not generate automatic email. Keep the queue worker running; `pnpm dev` starts it together with the application. If provider acceptance cannot be confirmed, the reply is marked as failed and is not resent automatically.
 
-## Seguridad y límites
+## Security and limits
 
-- El ID del proyecto es público y no es una credencial.
-- La aplicación valida el origen exacto del navegador y limita la frecuencia de envío. Las
-  comprobaciones de `Origin` no impiden que clientes que no son navegadores falsifiquen ese
-  encabezado.
-- No hay registro público ni una cuenta predeterminada. El propietario inicial se crea con
-  `cargo run -- owner:provision`.
-- Los webhooks incluyen metadatos del evento, identificadores, categoría y estados; no incluyen el
-  texto del comentario, el correo del visitante ni el contexto de reproducción.
+- The project ID is public and is not a credential.
+- The application validates the browser's exact origin and rate-limits submissions. `Origin` checks do not stop non-browser clients from spoofing that header.
+- There is no public signup and no default account. The initial owner is created with `cargo run -- owner:provision`.
+- Webhooks include event metadata, identifiers, category, and statuses; they do not include the feedback text, the visitor's email, or replay context.
 
-## Desarrollo y pruebas
+## Development and tests
 
-Instala `just` por separado para usar las recetas del repositorio. `just --list` muestra la lista
-completa.
+Install `just` separately to use the repository recipes. `just --list` shows the full list.
 
-El hook de pre-commit valida los archivos Markdown staged de la raíz, `docs/` y los `README.md`.
-Para ejecutar el linter manualmente, usa `pnpm run lint:markdown`.
+The pre-commit hook validates staged Markdown files at the root, in `docs/`, and `README.md` files. To run the linter manually, use `pnpm run lint:markdown`.
 
-| Comando             | Acción                                                         |
-|---------------------|----------------------------------------------------------------|
-| `just dev`          | Inicia la aplicación, el worker de cola y Vite.                |
-| `just test`         | Ejecuta las pruebas backend con SQLite y las pruebas frontend. |
-| `just format-check` | Comprueba el formato de Rust.                                  |
-| `just clippy`       | Ejecuta Clippy sin permitir advertencias.                      |
-| `just types`        | Comprueba los tipos de Vue y TypeScript.                       |
-| `just build`        | Construye el frontend de producción.                           |
+| Command | Action |
+| --- | --- |
+| `just dev` | Starts the application, the queue worker, and Vite. |
+| `just test` | Runs the backend tests with SQLite and the frontend tests. |
+| `just format-check` | Checks Rust formatting. |
+| `just clippy` | Runs Clippy without allowing warnings. |
+| `just types` | Checks Vue and TypeScript types. |
+| `just build` | Builds the production frontend. |
 
-GitHub Actions ejecuta CI en pull requests y en los cambios que llegan a `main`. El flujo comprueba
-el backend, el frontend, el formato, los tipos y el build.
+GitHub Actions runs CI on pull requests and on changes landing on `main`. The workflow checks the backend, the frontend, formatting, types, and the build.
 
-## Despliegue
+## Deployment
 
-Consulta la [guía de despliegue de producción](deploy/production/README.md) para el despliegue con
-Dokploy, las imágenes de contenedor y los procedimientos operativos. La landing de Astro se
-despliega por separado; consulta su [guía de la landing](landing/README.md).
+See the [production deployment guide](deploy/production/README.md) for Dokploy deployment, container images, and operational procedures. The Astro landing is deployed separately; see its [landing guide](landing/README.md).
 
-## Documentación
+## Documentation
 
-- [Índice de ADRs](docs/adr/README.md): decisiones de arquitectura y sus estados.
-- [Arquitectura hexagonal](docs/architecture/hexagonal-feedback.md): límites definidos para el
-  piloto de entrega de respuestas.
-- [Webhooks](docs/webhooks.md): eventos, firmas y controles de entrega.
-- [Tenancy por workspace](docs/workspace-tenancy.md): propuesta de diseño; no confirma que el
-  rollout esté completo en producción.
-- [Guía de despliegue](deploy/production/README.md): despliegue y operación en producción.
-- [Guía de la landing](landing/README.md): desarrollo y publicación del sitio Astro independiente.
+- [ADR index](docs/adr/README.md): architecture decisions and their statuses.
+- [Hexagonal architecture](docs/architecture/hexagonal-feedback.md): boundaries defined for the reply-delivery pilot.
+- [Webhooks](docs/webhooks.md): events, signatures, and delivery controls.
+- [Workspace tenancy](docs/workspace-tenancy.md): design proposal; it does not confirm the production rollout is complete.
+- [Deployment guide](deploy/production/README.md): production deployment and operations.
+- [Landing guide](landing/README.md): development and publishing of the standalone Astro site.
 
-## Licencia
+## License
 
-Feedback se distribuye bajo la [licencia MIT](LICENSE.md).
+Feedback is distributed under the [MIT license](LICENSE.md).

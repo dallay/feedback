@@ -1,6 +1,6 @@
 ---
-name: "Archivo de muestras"
-description: "Lenguaje visual de la galería de integración del widget en demo/."
+name: "Sample archive"
+description: "Visual language of the widget integration gallery in demo/."
 colors:
   ground: "#193b43"
   stock: "#f8f2e7"
@@ -32,132 +32,96 @@ spacing:
   section-bottom: "72px"
 ---
 
-# Sistema visual: Archivo de muestras
+# Visual system: Sample archive
 
 ## Overview
 
-**Creative North Star:** “Archivo de muestras”
+**Creative North Star:** “Sample archive”
 
-`DESIGN.md` describe solamente la galería `demo/index.html` y sus cinco páginas anfitrionas
-estáticas bajo `demo/`. El campo teal, el papel cálido y los acentos de arcilla, salvia y ocre
-enmarcan las muestras; Bodoni Moda da carácter a los títulos y Source Sans 3 mantiene legibles el
-texto y las etiquetas. Este lenguaje pertenece a la galería: no define el sistema visual del
-dashboard ni de la app propietaria.
+`DESIGN.md` describes only the `demo/index.html` gallery and its five static host pages under `demo/`. The teal field, warm paper, and clay, sage, and ochre accents frame the samples; Bodoni Moda gives character to the headings and Source Sans 3 keeps text and labels readable. This language belongs to the gallery: it does not define the visual system of the dashboard or the owner app.
 
-Marea, Shop, Portfolio, Studio y Fieldnotes conservan identidades visuales propias; sus paletas,
-tipografías y composiciones no se unifican con las del índice. Lo que comparten es el patrón de
-integración del widget y la presentación como páginas estáticas de ejemplo. La interacción de la
-galería se comunica con enlaces, subrayados y foco visible; la animación de entrada se ejecuta solo
-con `prefers-reduced-motion: no-preference`.
+Marea, Shop, Portfolio, Studio, and Fieldnotes keep their own visual identities; their palettes, typography, and compositions are not unified with the index's. What they share is the widget integration pattern and their presentation as static example pages. Gallery interaction is communicated with links, underlines, and visible focus; the entrance animation runs only with `prefers-reduced-motion: no-preference`.
 
 **Key Characteristics:**
 
-- El índice reúne cinco contextos anfitriones para comparar cómo encaja el widget.
-- En escritorio amplio, las cinco muestras ocupan una fila; en móvil, la lista pasa a una columna.
-- La paleta y la tipografía de la galería no se aplican como sistema común a los cinco anfitriones.
-- El foco y los enlaces indican interacción; la animación respeta la preferencia de movimiento
-  reducido.
+- The index gathers five host contexts to compare how the widget fits in.
+- On wide desktops, the five samples occupy one row; on mobile, the list becomes one column.
+- The gallery palette and typography are not applied as a common system to the five hosts.
+- Focus and links indicate interaction; the animation respects the reduced-motion preference.
 
 ## Colors
 
-La galería usa un campo teal y un papel cálido con acentos terrosos; estos tokens describen el
-índice y sus muestras, no las paletas propias de los sitios anfitriones.
+The gallery uses a teal field and warm paper with earthy accents; these tokens describe the index and its samples, not the host sites' own palettes.
 
 ### Primary
 
-- **Campo teal** (`#193b43`, `--ground`): fondo de la galería y color de tinta principal (`--ink`).
+- **Teal field** (`#193b43`, `--ground`): gallery background and main ink color (`--ink`).
 
 ### Secondary
 
-- **Arcilla** (`#bd4a32`, `--clay`): acción principal y acento de subrayado en el foco de las
-  muestras.
-- **Salvia** (`#416258`, `--sage`): una de las superficies de muestra.
+- **Clay** (`#bd4a32`, `--clay`): primary action and underline accent on sample focus.
+- **Sage** (`#416258`, `--sage`): one of the sample surfaces.
 
 ### Tertiary
 
-- **Ocre** (`#d8c38b`, `--ochre`): acento de selección, foco de navegación y superficies de muestra.
+- **Ochre** (`#d8c38b`, `--ochre`): selection accent, navigation focus, and sample surfaces.
 
 ### Neutral
 
-- **Papel cálido** (`#f8f2e7`, `--stock`): texto principal y superficies claras de muestra.
-- **Tinta atenuada** (`#38595d`, `--muted`): color secundario de texto.
-- **Regla translúcida** (`rgb(248 242 231 / 28%)`, `--rule`): borde inferior de la navegación fija.
+- **Warm paper** (`#f8f2e7`, `--stock`): main text and light sample surfaces.
+- **Muted ink** (`#38595d`, `--muted`): secondary text color.
+- **Translucent rule** (`rgb(248 242 231 / 28%)`, `--rule`): bottom border of the fixed navigation.
 
 ## Typography
 
-**Display Font:** Bodoni Moda (con serif de reserva)
+**Display Font:** Bodoni Moda (with serif fallback)
 
-**Body Font:** Source Sans 3 (con sans-serif de reserva)
+**Body Font:** Source Sans 3 (with sans-serif fallback)
 
-**Character:** El contraste entre la serif editorial de los títulos y la sans-serif funcional del
-resto ayuda a distinguir la voz de la galería de las cinco identidades anfitrionas.
+**Character:** The contrast between the editorial serif of the headings and the functional sans-serif of the rest helps distinguish the gallery's voice from the five host identities.
 
 ### Hierarchy
 
-- **Display** (400, `clamp(3.2rem, 4vw, 3.75rem)`, line-height `0.96`, letter-spacing `-0.025em`):
-  título principal; en pantallas de hasta `760px`, usa `clamp(3rem, 8vw, 4rem)`.
-- **Title** (600, `1.125rem`, line-height `1.1`): nombre de cada muestra.
-- **Body** (line-height `1.5`): texto de introducción y navegación en Source Sans 3.
-- **Label** (`0.9rem`): categoría del sitio anfitrión en Source Sans 3.
+- **Display** (400, `clamp(3.2rem, 4vw, 3.75rem)`, line-height `0.96`, letter-spacing `-0.025em`): main heading; on screens up to `760px`, uses `clamp(3rem, 8vw, 4rem)`.
+- **Title** (600, `1.125rem`, line-height `1.1`): name of each sample.
+- **Body** (line-height `1.5`): introductory text and navigation in Source Sans 3.
+- **Label** (`0.9rem`): host site category in Source Sans 3.
 
 ## Layout
 
-El contenido usa un ancho máximo de `1280px`; el contenedor deja `3rem` de margen total y se
-estrecha en vistas móviles. La navegación permanece fija arriba con `72px` de alto. La sección usa
-`120px` de espacio superior y `72px` inferior; a `1100px` o menos, ambos pasan a `96px` y `48px`. El
-bloque de introducción usa una cuadrícula de 12 columnas con `24px` de separación.
+The content uses a maximum width of `1280px`; the container leaves `3rem` of total margin and narrows on mobile views. The navigation stays fixed at the top with a height of `72px`. The section uses `120px` of top space and `72px` at the bottom; at `1100px` or less, both become `96px` and `48px`. The introductory block uses a 12-column grid with `24px` gaps.
 
-La cuadrícula de muestras usa columnas adaptables con un mínimo de `13rem` y una separación de
-`0.9rem`. En un escritorio amplio, las cinco tarjetas caben en una fila. A `1100px` o menos la
-cuadrícula pasa a tres columnas; a `760px` o menos, a dos; a `480px` o menos, a una. En la
-disposición de una columna, cada tarjeta pone el espécimen a la izquierda y el texto y enlace a la
-derecha. Entre `761px` y `1100px`, una ventana de al menos `1101px` de alto usa una altura de
-sección y una altura mínima de tarjeta de `300px`; con una ventana de hasta `1100px` de alto, la
-sección duplica su altura y las tarjetas usan una altura mínima de `500px`.
+The sample grid uses adaptable columns with a minimum of `13rem` and a `0.9rem` gap. On a wide desktop, the five cards fit in one row. At `1100px` or less the grid becomes three columns; at `760px` or less, two; at `480px` or less, one. In the one-column layout, each card puts the specimen on the left and the text and link on the right. Between `761px` and `1100px`, a viewport at least `1101px` tall uses a section height and a minimum card height of `300px`; with a viewport up to `1100px` tall, the section doubles its height and the cards use a minimum height of `500px`.
 
 ## Elevation & Depth
 
-Las tarjetas de la galería no usan sombras de elevación. El `box-shadow` de algunos especímenes solo
-repite líneas gráficas; el color de cada muestra, su borde fino y el contraste con el fondo
-establecen la separación. Al pasar el cursor o enfocar un enlace, la tarjeta sube `2px` y el borde
-se vuelve más claro; con movimiento reducido se eliminan estas transiciones y el desplazamiento.
+Gallery cards do not use elevation shadows. The `box-shadow` on some specimens only repeats graphic lines; each sample's color, its thin border, and the contrast with the background establish the separation. On hover or link focus, the card rises `2px` and the border lightens; with reduced motion these transitions and the displacement are removed.
 
 ## Shapes
 
-Las tarjetas tienen esquinas rectas y un borde de `1px`; no tienen radio ni sombra de elevación. Los
-especímenes gráficos recortan sus formas dentro de su propia superficie y varían entre líneas,
-círculos, planos geométricos y una trama de cuadrícula.
+Cards have square corners and a `1px` border; they have no radius or elevation shadow. Graphic specimens clip their shapes within their own surface and vary between lines, circles, geometric planes, and a grid pattern.
 
 ## Components
 
-### Tarjetas de muestra
+### Sample cards
 
-- **Forma:** tarjeta rectangular de esquinas rectas, con borde de `1px` y relleno de `0.8rem`.
-- **Estructura:** espécimen gráfico arriba; categoría y título debajo; enlace subrayado en el pie.
-  La tarjeta completa es un enlace a su página anfitriona.
-- **Variación:** cada tarjeta tiene su combinación de superficie, tinta y tratamiento gráfico; el
-  fragmento del sidecar muestra la variante Marea.
-- **Hover / Focus:** eleva la tarjeta `2px`, aclara el borde y desplaza la flecha `3px`; el foco
-  visible añade un contorno de `2px` con separación de `3px`, subraya el título y refuerza el
-  subrayado del enlace.
-- **Movimiento reducido:** sin transiciones ni desplazamiento.
+- **Shape:** rectangular card with square corners, a `1px` border, and `0.8rem` padding.
+- **Structure:** graphic specimen on top; category and title below; underlined link in the footer. The whole card is a link to its host page.
+- **Variation:** each card has its own combination of surface, ink, and graphic treatment; the sidecar snippet shows the Marea variant.
+- **Hover / Focus:** raises the card `2px`, lightens the border, and moves the arrow `3px`; visible focus adds a `2px` outline with `3px` offset, underlines the title, and strengthens the link underline.
+- **Reduced motion:** no transitions or displacement.
 
 ## Do's and Don'ts
 
 ### Do
 
-- **Do:** Limita esta paleta, Bodoni Moda y Source Sans 3 a la galería `demo/index.html`.
-- **Do:** Mantén Marea, Shop, Portfolio, Studio y Fieldnotes como ejemplos estáticos con identidades
-  propias.
-- **Do:** Conserva el patrón de integración del widget como elemento común, no una paleta anfitriona
-  compartida.
-- **Do:** Mantén visibles los estados de foco y enlace, y ejecuta la animación de entrada solo
-  cuando `prefers-reduced-motion: no-preference`.
+- **Do:** Limit this palette, Bodoni Moda, and Source Sans 3 to the `demo/index.html` gallery.
+- **Do:** Keep Marea, Shop, Portfolio, Studio, and Fieldnotes as static examples with their own identities.
+- **Do:** Keep the widget integration pattern as the common element, not a shared host palette.
+- **Do:** Keep focus and link states visible, and run the entrance animation only when `prefers-reduced-motion: no-preference`.
 
 ### Don't
 
-- **Don't:** Presentes este sistema como el lenguaje visual del dashboard o de la app propietaria.
-- **Don't:** Apliques la paleta de la galería a los cinco sitios anfitriones ni borres sus
-  diferencias.
-- **Don't:** Añadas sombras de elevación a las tarjetas ni reproduzcas la animación de entrada
-  cuando `prefers-reduced-motion: reduce`.
+- **Don't:** Present this system as the visual language of the dashboard or the owner app.
+- **Don't:** Apply the gallery palette to the five host sites or erase their differences.
+- **Don't:** Add elevation shadows to the cards or replay the entrance animation when `prefers-reduced-motion: reduce`.
