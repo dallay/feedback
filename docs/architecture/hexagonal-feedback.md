@@ -27,10 +27,39 @@ and deployment stay unchanged. The in-memory use-case tests verify ordering
 without Laravel. The existing PostgreSQL/SQLite integration tests still
 cover persisted timestamps, deduplication, and tenant scoping.
 
-## Follow-on
+## Before / after: widget feedback intake
 
-Move other capabilities when a feature benefits from a clear boundary (for example feedback capture,
-triage, or invitation acceptance). Put
-business rules in their owning context, not a generic shared layer.
-Use a port for an actual external boundary; keep data migrations and
-tenant enforcement separate from module moves.
+```text
+Before: Widget HTTP → validation + workspace transaction + feedback + delivery record → queue
+After:  Widget HTTP → SubmitFeedback → FeedbackIntakeStore → Laravel adapter
+                          ↓                                      ↓
+                     domain rules                    workspace transaction → queue
+```
+
+The HTTP adapter keeps request decoding, verified origin lookup, and status
+mapping. The use case owns the submission rules and calls its persistence port.
+The Laravel adapter rechecks the exact origin in the workspace transaction,
+persists feedback and any delivery record together, and dispatches only after
+commit. Clients cannot supply a workspace ID. No route, schema, rate limit,
+queue payload, or response contract changes.
+
+Run `python3 scripts/check-feedback-intake-boundary.py` to verify the entry point
+and guard the feedback domain/application against direct framework dependencies.
+The framework-free unit tests check normalization, validation and store errors;
+the existing HTTP and PostgreSQL suites cover the integration and tenant scope.
+
+## Migration sequence
+
+1. Feedback intake: move submission validation and the write behind a port.
+2. Inbox: extract status, notes, issue linking and queued replies; move scoped
+   query projections behind read ports without changing tenant filters.
+3. Projects and widget configuration: extract project/origin policies and write
+   use cases. Keep product changes, such as a new project lifecycle, separate.
+4. Workspace and remaining capabilities: review membership, auth, presence and
+   dashboard boundaries against what is already migrated. Leave route wiring,
+   observability, database and queue mechanics in adapters.
+
+Each change is independently reviewable. A slice is done when its entry points
+delegate business decisions, its core is testable without framework boot, and the
+PostgreSQL and HTTP behavior remain verified. Don't add a port around incidental
+framework plumbing or move tenant policies into a generic shared module.
