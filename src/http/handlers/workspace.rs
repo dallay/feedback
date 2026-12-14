@@ -154,14 +154,6 @@ impl PrivateWorkspace {
         postgres_workspace::transaction(self.0.id, operation).await
     }
 
-    pub(super) async fn transaction_with_attempts<T>(
-        &self,
-        attempts: u32,
-        operation: impl AsyncFnOnce() -> laravel::Result<T> + Clone,
-    ) -> laravel::Result<T> {
-        postgres_workspace::transaction_with_attempts(attempts, self.0.id, operation).await
-    }
-
     pub(super) async fn project(&self, project_id: u64) -> laravel::Result<Project> {
         Project::first_where(Project::id.eq(project_id) & Project::workspace_id.eq(Some(self.0.id)))
             .await?

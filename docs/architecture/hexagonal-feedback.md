@@ -158,6 +158,21 @@ for webhook history before a successful project read, and skips that history
 entirely for members. The delivery projection still excludes secret ciphertext
 and internal identifiers, and retains independent pagination for failed deliveries.
 
+## Before / after: project creation and allowed origins
+
+```text
+Before: Projects HTTP → validate origin + workspace transaction + writes
+After:  Projects HTTP → project/origin use cases → scoped Laravel store
+                                      ↓
+                               exact-origin rule
+```
+
+The HTTP boundary still checks for a workspace owner before handling a write.
+The project and its first origin are created in one transaction. Allowing an
+existing origin still does nothing, and an inaccessible project remains not
+found even if the submitted origin is invalid. The adapter scopes removal
+against the requested project. No validation message or redirect changes.
+
 ## Migration sequence
 
 1. Feedback intake: move submission validation and the write behind a port.
@@ -165,8 +180,9 @@ and internal identifiers, and retains independent pagination for failed deliveri
    the private report detail are extracted. Dashboard reads use a scoped reader;
    project list and detail now use a separate scoped reader and share inbox
    filtering and pagination where relevant.
-3. Projects and widget configuration: extract project/origin policies and write
-   use cases. Keep product changes, such as a new project lifecycle, separate.
+3. Projects and widget configuration: creation and origin writes are extracted.
+   Continue with appearance and the widget's public read/write paths. Keep new
+   product behavior separate.
 4. Workspace and remaining capabilities: review membership, auth, presence and
    dashboard boundaries against what is already migrated. Leave route wiring,
    observability, database and queue mechanics in adapters.
