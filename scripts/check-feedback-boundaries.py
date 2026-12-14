@@ -43,6 +43,12 @@ for controller, next_controller, use_case in (
     if re.search(r"\bdb::|\bcreate!|\bupdate!|::(?:query|first_where)\s*\(|\.transaction|\.dispatch\s*\(", body):
         violations.append(f"{controller} must not implement persistence")
 
+dashboard = (src / "http/handlers/dashboard.rs").read_text()
+if not re.search(r"\bload_dashboard\s*\(", dashboard):
+    violations.append("dashboard must delegate to the application use case")
+if re.search(r"\b(?:db|dashboard_metrics)::|::query\s*\(|\.(?:transaction|paginate)\s*\(", dashboard):
+    violations.append("dashboard controller must not implement database reads")
+
 for folder in ("feedback/domain", "feedback/application"):
     for path in sorted((src / folder).rglob("*.rs")):
         if re.search(r"\blaravel::|\bsqlx::|\binfrastructure::|\bcrate::models\b", path.read_text()):

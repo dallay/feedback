@@ -268,6 +268,64 @@ async fn dashboard_combines_category_and_status_filters_and_supports_uncategoriz
 }
 
 #[laravel::test]
+async fn dashboard_pagination_preserves_filters_and_breaks_timestamp_ties_by_id(
+    app: Application,
+) -> laravel::Result<()> {
+    app.travel_to("2026-12-14T12:00:00Z".parse::<laravel::time::Timestamp>().unwrap());
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
+    let mut ids = Vec::new();
+    for _ in 0..26 {
+        ids.push(create_feedback(project.id, "Pagination example", "resolved").await?.id);
+    }
+    create_feedback(project.id, "Pagination example", "new").await?;
+    create_feedback(project.id, "Unrelated report", "resolved").await?;
+
+    let first = app
+        .get("/dashboard?status=resolved&category=uncategorized&search=Pagination&days=7")
+        .acting_as(&owner)
+        .await
+        .assert_inertia();
+    first
+        .equals("pagination.total", 26)
+        .equals("pagination.perPage", 25)
+        .equals("pagination.lastPage", 2)
+        .equals("metrics.received", 28)
+        .equals("messages.0.id", ids[25])
+        .equals("messages.24.id", ids[1]);
+    let next = first
+        .prop("pagination.nextUrl")
+        .and_then(serde_json::Value::as_str)
+        .unwrap();
+    let base = url::Url::parse("https://test.invalid/").unwrap();
+    let next_url = base.join(next).unwrap();
+    assert_eq!(next_url.path(), "/dashboard");
+    for expected in [
+        ("status", "resolved"),
+        ("category", "uncategorized"),
+        ("search", "Pagination"),
+        ("days", "7"),
+        ("page", "2"),
+    ] {
+        assert!(
+            next_url
+                .query_pairs()
+                .any(|(key, value)| (key.as_ref(), value.as_ref()) == expected)
+        );
+    }
+    let next_route = format!("{}?{}", next_url.path(), next_url.query().unwrap());
+    app.get(next_route)
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .equals("pagination.currentPage", 2)
+        .equals("pagination.total", 26)
+        .equals("messages.0.id", ids[0])
+        .missing("messages.1");
+    Ok(())
+}
+
+#[laravel::test]
 async fn dashboard_search_combines_with_filters_and_matches_message_or_email(app: Application) -> laravel::Result<()> {
     let owner = app::testing::legacy_owner().await?;
     let project = app::testing::legacy_project().await?;

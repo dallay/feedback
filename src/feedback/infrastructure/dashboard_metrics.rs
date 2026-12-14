@@ -2,32 +2,7 @@ use laravel::db::{self, Builder, FromRow, col};
 use laravel::time::{ToSpan, civil::Date};
 use serde::Serialize;
 
-#[derive(Clone, Copy)]
-pub(crate) enum MetricsRange {
-    Week,
-    Month,
-    Quarter,
-}
-
-impl From<Option<&str>> for MetricsRange {
-    fn from(value: Option<&str>) -> Self {
-        match value {
-            Some("7") => Self::Week,
-            Some("90") => Self::Quarter,
-            _ => Self::Month,
-        }
-    }
-}
-
-impl MetricsRange {
-    const fn days(self) -> i32 {
-        match self {
-            Self::Week => 7,
-            Self::Month => 30,
-            Self::Quarter => 90,
-        }
-    }
-}
+use crate::feedback::application::load_dashboard::MetricsRange;
 
 #[derive(FromRow)]
 struct Bucket {

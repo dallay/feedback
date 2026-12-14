@@ -7,9 +7,9 @@ use url::Url;
 
 use super::webhooks::WebhookSecretFlash;
 use super::workspace::{OriginParams, PrivateWorkspace, ProjectParams, WorkspaceParams};
+use crate::feedback::application::load_dashboard::InboxFilters;
+use crate::feedback::infrastructure::laravel_dashboard::inbox_page;
 use crate::models::{Feedback, Project, ProjectOrigin, ProjectWebhook, User, WebhookDelivery};
-
-const INBOX_PAGE_SIZE: u64 = 25;
 
 #[laravel::query]
 pub struct ProjectFeedbackFilter {
@@ -194,18 +194,11 @@ pub(crate) async fn show(
 ) -> laravel::Result<Page> {
     let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
     workspace.share(&user, params.workspace.as_deref()).await?;
-    let selected_status = filter
-        .status
-        .filter(|status| is_feedback_filter_status(status))
-        .unwrap_or_else(|| "all".to_owned());
-    let selected_category = filter
-        .category
-        .filter(|category| is_feedback_filter_category(category))
-        .unwrap_or_else(|| "all".to_owned());
-    let selected_search = filter
-        .search
-        .map(|search| search.trim().to_owned())
-        .filter(|search| !search.is_empty());
+    let filters = InboxFilters::from_query(
+        filter.status.as_deref(),
+        filter.category.as_deref(),
+        filter.search.as_deref(),
+    );
     let (project, origins, has_feedback, paginator) = workspace
         .transaction(async || {
             let project = workspace.project(params.project_id).await?;
@@ -219,27 +212,7 @@ pub(crate) async fn show(
                 .count()
                 .await?
                 > 0;
-            let mut feedback_query = Feedback::query()
-                .filter(Feedback::project_id.eq(project.id))
-                .order_by(Feedback::created_at.desc())
-                .order_by(Feedback::id.desc());
-
-            if selected_status != "all" {
-                feedback_query = feedback_query.filter(Feedback::status.eq(selected_status.as_str()));
-            }
-
-            if let Some(search) = selected_search.as_deref() {
-                feedback_query =
-                    feedback_query.filter(Feedback::message.contains(search) | Feedback::email.contains(search));
-            }
-
-            match selected_category.as_str() {
-                "all" => {}
-                "uncategorized" => feedback_query = feedback_query.filter(Feedback::category.is_null()),
-                category => feedback_query = feedback_query.filter(Feedback::category.eq(Some(category.to_owned()))),
-            }
-
-            let paginator = feedback_query.paginate(INBOX_PAGE_SIZE).await?;
+            let paginator = inbox_page(Feedback::project_id.eq(project.id), &filters).await?;
             Ok((project, origins, has_feedback, paginator))
         })
         .await?;
@@ -329,9 +302,9 @@ pub(crate) async fn show(
             hasFeedback => has_feedback,
             messages,
             pagination,
-            selectedStatus => selected_status,
-            selectedCategory => selected_category,
-            selectedSearch => selected_search.as_deref().unwrap_or(""),
+            selectedStatus => filters.selected_status(),
+            selectedCategory => filters.category.as_str(),
+            selectedSearch => filters.search.unwrap_or(""),
             canManageWebhooks => can_manage_webhooks,
             webhook,
             webhookDeliveries => webhook_deliveries,
@@ -429,15 +402,4 @@ fn exact_http_origin(value: &str) -> Option<String> {
 fn is_hex_color(value: &str) -> bool {
     let bytes = value.as_bytes();
     bytes.len() == 7 && bytes[0] == b'#' && bytes[1..].iter().all(u8::is_ascii_hexdigit)
-}
-
-fn is_feedback_filter_status(status: &str) -> bool {
-    matches!(status, "all" | "new" | "in progress" | "resolved")
-}
-
-fn is_feedback_filter_category(category: &str) -> bool {
-    matches!(
-        category,
-        "all" | "bug" | "feature" | "question" | "praise" | "uncategorized"
-    )
 }
