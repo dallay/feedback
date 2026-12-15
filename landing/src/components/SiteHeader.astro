@@ -68,6 +68,7 @@ const mark = `${assetBase}mark.svg`;
       masthead.classList.add("is-wide");
       navigation.hidden = false;
       navigation.removeAttribute("popover");
+      navigation.classList.remove("menu-fallback");
       const isWide = mastInner.scrollWidth <= mastInner.clientWidth;
       masthead.classList.toggle("is-wide", isWide);
 
@@ -78,6 +79,7 @@ const mark = `${assetBase}mark.svg`;
         navigation.setAttribute("popover", "auto");
         if (wasOpen) navigation.showPopover();
       } else {
+        navigation.classList.add("menu-fallback");
         navigation.hidden = !wasOpen;
         menuButton.setAttribute("aria-expanded", String(wasOpen));
       }

@@ -456,6 +456,7 @@ const faqSchema = {
         input.addEventListener("input", () => input.setCustomValidity(""));
         resetButton.addEventListener("click", () => {
           form.reset();
+          input.setCustomValidity("");
           result.hidden = true;
           result.classList.remove("is-new");
           status.textContent = "Demo reset.";

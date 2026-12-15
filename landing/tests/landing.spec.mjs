@@ -145,6 +145,58 @@ test("compact privacy navigation fits with wider fallback text", async ({
   }
 });
 
+test("privacy navigation fits without native popovers", async ({ page }) => {
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, "popover");
+  });
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto("/privacy/");
+  await page.evaluate(() => document.fonts.ready);
+
+  const trigger = page.getByRole("button", { name: "Menu", exact: true });
+  const menu = page.locator("#primary-navigation");
+  await trigger.click();
+  await expect(
+    menu.getByRole("link", { name: "Request beta access" }),
+  ).toBeVisible();
+  expect(
+    await menu.evaluate((el) => el.getBoundingClientRect().right),
+  ).toBeLessThanOrEqual(320);
+  expect(
+    await menu.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(0);
+  await menu.getByRole("button", { name: "Close menu" }).click();
+  await expect(trigger).toBeFocused();
+  await expect(menu).toBeHidden();
+});
+
+test("reset clears invalid feedback so the default sample can be sent", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const demo = page.locator("#try");
+  const launcher = demo.getByRole("button", {
+    name: "Share feedback",
+    exact: true,
+  });
+  const input = demo.getByLabel("Your feedback");
+  const submit = demo.getByRole("button", { name: "Send sample" });
+  await launcher.click();
+  await input.fill("   ");
+  await submit.click();
+  expect(await input.evaluate((field) => field.validity.customError)).toBe(
+    true,
+  );
+  await page.keyboard.press("Escape");
+  await demo.getByRole("button", { name: "Reset demo" }).click();
+  await launcher.click();
+  await submit.click();
+  await expect(page.locator("#sample-result")).toContainText(
+    "The save button stays disabled.",
+  );
+  await expect(page.locator("#sample-result")).toBeVisible();
+});
+
 test("sample is keyboard-operable and stays in the browser", async ({
   page,
 }) => {

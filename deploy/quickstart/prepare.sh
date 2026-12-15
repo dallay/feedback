@@ -15,7 +15,7 @@ if ! command -v openssl >/dev/null 2>&1; then
 fi
 
 umask 077
-app_key=$(openssl rand -base64 32 | tr -d '\n')
+app_key=$(openssl rand -base64 32)
 db_password=$(openssl rand -hex 32)
 
 printf 'APP_KEY=base64:%s\nDB_PASSWORD=%s\nAPP_URL=http://localhost:8000\n' \

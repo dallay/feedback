@@ -1296,7 +1296,7 @@ body {
   text-decoration: underline;
 }
 
-#top:has(.masthead-cta) .home-nav-links[popover] {
+#top:has(.masthead-cta) .home-nav-links:is([popover], .menu-fallback) {
   background: var(--field);
   border: 0;
   border-radius: 0;
@@ -1322,11 +1322,12 @@ body {
   display: none;
 }
 
-#top:has(.masthead-cta) .home-nav-links[popover]:popover-open {
+#top:has(.masthead-cta)
+  .home-nav-links:is(:popover-open, .menu-fallback:not([hidden])) {
   display: grid;
 }
 
-#top:has(.masthead-cta) .home-nav-links[popover] a {
+#top:has(.masthead-cta) .home-nav-links:is([popover], .menu-fallback) a {
   border-bottom: 1px solid #52695c;
   border-radius: 0;
   font-size: clamp(2rem, 7vw, 3rem);
@@ -1334,7 +1335,7 @@ body {
   padding: 0.8rem 0.35rem;
 }
 
-#top:has(.masthead-cta) .home-nav-links[popover] a:hover {
+#top:has(.masthead-cta) .home-nav-links:is([popover], .menu-fallback) a:hover {
   background: #2c4939;
 }
 
@@ -1348,7 +1349,7 @@ body {
 }
 
 #top:has(.masthead-cta)
-  .home-nav-links[popover]
+  .home-nav-links:is([popover], .menu-fallback)
   .menu-close-item
   .menu-wordmark {
   border: 0;
@@ -1378,7 +1379,10 @@ body {
   margin-top: 1.5rem;
 }
 
-#top:has(.masthead-cta) .home-nav-links[popover] .menu-beta a {
+#top:has(.masthead-cta)
+  .home-nav-links:is([popover], .menu-fallback)
+  .menu-beta
+  a {
   background: var(--lime);
   border: 0;
   border-radius: 0.4rem;
@@ -2483,16 +2487,19 @@ body {
     white-space: normal;
   }
 
-  #top:has(.masthead-cta) .home-nav-links[popover]:popover-open {
+  #top:has(.masthead-cta)
+    .home-nav-links:is(:popover-open, .menu-fallback:not([hidden])) {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  #top:has(.masthead-cta) .home-nav-links[popover] .menu-close-item {
+  #top:has(.masthead-cta)
+    .home-nav-links:is([popover], .menu-fallback)
+    .menu-close-item {
     flex-wrap: wrap;
     gap: 0.35rem;
   }
 
-  #top:has(.masthead-cta) .home-nav-links[popover] a {
+  #top:has(.masthead-cta) .home-nav-links:is([popover], .menu-fallback) a {
     white-space: normal;
   }
 }

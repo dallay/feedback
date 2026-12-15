@@ -9,13 +9,16 @@ Requirements: Docker Compose v2 and OpenSSL.
 ```sh
 cd deploy/quickstart
 ./prepare.sh
-docker compose up -d
-docker compose run --rm web owner:provision
 ```
 
 The setup script creates a private `.env` file with a new application key and database password.
 It refuses to overwrite an existing file. Keep `.env` backed up and private. Set `APP_URL` in that
-file to the public HTTPS URL before you expose the app through a reverse proxy.
+file to the public HTTPS URL if you use a reverse proxy. Set it before starting the services.
+
+```sh
+docker compose up -d
+docker compose run --rm web owner:provision
+```
 
 Compose waits for PostgreSQL, runs migrations, then starts the web app, queue worker and scheduler.
 The owner provisioning command is interactive and refuses to create another owner after one exists.
