@@ -1821,3 +1821,115 @@ body {
 #main:not(.legal-main) .reset-demo:hover {
   background: #e8eddf;
 }
+
+#main:not(.legal-main) .product-features {
+  background: var(--field);
+  color: var(--paper);
+}
+
+#main:not(.legal-main) .product-features .section-lede,
+#main:not(.legal-main) .setup .section-lede {
+  color: var(--soft);
+}
+
+#main:not(.legal-main) .feature-list {
+  border-top: 1px solid #52695c;
+  display: grid;
+  gap: 0;
+  grid-template-columns: 1fr;
+  margin: 1rem 0 0;
+  max-width: 68rem;
+}
+
+#main:not(.legal-main) .feature-list > div {
+  align-items: baseline;
+  border-bottom: 1px solid #52695c;
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: minmax(11rem, 0.45fr) minmax(0, 1fr);
+  padding-block: 1.15rem;
+}
+
+#main:not(.legal-main) .feature-list dt {
+  color: var(--lime);
+  font: 550 1.35rem / 1.2 var(--serif);
+}
+
+#main:not(.legal-main) .feature-list dd {
+  color: var(--soft);
+  font-size: 1.02rem;
+  line-height: 1.55;
+  margin: 0;
+  max-width: 58ch;
+}
+
+#main:not(.legal-main) .setup-grid ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+#main:not(.legal-main) .setup-grid li {
+  align-items: baseline;
+  border-top: 1px solid #52695c;
+  display: flex;
+  gap: 1rem;
+  padding-block: 1.1rem;
+}
+
+#main:not(.legal-main) .setup-grid li b {
+  color: var(--lime);
+  flex: 0 0 auto;
+  font: 600 0.9rem / 1.4 var(--mono);
+}
+
+#main:not(.legal-main) .setup-grid li strong {
+  font-size: 1.15rem;
+}
+
+#main:not(.legal-main) .step-description {
+  color: var(--soft);
+  line-height: 1.5;
+  margin: 0.3rem 0 0;
+}
+
+#main:not(.legal-main) .snippet {
+  align-self: start;
+  background: var(--field-deep);
+  border-color: #52695c;
+  border-radius: 0.65rem;
+  min-width: 0;
+}
+
+#main:not(.legal-main) .snippet[tabindex="0"] {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+
+#main:not(.legal-main) .snippet-top {
+  border-bottom: 1px solid #52695c;
+  color: var(--soft);
+  font-size: 0.85rem;
+  padding-bottom: 0.8rem;
+}
+
+#main:not(.legal-main) .setup .snippet pre {
+  color: #f1f8d7;
+  font-size: 0.85rem;
+  overflow-wrap: normal;
+  white-space: pre;
+}
+
+#main:not(.legal-main) .snippet p {
+  color: var(--soft);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+#main:not(.legal-main) .snippet-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
