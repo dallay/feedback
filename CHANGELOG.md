@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.13.0](https://github.com/dallay/feedback/compare/v0.12.0...v0.13.0) (2026-12-15)
+
+
+### Features
+
+* **feedback:** prioritize actions in report triage ([0703154](https://github.com/dallay/feedback/commit/07031544deaf18eb263d2cbe35cb2cfaaa74b7e6))
+* **feedback:** prioritize actions in report triage ([baffd7f](https://github.com/dallay/feedback/commit/baffd7fc36cf71804d94e0d6c4d7553ad6c2a8bc))
+* **workspaces:** streamline beta administration ([0da6ab0](https://github.com/dallay/feedback/commit/0da6ab0d58fa947ea0145dda24a97c91aceba56d))
+* **workspaces:** streamline beta administration ([4acb50e](https://github.com/dallay/feedback/commit/4acb50e61704113cc53dbbc3d19965bcf739688a))
+
+
+### Bug Fixes
+
+* **waitlist:** restore the applied filter after a failed request ([d032088](https://github.com/dallay/feedback/commit/d032088072a33d43b4f5d82f6df9236cef29b561))
+
+
+### Chores
+
+* **deploy:** promote Margindrop v0.12.0 ([726e427](https://github.com/dallay/feedback/commit/726e427e4eb9dac6c4aa0088f706abd091b0aa01))
+* **deploy:** promote Margindrop v0.12.0 ([d353ea5](https://github.com/dallay/feedback/commit/d353ea523fbf4be4b63e9b76658620263ca727f0))
+
 ## [0.12.0](https://github.com/dallay/feedback/compare/v0.11.0...v0.12.0) (2026-12-15)
 
 
