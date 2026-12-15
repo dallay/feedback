@@ -879,6 +879,128 @@ footer .footer-inner {
   max-width: 850px;
 }
 
+.deploy-inner {
+  padding-block: clamp(4rem, 8vw, 7rem);
+}
+
+.deploy h2,
+.faq h2,
+.legal-page h1 {
+  font-size: clamp(2.7rem, 5vw, 4.7rem);
+  margin-bottom: 1rem;
+}
+
+.deploy-grid {
+  align-items: start;
+  display: grid;
+  gap: clamp(2rem, 5vw, 4.5rem);
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  margin-top: 2rem;
+}
+
+.deploy-copy ol {
+  display: grid;
+  gap: 1.2rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.deploy-copy li {
+  align-items: start;
+  display: grid;
+  gap: 0.9rem;
+  grid-template-columns: 2.2rem minmax(0, 1fr);
+}
+
+.deploy-copy li > b {
+  color: var(--lime);
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  padding-top: 0.2rem;
+}
+
+#deploy .deploy-copy strong {
+  font-size: 1.15rem;
+}
+
+.deploy .deploy-copy p,
+.deploy .deploy-snippet > p,
+.deploy .provider-deploy > p {
+  color: var(--soft);
+  line-height: 1.5;
+  margin: 0.35rem 0 0;
+  max-width: 55ch;
+}
+
+.deploy-snippet {
+  background: #20382c;
+  border-color: #476757;
+  color: var(--paper);
+  margin: 0;
+}
+
+.deploy-snippet .snippet-top {
+  border-color: #476757;
+}
+
+.command-scroll {
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+
+.deploy-snippet pre {
+  color: #e8f4df;
+  overflow-wrap: normal;
+  white-space: pre;
+}
+
+.deploy-snippet .snippet-actions {
+  margin-top: 1.25rem;
+}
+
+.provider-deploy {
+  border-top: 1px solid #476757;
+  margin-top: 3rem;
+  padding-top: 1.5rem;
+}
+
+.provider-deploy h3 {
+  font-family: var(--serif);
+  font-size: 1.8rem;
+  font-weight: 450;
+  margin: 0;
+}
+
+.provider-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-top: 1rem;
+}
+
+#deploy .provider-actions .button {
+  font-size: 0.95rem;
+  min-height: 44px;
+}
+
+.faq-list details {
+  border-top: 1px solid var(--line);
+  padding: 1.1rem 0;
+}
+
+.faq-list details:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.faq-list summary {
+  cursor: pointer;
+  font-size: 1.15rem;
+  font-weight: 650;
+  line-height: 1.4;
+  padding: 0.2rem 0;
+}
+
 #analytics-consent p {
   line-height: 1.45;
   margin: 0;
