@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
 import { ref } from 'vue';
+import { ChevronDown } from '@lucide/vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import DashboardOverview from '@/components/DashboardOverview.vue';
 import type { DashboardMetrics, MetricsDays } from '@/types/dashboard-metrics';
 import FeedbackList from '@/components/FeedbackList.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
     FEEDBACK_CATEGORY_VALUES,
     FEEDBACK_STATUS,
@@ -93,56 +92,62 @@ function isFeedbackFilter(value: unknown): value is FeedbackFilter {
         :title="t('nav.inbox')"
         :description="`${t('dashboard.greeting')} ${props.ownerName}. ${t('dashboard.description')}`"
     >
-        <DashboardOverview :metrics="props.metrics" @range-change="changeRange" />
-        <section id="dashboard-messages" tabindex="-1" data-tour="dashboard-inbox" class="flex flex-col gap-4">
-            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <h2 class="text-lg font-medium">{{ t('dashboard.messages') }}</h2>
-                <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-                    <ToggleGroup
-                        type="single"
-                        variant="outline"
-                        size="sm"
-                        :model-value="selectedStatus"
-                        :aria-label="t('dashboard.filterStatus')"
-                        @update:model-value="filterMessages"
-                    >
-                        <ToggleGroupItem value="all">{{ t('status.all') }}</ToggleGroupItem>
-                        <ToggleGroupItem :value="FEEDBACK_STATUS.New">{{ t('status.new') }}</ToggleGroupItem>
-                        <ToggleGroupItem :value="FEEDBACK_STATUS.InProgress"
-                            >{{ t('status.inProgress') }}
-                        </ToggleGroupItem>
-                        <ToggleGroupItem :value="FEEDBACK_STATUS.Resolved">{{ t('status.resolved') }} </ToggleGroupItem>
-                    </ToggleGroup>
-                    <Select :model-value="selectedCategory" @update:model-value="filterCategory">
-                        <SelectTrigger class="w-full sm:w-48" :aria-label="t('dashboard.filterCategory')">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectGroup>
-                                <SelectItem value="all">{{ t('category.all') }}</SelectItem>
-                                <SelectItem
-                                    v-for="category in FEEDBACK_CATEGORY_VALUES"
-                                    :key="category"
-                                    :value="category"
-                                >
-                                    {{ t(`category.${category}`) }}
-                                </SelectItem>
-                                <SelectItem value="uncategorized">{{ t('category.uncategorized') }}</SelectItem>
-                            </SelectGroup>
-                        </SelectContent>
-                    </Select>
-                </div>
-                <form class="flex w-full gap-2 sm:max-w-sm" @submit.prevent="searchMessages">
+        <section id="dashboard-messages" tabindex="-1" data-tour="dashboard-inbox" class="flex min-w-0 flex-col gap-3">
+            <h2 class="text-lg font-medium">{{ t('dashboard.messages') }}</h2>
+            <div class="grid gap-2 xl:grid-cols-[minmax(14rem,1fr)_auto] xl:items-center">
+                <form role="search" class="flex min-w-0 gap-2" @submit.prevent="searchMessages">
                     <Input
                         v-model="search"
                         type="search"
                         maxlength="200"
+                        class="h-11 min-w-0"
                         :aria-label="t('dashboard.searchLabel')"
                         :placeholder="t('dashboard.searchPlaceholder')"
                     />
-                    <Button type="submit" variant="outline">{{ t('dashboard.search') }}</Button>
+                    <Button type="submit" variant="outline" class="min-h-11">{{ t('dashboard.search') }}</Button>
                 </form>
+                <div class="grid grid-cols-2 gap-2 xl:flex">
+                    <label class="sr-only" for="dashboard-status">{{ t('dashboard.filterStatus') }}</label>
+                    <select
+                        id="dashboard-status"
+                        :value="selectedStatus"
+                        class="border-input focus-visible:ring-ring h-11 w-full min-w-0 rounded-md border bg-background px-3 text-sm focus-visible:ring-2 xl:w-36"
+                        @change="filterMessages(($event.target as HTMLSelectElement).value)"
+                    >
+                        <option value="all">{{ t('status.all') }}</option>
+                        <option :value="FEEDBACK_STATUS.New">{{ t('status.new') }}</option>
+                        <option :value="FEEDBACK_STATUS.InProgress">{{ t('status.inProgress') }}</option>
+                        <option :value="FEEDBACK_STATUS.Resolved">{{ t('status.resolved') }}</option>
+                    </select>
+                    <label class="sr-only" for="dashboard-category">{{ t('dashboard.filterCategory') }}</label>
+                    <select
+                        id="dashboard-category"
+                        :value="selectedCategory"
+                        class="border-input focus-visible:ring-ring h-11 w-full min-w-0 rounded-md border bg-background px-3 text-sm focus-visible:ring-2 xl:w-48"
+                        @change="filterCategory(($event.target as HTMLSelectElement).value)"
+                    >
+                        <option value="all">{{ t('category.all') }}</option>
+                        <option v-for="category in FEEDBACK_CATEGORY_VALUES" :key="category" :value="category">
+                            {{ t(`category.${category}`) }}
+                        </option>
+                        <option value="uncategorized">{{ t('category.uncategorized') }}</option>
+                    </select>
+                </div>
             </div>
+            <details class="group rounded-xl border bg-card">
+                <summary
+                    class="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden"
+                >
+                    <span class="font-medium">{{ t('metrics.activityDisclosure') }}</span>
+                    <span class="ml-auto text-right text-xs text-muted-foreground"
+                        >{{ t('metrics.received') }}: {{ props.metrics.received }}</span
+                    >
+                    <ChevronDown aria-hidden="true" class="size-4 shrink-0 group-open:rotate-180" />
+                </summary>
+                <div class="border-t p-3 sm:p-4">
+                    <DashboardOverview :metrics="props.metrics" @range-change="changeRange" />
+                </div>
+            </details>
             <FeedbackList :messages="props.messages" :pagination="props.pagination" show-project />
         </section>
     </AppLayout>

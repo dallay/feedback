@@ -1,6 +1,6 @@
 export const dashboardMessages = {
     'metrics.overview': ['Workspace overview', 'Resumen del espacio'],
-    'metrics.jumpToMessages': ['Jump to messages', 'Ir a los mensajes'],
+    'metrics.activityDisclosure': ['Activity', 'Actividad'],
     'metrics.description': [
         'Reports received in this period, grouped by their current status.',
         'Reportes recibidos en este periodo, agrupados por su estado actual.',
