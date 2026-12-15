@@ -10,7 +10,7 @@ export interface WebMCPTool<Input = unknown> {
         untrustedContentHint?: boolean;
         debugging?: boolean;
     };
-    execute: (input: Input, signal?: AbortSignal) => unknown | Promise<unknown>;
+    execute: (input: Input, options: { signal: AbortSignal }) => unknown | Promise<unknown>;
 }
 
 export interface RegisterToolsOptions {

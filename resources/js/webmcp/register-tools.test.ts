@@ -1,13 +1,8 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { registerTools } from './register-tools.ts';
+import { registerTools, type WebMCPTool } from './register-tools.ts';
 
-interface TestTool {
-    name: string;
-    description: string;
-    inputSchema: { type: 'object' };
-    execute: () => string;
-}
+type TestTool = WebMCPTool<never>;
 
 interface RegistrationOptions {
     signal?: AbortSignal;
@@ -86,6 +81,25 @@ void test('registers tools for the requested origins and unregisters them on dis
 
     assert.equal(signal.aborted, true);
     assert.equal(modelContext.registered.size, 0);
+});
+
+void test('forwards the tool and its execution options unchanged', async (context) => {
+    const modelContext = new FakeModelContext();
+    installModelContext(modelContext, context);
+
+    const tool: TestTool = {
+        ...makeTool('signal_aware'),
+        execute: (_input, { signal }) => signal.aborted,
+    };
+    const registration = registerTools([tool]);
+    assert.deepEqual(await registration.ready, { status: 'registered' });
+
+    const registeredTool = modelContext.registered.get(tool.name);
+    assert.equal(registeredTool, tool);
+    const controller = new AbortController();
+    assert.equal(registeredTool.execute(undefined as never, { signal: controller.signal }), false);
+    controller.abort();
+    assert.equal(registeredTool.execute(undefined as never, { signal: controller.signal }), true);
 });
 
 void test('rolls back earlier tools when a later tool fails to register', async (context) => {
