@@ -64,11 +64,6 @@ function dayLabel(day: string): string {
                     {{ t('metrics.overview') }}
                 </h2>
                 <p class="text-sm text-muted-foreground">{{ t('metrics.description') }}</p>
-                <a
-                    href="#dashboard-messages"
-                    class="w-fit rounded text-sm font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 md:hidden"
-                    >{{ t('metrics.jumpToMessages') }}</a
-                >
             </div>
             <fieldset class="min-w-0 max-w-full rounded-lg border bg-card p-1">
                 <legend class="sr-only">{{ t('metrics.period') }}</legend>

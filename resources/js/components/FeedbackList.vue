@@ -38,12 +38,12 @@ const props = defineProps<{
 }>();
 
 const tableColumns = computed(() => [
-    { label: t('feedback.table.date'), class: 'w-36' },
-    { label: t('feedback.table.message'), class: 'min-w-80' },
-    { label: t('feedback.table.category'), class: 'w-36' },
-    { label: t('feedback.table.status'), class: 'w-72' },
-    ...(props.showProject ? [{ label: t('feedback.table.project'), class: 'w-28' }] : []),
-    { label: t('feedback.table.actions'), class: 'w-36' },
+    { label: t('feedback.table.date'), class: 'hidden xl:table-cell xl:w-32' },
+    { label: t('feedback.table.message'), class: 'w-full xl:min-w-60' },
+    { label: t('feedback.table.category'), class: 'hidden xl:table-cell xl:w-32' },
+    { label: t('feedback.table.status'), class: 'hidden xl:table-cell xl:min-w-48' },
+    ...(props.showProject ? [{ label: t('feedback.table.project'), class: 'hidden xl:table-cell xl:w-24' }] : []),
+    { label: t('feedback.table.actions'), class: 'hidden xl:table-cell xl:w-32' },
 ]);
 
 function updateStatus(id: number, status: unknown): void {
@@ -94,33 +94,48 @@ function categoryLabel(category: FeedbackCategory | null): string {
             <EmptyDescription>{{ t('feedback.emptyDescription') }}</EmptyDescription>
         </EmptyHeader>
     </Empty>
-    <section
-        v-if="messages.length > 0"
-        :aria-label="t('feedback.tableTitle')"
-        aria-describedby="feedback-table-scroll-help"
-        data-tour="project-feedback"
-    >
-        <p id="feedback-table-scroll-help" class="text-xs text-muted-foreground md:hidden">
-            {{ t('feedback.tableScrollHint') }}
-        </p>
-        <Table :caption="t('feedback.tableTitle')" :columns="tableColumns" class="min-w-[64rem]">
+    <section v-if="messages.length > 0" :aria-label="t('feedback.tableTitle')" data-tour="project-feedback">
+        <Table :caption="t('feedback.tableTitle')" :columns="tableColumns" class="table-fixed xl:table-auto">
             <TableBody>
                 <TableRow v-for="message in messages" :key="message.id">
-                    <TableCell class="align-top">
+                    <TableCell class="hidden align-top xl:table-cell">
                         <time :datetime="message.created_at">{{ formatDate(message.created_at) }}</time>
                     </TableCell>
-                    <TableCell class="min-w-80 max-w-xl whitespace-normal">
+                    <TableCell class="min-w-0 whitespace-normal xl:min-w-60 xl:max-w-xl">
                         <div class="flex flex-col gap-1">
                             <p class="break-all text-xs font-medium text-muted-foreground">
                                 {{ message.email || t('feedback.anonymous') }}
                             </p>
-                            <p class="whitespace-pre-wrap break-words leading-6">{{ message.message }}</p>
+                            <p class="line-clamp-3 whitespace-pre-wrap wrap-anywhere leading-6 xl:line-clamp-none">
+                                {{ message.message }}
+                            </p>
+                            <div class="flex flex-wrap items-center gap-1.5 pt-1 xl:hidden">
+                                <Badge variant="outline">{{ categoryLabel(message.category) }}</Badge>
+                                <Badge :variant="statusVariant(message.status)">{{
+                                    statusLabel(message.status)
+                                }}</Badge>
+                                <span v-if="showProject" class="text-xs text-muted-foreground"
+                                    >{{ t('feedback.project') }} #{{ message.project_id }}</span
+                                >
+                            </div>
+                            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 xl:hidden">
+                                <time :datetime="message.created_at" class="text-xs text-muted-foreground">{{
+                                    formatDate(message.created_at)
+                                }}</time>
+                                <Button as-child size="sm" variant="outline" class="min-h-11">
+                                    <Link
+                                        :aria-label="`${t('feedback.openTriage')}: ${message.id}`"
+                                        :href="workspacePath(`/projects/${message.project_id}/feedback/${message.id}`)"
+                                        >{{ t('feedback.openTriage') }}</Link
+                                    >
+                                </Button>
+                            </div>
                         </div>
                     </TableCell>
-                    <TableCell class="align-top">
+                    <TableCell class="hidden align-top xl:table-cell">
                         <Badge variant="outline">{{ categoryLabel(message.category) }}</Badge>
                     </TableCell>
-                    <TableCell class="align-top">
+                    <TableCell class="hidden align-top xl:table-cell">
                         <div class="flex flex-col items-start gap-2">
                             <Badge :variant="statusVariant(message.status)">{{ statusLabel(message.status) }} </Badge>
                             <ToggleGroup
@@ -141,10 +156,10 @@ function categoryLabel(category: FeedbackCategory | null): string {
                             </ToggleGroup>
                         </div>
                     </TableCell>
-                    <TableCell v-if="showProject" class="align-top">
+                    <TableCell v-if="showProject" class="hidden align-top xl:table-cell">
                         {{ message.project_id }}
                     </TableCell>
-                    <TableCell class="align-top">
+                    <TableCell class="hidden align-top xl:table-cell">
                         <Button as-child size="sm" variant="ghost">
                             <Link
                                 :aria-label="`${t('feedback.openTriage')}: ${message.id}`"

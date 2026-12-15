@@ -17,8 +17,32 @@ test('workspace metrics preserve their period when inbox filters change and fit 
     await page.getByLabel('Password').fill('ci-e2e-password');
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page).toHaveURL(/\/dashboard$/);
+    // Other specs submit reports concurrently; scope the viewport assertion to this fixture.
+    await page.goto('/dashboard?search=A%20synthetic%20dashboard%20report');
 
+    if (process.env.INBOX_EVIDENCE === 'before') {
+        await page.screenshot({ path: '.tmp/inbox-first/before-desktop.png', fullPage: true });
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.screenshot({ path: '.tmp/inbox-first/before-mobile.png', fullPage: true });
+        await page.setViewportSize({ width: 1440, height: 1000 });
+    }
+    const activity = page.locator('summary').filter({ hasText: /^Activity/ });
+    const firstReport = page.getByRole('row').filter({ hasText: 'A synthetic dashboard report' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(firstReport.getByRole('link', { name: 'Open triage' })).toBeInViewport({ ratio: 1 });
+    await expect(firstReport.getByText('New', { exact: true }).filter({ visible: true })).toBeVisible();
+    await expect(firstReport.getByText('Project #' + process.env.E2E_PROJECT_ID, { exact: true })).toBeVisible();
+    const fits = await firstReport.evaluate((row) => {
+        const container = row.closest('[data-slot=table-container]');
+        return container.scrollWidth <= container.clientWidth;
+    });
+    expect(fits).toBe(true);
+    await page.setViewportSize({ width: 320, height: 768 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await page.setViewportSize({ width: 1440, height: 1000 });
     const overview = page.getByRole('region', { name: 'Workspace overview' });
+    await expect(overview).toBeHidden();
+    await activity.press('Enter');
     await expect(overview.getByRole('group', { name: 'Metrics period' })).toBeVisible();
     await expect(overview.getByRole('button', { name: '30 days' })).toHaveAttribute('aria-pressed', 'true');
     await overview.getByRole('button', { name: '7 days' }).click();
@@ -34,7 +58,16 @@ test('workspace metrics preserve their period when inbox filters change and fit 
     await expect(overview.getByRole('button', { name: '7 days' })).toHaveAttribute('aria-pressed', 'true');
     await expect(overview.getByText('View daily counts')).toBeVisible();
 
-    await page.goto('/dashboard?days=30');
+    await page.goto('/dashboard?days=30&search=A%20synthetic%20dashboard%20report');
+    await page.screenshot({ path: '.tmp/dashboard-evidence/after-desktop.png', fullPage: true });
+    if (process.env.INBOX_EVIDENCE === 'after') {
+        await page.screenshot({ path: '.tmp/inbox-first/after-desktop.png', fullPage: true });
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    if (process.env.INBOX_EVIDENCE === 'after') {
+        await page.screenshot({ path: '.tmp/inbox-first/after-mobile.png', fullPage: true });
+    }
+    await activity.click();
     await page.screenshot({ path: '.tmp/dashboard-evidence/after-desktop.png', fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(overview.getByRole('button', { name: '90 days' })).toBeVisible();
@@ -42,10 +75,10 @@ test('workspace metrics preserve their period when inbox filters change and fit 
     const axisEnd = await overview.locator('[data-dashboard-axis] span').last().boundingBox();
     expect(axisEnd).not.toBeNull();
     expect(axisEnd.x + axisEnd.width).toBeLessThan(390);
-    await expect(overview.getByRole('link', { name: 'Jump to messages' })).toHaveAttribute(
-        'href',
-        '#dashboard-messages',
-    );
 
     await page.screenshot({ path: '.tmp/dashboard-evidence/after-mobile.png', fullPage: true });
+    await activity.press('Enter');
+    await expect(overview).toBeHidden();
+    await firstReport.getByRole('link', { name: 'Open triage' }).click();
+    await expect(page).toHaveURL(/\/feedback\/\d+$/);
 });
