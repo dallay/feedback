@@ -1,4 +1,5 @@
 mod app;
+mod beta_waitlist;
 pub mod config;
 mod console;
 pub mod events;

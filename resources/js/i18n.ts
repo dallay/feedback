@@ -1,6 +1,7 @@
 import { ref } from 'vue';
 import { dashboardMessages } from './dashboard/messages.ts';
 import { invitationMessages, type InvitationTranslationKey } from './invitations/messages.ts';
+import { betaWaitlistMessages, type BetaWaitlistTranslationKey } from './workspaces/beta-waitlist-messages.ts';
 import { workspaceCreationMessages } from './workspaces/creation-messages.ts';
 
 export type Locale = 'en' | 'es';
@@ -391,7 +392,11 @@ const en = {
     'widget.success': 'Feedback received.',
 } as const;
 
-export type TranslationKey = keyof typeof en | keyof typeof pairedMessages | InvitationTranslationKey;
+export type TranslationKey =
+    | keyof typeof en
+    | keyof typeof pairedMessages
+    | InvitationTranslationKey
+    | BetaWaitlistTranslationKey;
 type CatalogKey = keyof typeof en;
 
 const es: Record<CatalogKey, string> = {
@@ -682,6 +687,10 @@ export function translate(key: TranslationKey, locale: Locale): string {
     if (key.startsWith('invitations.')) {
         const name = key.slice('invitations.'.length) as keyof typeof invitationMessages;
         return invitationMessages[name][locale];
+    }
+    if (key.startsWith('waitlist.')) {
+        const name = key.slice('waitlist.'.length) as keyof typeof betaWaitlistMessages;
+        return betaWaitlistMessages[name][locale];
     }
     if (key in pairedMessages) {
         const messages = pairedMessages[key as keyof typeof pairedMessages];

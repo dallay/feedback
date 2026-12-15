@@ -11,7 +11,9 @@ import { useWorkspacePath } from '@/workspaces/paths';
 const workspacePath = useWorkspacePath();
 
 const page = usePage();
-const choosingWorkspace = computed(() => ['Workspaces/Index', 'Workspaces/Create'].includes(page.component));
+const choosingWorkspace = computed(() =>
+    ['Workspaces/Index', 'Workspaces/Create', 'Workspaces/BetaWaitlist'].includes(page.component),
+);
 
 const inboxIsActive = computed(
     () => page.url.startsWith(workspacePath('/dashboard')) || page.url.includes('/feedback/'),

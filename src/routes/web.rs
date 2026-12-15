@@ -2,7 +2,9 @@ use laravel::auth::Authenticate;
 use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
-use crate::http::handlers::{auth, dashboard, feedback, invitations, projects, webhooks, welcome, widget, workspace};
+use crate::http::handlers::{
+    auth, beta_waitlist, dashboard, feedback, invitations, projects, webhooks, welcome, widget, workspace,
+};
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
@@ -22,6 +24,18 @@ pub fn routes(route: &mut Router) {
         route.get("/workspaces", workspace::index);
         route.middleware(workspace::WorkspaceCreatorOnly).group(|route| {
             route.get("/workspaces/new", workspace::create_form);
+            route.middleware(beta_waitlist::Configured).group(|route| {
+                route.get("/beta-waitlist", beta_waitlist::index);
+                route
+                    .post("/beta-waitlist/search", beta_waitlist::search)
+                    .middleware(Throttle::per_minute(30));
+                route
+                    .post("/beta-waitlist/discard", beta_waitlist::discard)
+                    .middleware(Throttle::per_minute(10));
+                route
+                    .post("/beta-waitlist/invite", beta_waitlist::invite)
+                    .middleware(Throttle::per_minute(10));
+            });
             route
                 .post("/workspaces", workspace::create)
                 .middleware(Throttle::per_minute(5));

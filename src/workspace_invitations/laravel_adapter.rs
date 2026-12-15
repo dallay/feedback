@@ -255,6 +255,7 @@ pub(crate) async fn request_delivery(
     owner_id: u64,
     workspace_id: u64,
     email: &InviteAddress,
+    beta_requested_at: Option<i64>,
 ) -> laravel::Result<Option<QueueRequest>> {
     db::transaction(async move |_| {
         if !lock_owner(owner_id, workspace_id).await? {
@@ -271,22 +272,36 @@ pub(crate) async fn request_delivery(
             return Ok(None);
         }
         let now = laravel::now().timestamp();
-        let same = unused_invitations()
-            .filter(col("workspace_id").eq(workspace_id))
-            .filter(col("email").eq(email.as_str()))
-            .filter(col("mailbox_only").eq(true))
-            .filter(col("expires_at").gt(now))
-            .first::<DeliveryRow>()
-            .await?;
-        if let Some(row) = same {
-            return Ok(Some(
-                if row.delivery_state.as_deref() == Some(DeliveryState::Queued.as_str()) {
-                    // A request interrupted before queue dispatch can be safely recovered.
-                    QueueRequest::Enqueue(row.id)
-                } else {
-                    QueueRequest::AlreadyRequested
-                },
-            ));
+        let same_target = || {
+            db::table("workspace_invitations")
+                .filter(col("workspace_id").eq(workspace_id))
+                .filter(col("email").eq(email.as_str()))
+                .filter(col("mailbox_only").eq(true))
+        };
+        if let Some(requested_at) = beta_requested_at
+            && let Some(row) = same_target()
+                .filter(col("beta_requested_at").eq(requested_at))
+                .first::<DeliveryRow>()
+                .await?
+        {
+            // Recover the same invitation even if it has already been accepted.
+            return Ok(Some(queue_request(row)));
+        }
+        let mut active = same_target()
+            .filter(col("accepted_at").is_null())
+            .filter(col("revoked_at").is_null())
+            .filter(col("expires_at").gt(now));
+        if beta_requested_at.is_some() {
+            active = active.filter(col("beta_requested_at").is_null());
+        }
+        if let Some(row) = active.first::<DeliveryRow>().await? {
+            if let Some(requested_at) = beta_requested_at {
+                db::table("workspace_invitations")
+                    .filter(col("id").eq(row.id))
+                    .update(values! { beta_requested_at: requested_at })
+                    .await?;
+            }
+            return Ok(Some(queue_request(row)));
         }
         let expires_at = now.checked_add(24.hours()).map_err(|_| laravel::abort(500))?;
         // Reserve the non-null digest column without creating a redeemable token.
@@ -301,6 +316,7 @@ pub(crate) async fn request_delivery(
                     token_digest: placeholder,
                     mailbox_only: true,
                     delivery_state: DeliveryState::Queued.as_str(),
+                    beta_requested_at: beta_requested_at,
                     expires_at: expires_at,
                     created_at: now,
                     updated_at: now,
@@ -313,6 +329,15 @@ pub(crate) async fn request_delivery(
         )))
     })
     .await
+}
+
+fn queue_request(row: DeliveryRow) -> QueueRequest {
+    if row.delivery_state.as_deref() == Some(DeliveryState::Queued.as_str()) {
+        // A request interrupted before queue dispatch can be safely recovered.
+        QueueRequest::Enqueue(row.id)
+    } else {
+        QueueRequest::AlreadyRequested
+    }
 }
 
 pub(crate) async fn claim_mailbox(invitation_id: u64) -> laravel::Result<MailboxClaim> {
