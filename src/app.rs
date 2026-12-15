@@ -4,7 +4,9 @@ use laravel::{Application, inertia, model};
 
 use crate::http::middleware::observability::{HttpMetrics, MetricsConfig};
 
-use crate::http::middleware::{FeedbackSecurityHeaders, HandleInertiaRequests, example_middleware};
+use crate::http::middleware::{
+    FeedbackSecurityConfig, FeedbackSecurityHeaders, HandleInertiaRequests, example_middleware,
+};
 use crate::models::User;
 use crate::routes;
 use crate::services::{FeedbackReplyMailer, WebhookDeliveryService};
@@ -32,7 +34,9 @@ pub fn configure() -> ApplicationBuilder {
             middleware
                 .remove::<SecurityHeaders>()
                 .remove::<ConvertEmptyStringsToNull>()
-                .append(FeedbackSecurityHeaders)
+                .append(FeedbackSecurityHeaders::configured(
+                    config.section::<FeedbackSecurityConfig>(),
+                ))
                 .web(|web| {
                     web.append(ConvertEmptyStringsToNull::default())
                         .append(inertia::middleware(HandleInertiaRequests))
