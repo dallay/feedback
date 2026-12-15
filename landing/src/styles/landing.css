@@ -2476,7 +2476,23 @@ body {
   }
 
   #top:has(.masthead-cta) .masthead-cta {
+    flex-shrink: 1;
     font-size: 0.9rem;
     padding-inline: 0.5rem;
+    text-align: center;
+    white-space: normal;
+  }
+
+  #top:has(.masthead-cta) .home-nav-links[popover]:popover-open {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #top:has(.masthead-cta) .home-nav-links[popover] .menu-close-item {
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  #top:has(.masthead-cta) .home-nav-links[popover] a {
+    white-space: normal;
   }
 }
