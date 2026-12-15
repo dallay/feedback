@@ -81,18 +81,24 @@ async fn only_an_owned_workspace_can_receive_a_waitlist_invitation(app: Applicat
     let email = "candidate@example.test";
     app.post("/beta-waitlist/invite")
         .acting_as(&operator)
-        .json(json!({"email": email, "workspace": "legacy"}))
+        .json(json!({"email": email, "workspace": "legacy", "requested_at": "1798000000"}))
         .await
         .assert_not_found();
     http.assert_nothing_sent();
     app.post("/beta-waitlist/invite")
         .acting_as(&operator)
-        .json(json!({"email": email, "workspace": "beta-pilot"}))
+        .json(json!({"email": email, "workspace": "beta-pilot", "requested_at": "1798000000"}))
         .await
         .assert_status(503);
+    // The first invite may already be accepted even while its inbox claim
+    // remains unfinished due to a failed completion request.
+    db::table("workspace_invitations")
+        .filter(col("email").eq(email))
+        .update(values! { accepted_at: laravel::now().timestamp(), delivery_state: "sent" })
+        .await?;
     app.post("/beta-waitlist/invite")
         .acting_as(&operator)
-        .json(json!({"email": email, "workspace": "beta-pilot"}))
+        .json(json!({"email": email, "workspace": "beta-pilot", "requested_at": "1798000000"}))
         .await
         .assert_status(202);
     http.assert_sent_count(4);
@@ -103,6 +109,28 @@ async fn only_an_owned_workspace_can_receive_a_waitlist_invitation(app: Applicat
             .await?,
         1
     );
+    Ok(())
+}
+
+#[laravel::test(app = configured)]
+async fn can_discard_a_stored_address_that_cannot_receive_an_invite(app: Application) -> laravel::Result<()> {
+    let operator = create!(User {
+        id: OPERATOR,
+        name: "Beta operator",
+        email: "beta-operator@example.test",
+        password: "synthetic-password",
+    })
+    .await?;
+    let http = client::fake()
+        .with(HOST, client::sequence().push(204))
+        .prevent_stray_requests();
+    let email = format!("{}@example.test", "a".repeat(65));
+    app.post("/beta-waitlist/discard")
+        .acting_as(&operator)
+        .json(json!({"email": email}))
+        .await
+        .assert_status(204);
+    http.assert_sent_count(1);
     Ok(())
 }
 

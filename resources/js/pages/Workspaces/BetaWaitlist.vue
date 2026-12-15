@@ -6,8 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
+import { currentLocale, t } from '@/i18n';
 import { invitationRequest } from '@/invitations/client';
-import { t } from '@/i18n';
 import AppLayout from '@/layouts/AppLayout.vue';
 
 type State = 'pending' | 'inviting' | 'queued' | 'discarded';
@@ -34,6 +34,7 @@ const columns = computed(() => [
 const inbox = ref<Inbox>();
 const query = ref('');
 const appliedQuery = ref('');
+let submittedQuery = '';
 const pending = ref(false);
 const busy = ref(false);
 const loadError = ref(false);
@@ -46,7 +47,7 @@ const destinationChoices = computed(() => {
     const target = selected.value?.entry.workspace;
     return target ? props.workspaces.filter(({ id }) => id === target) : props.workspaces;
 });
-const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const date = computed(() => new Intl.DateTimeFormat(currentLocale.value, { dateStyle: 'medium', timeStyle: 'short' }));
 let loadVersion = 0;
 
 function canInvite(entry: Entry): boolean {
@@ -57,7 +58,8 @@ function canInvite(entry: Entry): boolean {
     );
 }
 
-async function refresh(term = appliedQuery.value): Promise<void> {
+async function refresh(term = submittedQuery): Promise<void> {
+    submittedQuery = term;
     const version = ++loadVersion;
     pending.value = true;
     loadError.value = false;
@@ -99,7 +101,9 @@ async function confirm(): Promise<void> {
     try {
         const payload = {
             email: selection.entry.email,
-            ...(selection.action === 'invite' ? { workspace: workspace.value } : {}),
+            ...(selection.action === 'invite'
+                ? { workspace: workspace.value, requested_at: String(selection.entry.requestedAt) }
+                : {}),
         };
         const response = await invitationRequest(
             `/beta-waitlist/${selection.action}`,

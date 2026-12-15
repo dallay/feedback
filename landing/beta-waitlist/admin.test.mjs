@@ -68,14 +68,18 @@ test("only the production server capability may read the inbox, with no caching"
 
 test("invitations must be reserved for exactly one workspace before being marked queued", async (t) => {
   const call = await setup(t);
-  const action = (action, workspace = "7") =>
-    call({ action, email: address, workspace });
+  const listed = await (await call({ action: "list" })).json();
+  const { requestedAt } = listed.rows.find((row) => row.email === address);
+  const action = (action, workspace = "7", timestamp = requestedAt) =>
+    call({ action, email: address, workspace, requestedAt: timestamp });
+  assert.equal((await action("claim", "7", requestedAt + 1)).status, 409);
   assert.equal((await action("complete")).status, 409);
   assert.equal((await action("claim")).status, 204);
   assert.equal((await action("claim")).status, 204);
   assert.equal((await action("claim", "8")).status, 409);
   assert.equal((await action("discard")).status, 409);
   assert.equal((await action("complete", "8")).status, 409);
+  assert.equal((await action("complete", "7", requestedAt + 1)).status, 409);
   assert.equal((await action("complete")).status, 204);
   assert.equal((await action("complete")).status, 204);
   assert.equal((await action("claim")).status, 409);
@@ -90,9 +94,12 @@ test("discard does not send an invitation and cannot target an unknown request",
     (await call({ action: "discard", email: "unknown@example.test" })).status,
     409,
   );
+  const listed = await (await call({ action: "list", query: "second" })).json();
+  const { requestedAt } = listed.rows[0];
   assert.equal((await call({ action: "discard", email: other })).status, 204);
   assert.equal(
-    (await call({ action: "claim", email: other, workspace: "7" })).status,
+    (await call({ action: "claim", email: other, workspace: "7", requestedAt }))
+      .status,
     409,
   );
   const found = await (await call({ action: "list", query: "second" })).json();

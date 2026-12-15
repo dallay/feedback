@@ -40,6 +40,7 @@ pub(crate) struct Email {
 pub(crate) struct Invite {
     email: String,
     workspace: String,
+    requested_at: String,
 }
 
 pub(crate) async fn index(Authenticated(operator): Authenticated<User>) -> laravel::Result<Response> {
@@ -64,10 +65,11 @@ pub(crate) async fn search(Json(input): Json<Search>) -> laravel::Result<Respons
 }
 
 pub(crate) async fn discard(Json(input): Json<Email>) -> laravel::Result<Response> {
-    let Some(email) = InviteAddress::parse(&input.email) else {
+    // D1 matches the exact stored key, which can be broader than a deliverable address.
+    if input.email.is_empty() || input.email.encode_utf16().take(255).count() > 254 {
         return Ok(StatusCode::UNPROCESSABLE_ENTITY.into_response());
-    };
-    Ok(match pages::decide("discard", email.as_str(), None).await {
+    }
+    Ok(match pages::decide("discard", &input.email, None, None).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(failure) => provider_error(failure),
     })
@@ -88,6 +90,9 @@ pub(crate) async fn invite(
         .owner_workspace_id()?;
 
     let inbox_address = address.as_str().to_owned();
+    let Ok(requested_at) = input.requested_at.parse::<i64>() else {
+        return Ok(StatusCode::UNPROCESSABLE_ENTITY.into_response());
+    };
     let result = application::invite(
         move |decision| {
             let email = inbox_address.clone();
@@ -96,13 +101,13 @@ pub(crate) async fn invite(
                     application::Decision::Claim => "claim",
                     application::Decision::Complete => "complete",
                 };
-                pages::decide(action, &email, Some(workspace_id))
+                pages::decide(action, &email, Some(workspace_id), Some(requested_at))
                     .await
                     .map_err(provider_error)
             }
         },
         async move {
-            match invitations::queue_for_owner(operator.id, workspace_id, &address).await {
+            match invitations::queue_for_owner(operator.id, workspace_id, &address, Some(requested_at)).await {
                 Ok(response) if response.status() == StatusCode::ACCEPTED => Ok(()),
                 Ok(response) => Err(response),
                 Err(_) => Err(StatusCode::SERVICE_UNAVAILABLE.into_response()),

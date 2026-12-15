@@ -96,12 +96,18 @@ async function list(db, threshold, query) {
   });
 }
 
-async function decide(db, threshold, { action, email, workspace }) {
+async function decide(
+  db,
+  threshold,
+  { action, email, workspace, requestedAt },
+) {
   if (typeof email !== "string" || !email || email.length > 254)
     return response(400);
   if (
     action !== "discard" &&
-    (typeof workspace !== "string" || !/^[1-9]\d{0,19}$/.test(workspace))
+    (typeof workspace !== "string" ||
+      !/^[1-9]\d{0,19}$/.test(workspace) ||
+      !Number.isSafeInteger(requestedAt))
   )
     return response(400);
 
@@ -114,23 +120,30 @@ async function decide(db, threshold, { action, email, workspace }) {
       .prepare(`
       INSERT INTO beta_waitlist_decisions (email, state, workspace)
       SELECT email, ?, ? FROM beta_waitlist
-      WHERE email = ? AND requested_at >= ?
+      WHERE email = ? AND requested_at >= ? AND (? IS NULL OR requested_at = ?)
       ON CONFLICT (email) DO UPDATE SET state = excluded.state
       WHERE beta_waitlist_decisions.state = excluded.state
         AND beta_waitlist_decisions.workspace IS excluded.workspace
       RETURNING state
     `)
-      .bind(state, action === "claim" ? workspace : null, email, threshold)
+      .bind(
+        state,
+        action === "claim" ? workspace : null,
+        email,
+        threshold,
+        action === "claim" ? requestedAt : null,
+        action === "claim" ? requestedAt : null,
+      )
       .first();
   } else {
     row = await db
       .prepare(`
       UPDATE beta_waitlist_decisions SET state = 'queued'
       WHERE email = ? AND workspace = ? AND state IN ('inviting', 'queued')
-        AND EXISTS (SELECT 1 FROM beta_waitlist WHERE email = ? AND requested_at >= ?)
+        AND EXISTS (SELECT 1 FROM beta_waitlist WHERE email = ? AND requested_at >= ? AND requested_at = ?)
       RETURNING state
     `)
-      .bind(email, workspace, email, threshold)
+      .bind(email, workspace, email, threshold, requestedAt)
       .first();
   }
   return response(row ? 204 : 409);

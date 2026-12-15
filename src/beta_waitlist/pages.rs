@@ -83,9 +83,14 @@ pub(crate) async fn list(query: &str) -> Result<Inbox, Failure> {
     response.json().map_err(|_| Failure::Unavailable)
 }
 
-pub(crate) async fn decide(action: &str, email: &str, workspace: Option<u64>) -> Result<(), Failure> {
+pub(crate) async fn decide(
+    action: &str,
+    email: &str,
+    workspace: Option<u64>,
+    requested_at: Option<i64>,
+) -> Result<(), Failure> {
     let response =
-        send(json!({ "action": action, "email": email, "workspace": workspace.map(|id| id.to_string()) })).await?;
+        send(json!({ "action": action, "email": email, "workspace": workspace.map(|id| id.to_string()), "requestedAt": requested_at })).await?;
     match response.status() {
         StatusCode::NO_CONTENT => Ok(()),
         StatusCode::CONFLICT => Err(Failure::Conflict),

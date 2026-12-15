@@ -56,13 +56,14 @@ stay pending. For a separately approved rollout:
    `https://feedback.profiletailors.com` through the deployment's controlled
    egress. The server uses a fixed endpoint and refuses redirects. Do not expose
    Dokploy, enable unrestricted egress, or put the token in browser settings.
-3. Deploy the verified releases, check the panel opens for the designated
+3. Deploy the Pages function, apply the app database migrations, and deploy
+   the app release. Check the panel opens for the designated
    operator and returns not found for other accounts. Verify with synthetic
    requests in an isolated environment before enabling it in production.
 
 A request whose invitation could not finish processing remains retryable for the
-same workspace. Reuse the existing worker's delivery and deduplication
-behavior; never switch a queued request to another workspace to force a resend.
+same workspace. A retry reconciles the original invitation even if it has
+already been accepted. The worker still handles delivery and deduplication; never switch a queued request to another workspace to force a resend.
 The panel excludes requests older than 90 days. Continue deleting handled and
 expired requests through the authorized retention process; deletion of a request
 removes its linked decision. Remove the capability to disable the panel without
