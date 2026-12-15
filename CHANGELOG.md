@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.8.1](https://github.com/dallay/feedback/compare/v0.8.0...v0.8.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **release:** restrict OCI assembly to fixed artifact paths ([f277146](https://github.com/dallay/feedback/commit/f277146ed9f3f5b32474cbdef9cfcdc0515ce4e6))
+
+
+### Continuous Integration
+
+* **release:** build and smoke-test each architecture natively ([b9f0a3a](https://github.com/dallay/feedback/commit/b9f0a3a863141945efecf48016e70e5eec980ab0))
+* **release:** build and smoke-test each architecture natively ([cc18d4a](https://github.com/dallay/feedback/commit/cc18d4aeb44db3ad3c16ce178745941149a92159))
+
 ## [0.8.0](https://github.com/dallay/feedback/compare/v0.7.0...v0.8.0) (2026-12-15)
 
 
