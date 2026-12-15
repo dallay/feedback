@@ -13,6 +13,14 @@
 
 Feedback lets you install a per-project widget on authorized sites. Visitors send feedback without creating an account, and the owner reviews it in a private dashboard.
 
+## See Margindrop in action
+
+[![Watch the 42-second Margindrop demo: a visitor reports a bug without signing in](demo/margindrop-demo-poster.jpg)](demo/margindrop-demo-landing.mp4)
+
+[Watch the product demo (42 seconds)](demo/margindrop-demo-landing.mp4) · [Try it in your browser](https://feedback.profiletailors.com/#try)
+
+The video follows a report from an embedded widget to a private inbox. The interactive demo does not need an account or save your submission.
+
 ## Contents
 
 - [Features](#features)
