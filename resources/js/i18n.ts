@@ -98,6 +98,11 @@ const pairedMessages = {
         'Enter the exact origin only: scheme, host, and optional port. No path or trailing slash. www and non-www are different origins.',
         'Escribe solo el origen exacto: protocolo, dominio y puerto opcional. Sin ruta ni barra final. www y el dominio sin www son orígenes distintos.',
     ],
+    'projectShow.tabsLabel': ['Project sections', 'Secciones del proyecto'],
+    'projectShow.tab.feedback': ['Feedback', 'Comentarios'],
+    'projectShow.tab.installation': ['Installation', 'Instalación'],
+    'projectShow.tab.appearance': ['Appearance', 'Apariencia'],
+    'projectShow.tab.webhooks': ['Webhooks', 'Webhooks'],
     'projectShow.setupTitle': ['Set up the feedback widget', 'Configura el widget de comentarios'],
     'projectShow.setupDescription': [
         'Authorize your website, install the snippet, and verify that the widget loads.',

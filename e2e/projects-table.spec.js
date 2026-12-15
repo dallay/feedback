@@ -34,7 +34,7 @@ test('projects use a searchable table instead of a permanent creation form', asy
     await rowActions.focus();
     await rowActions.press('Enter');
     const origins = page.getByRole('menuitem', { name: 'Manage website origins' });
-    await expect(origins).toHaveAttribute('href', /\/projects\/\d+#project-origins$/);
+    await expect(origins).toHaveAttribute('href', /\/projects\/\d+\?tab=installation#project-origins$/);
     await page.getByRole('menuitem', { name: 'Copy snippet' }).click();
     await expect(page.getByRole('status')).toHaveText('Snippet copied.');
     const snippet = await page.evaluate(() => navigator.clipboard.readText());
@@ -82,8 +82,16 @@ test('create dialog keeps input on validation failure and opens the new project'
         await page.screenshot({ path: '.tmp/projects-table/create-mobile-dark.png', fullPage: true });
     }
     await submit.click();
-    await expect(page).toHaveURL(/\/projects\/\d+$/);
+    await expect(page).toHaveURL(/\/projects\/\d+\?tab=installation$/);
     await expect(page.getByRole('heading', { name: 'Projects table test', exact: true })).toBeVisible();
+    await page.getByRole('tab', { name: 'Appearance' }).click();
+    const label = page.getByLabel('Button label (English)');
+    await label.fill('Leave a suggestion');
+    await page.getByRole('button', { name: 'Save appearance' }).click();
+    await expect(page.getByRole('status')).toContainText('Appearance saved.');
+    await expect(page.getByRole('tab', { name: 'Appearance' })).toHaveAttribute('aria-selected', 'true');
+    await page.reload();
+    await expect(label).toHaveValue('Leave a suggestion');
     await page.goto('/projects');
     await expect(page.getByRole('link', { name: 'Projects table test', exact: true })).toBeVisible();
 });

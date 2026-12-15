@@ -9,7 +9,7 @@ pub(super) struct WebhookSecretFlash {
     pub secret: String,
 }
 
-use super::workspace::{PrivateWorkspace, ProjectParams};
+use super::workspace::{PrivateWorkspace, ProjectParams, ProjectTab};
 use crate::models::User;
 use crate::webhooks::administration::{disable_webhook, retry_webhook, rotate_webhook, store_webhook};
 use crate::webhooks::domain::EndpointUrl;
@@ -49,7 +49,8 @@ pub(crate) async fn store(
     };
     let secret = store_webhook(&admin, endpoint_url).await?;
 
-    let redirect = Redirect::to(workspace.project_url(params.workspace.as_deref(), params.project_id));
+    let redirect =
+        Redirect::to(workspace.project_tab_url(params.workspace.as_deref(), params.project_id, ProjectTab::Webhooks));
     if let Some(secret) = secret {
         session.flash(
             "webhook_secret",
@@ -84,9 +85,11 @@ pub(crate) async fn rotate_secret(
             secret,
         },
     );
-    Ok(Redirect::to(
-        workspace.project_url(params.workspace.as_deref(), params.project_id),
-    ))
+    Ok(Redirect::to(workspace.project_tab_url(
+        params.workspace.as_deref(),
+        params.project_id,
+        ProjectTab::Webhooks,
+    )))
 }
 
 pub(crate) async fn disable(
@@ -102,9 +105,11 @@ pub(crate) async fn disable(
     };
     disable_webhook(&admin).await?;
 
-    Ok(Redirect::to(
-        workspace.project_url(params.workspace.as_deref(), params.project_id),
-    ))
+    Ok(Redirect::to(workspace.project_tab_url(
+        params.workspace.as_deref(),
+        params.project_id,
+        ProjectTab::Webhooks,
+    )))
 }
 
 pub(crate) async fn retry_delivery(
@@ -118,7 +123,9 @@ pub(crate) async fn retry_delivery(
         project_id: params.project_id,
     };
     retry_webhook(&admin, params.delivery_id).await?;
-    Ok(Redirect::to(
-        workspace.project_url(params.workspace.as_deref(), params.project_id),
-    ))
+    Ok(Redirect::to(workspace.project_tab_url(
+        params.workspace.as_deref(),
+        params.project_id,
+        ProjectTab::Webhooks,
+    )))
 }

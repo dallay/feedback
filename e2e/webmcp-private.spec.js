@@ -37,8 +37,8 @@ test('private WebMCP manages only the open feedback and leaves reply sending und
     await dialog.getByLabel('Project name').fill(`WebMCP private ${randomUUID()}`);
     await dialog.getByLabel('Website origin').fill(allowedOrigin);
     await dialog.getByRole('button', { name: 'Create project' }).click();
-    await expect(page).toHaveURL(/\/projects\/\d+$/);
-    const projectId = page.url().match(/\/projects\/(\d+)$/)?.[1];
+    await expect(page).toHaveURL(/\/projects\/\d+\?tab=installation$/);
+    const projectId = new URL(page.url()).pathname.split('/').at(-1);
     expect(projectId).toBeTruthy();
 
     const createFeedback = async (feedbackMessage, feedbackEmail, replyConsent) => {
@@ -85,7 +85,7 @@ test('private WebMCP manages only the open feedback and leaves reply sending und
 
     const relatedMessage = `Private WebMCP related feedback ${randomUUID()}`;
     await createFeedback(relatedMessage, '', false);
-    await page.reload();
+    await page.goto(new URL(page.url()).pathname);
     const relatedRow = page.getByRole('row').filter({ hasText: relatedMessage });
     await expect(relatedRow).toBeVisible();
     const relatedHref = await relatedRow.getByRole('link', { name: 'Open triage' }).getAttribute('href');

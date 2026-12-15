@@ -49,7 +49,7 @@ async fn authenticated_owner_can_create_a_project(app: Application) -> laravel::
         .form([("name", "Product site"), ("origin", ALLOWED_ORIGIN)])
         .await
         .assert_redirect_to(format!(
-            "/projects/{}",
+            "/projects/{}?tab=installation",
             Project::first_where(Project::name.eq("Product site"))
                 .await?
                 .expect("project was created")
