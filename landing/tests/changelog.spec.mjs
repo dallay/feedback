@@ -8,7 +8,7 @@ test("the public changelog is discoverable, bilingual and accessible", async ({
     route.fulfill({ contentType: "text/javascript", body: "" }),
   );
   await page.goto("/");
-  const nav = page.getByRole("navigation", { name: "Main", exact: true });
+  const nav = page.getByRole("navigation", { name: "Footer", exact: true });
   const entry = nav.getByRole("link", { name: "Changelog", exact: true });
   await expect(entry).toBeVisible();
   expect(

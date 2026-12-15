@@ -97,7 +97,7 @@ jobs:
           AHREFS_VERIFICATION: synthetic-test-ownership
         run: |
           pnpm run build
-          pnpm run test:a11y -- --grep 'sample is keyboard-operable'
+          pnpm exec playwright test --grep='sample is keyboard-operable|configured analytics waits|automated WCAG'
 
   deploy:
     name: Cloudflare Pages production
@@ -134,6 +134,7 @@ jobs:
           test -n "$CLOUDFLARE_ACCOUNT_ID"
           test -n "$CLOUDFLARE_API_TOKEN"
           test -s dist/index.html
+          test -s dist/_headers
           test -s dist/404.html
           test -s dist/mark.svg
           test -s dist/favicon.svg
@@ -153,7 +154,11 @@ jobs:
         run: |
           [[ "$DEPLOYMENT_URL" =~ ^https://[a-z0-9.-]+\.pages\.dev/?$ ]]
           base="${DEPLOYMENT_URL%/}"
-          curl --fail --silent --show-error --retry 4 --retry-all-errors --max-time 15 "$base/" -o published.html
+          curl --fail --silent --show-error --retry 4 --retry-all-errors --max-time 15 "$base/" -o published.html -D published-headers.txt
+          expected_csp=$(sed -n 's/^  Content-Security-Policy: //p' dist/_headers)
+          published_csp=$(tr -d '\r' < published-headers.txt | awk 'tolower($0) ~ /^content-security-policy: / {sub(/^[^:]*: /, ""); print}')
+          test -n "$expected_csp"
+          test "$published_csp" = "$expected_csp"
           # Pages can append its own Web Analytics snippet even when assets match exactly.
           # Allow that one suffix only; all remaining bytes must match the CI artifact.
           python3 - <<'PYTHON'

@@ -1,9 +1,12 @@
 # Private beta waitlist
 
-The static homepage reveals the form only after the same-origin Pages Function
-confirms both tables exist in its production binding. Preview URLs and missing
-configuration are disabled. The function has no public list/export endpoint
-and does not create accounts, workspaces or send emails.
+The canonical homepage reveals the form only after the same-origin Pages
+Function confirms both tables exist in its production binding. Noncanonical
+preview URLs show a local-only form whose submit is intercepted; no request is
+sent. Missing production configuration keeps the form hidden and the demo and
+self-hosting alternatives visible. The function has
+no public list/export endpoint and does not create accounts, workspaces or send
+emails.
 
 For a separate, approved rollout, create a dedicated Cloudflare D1 database,
 apply `schema.sql`, bind it as `BETA_WAITLIST` on the production Pages project,
@@ -18,3 +21,16 @@ submission time; the request limiter stores only time-windowed HMAC identifiers
 and removes old buckets on the next accepted-format request. Never export
 these identifiers. To disable the form, remove its binding or secret and
 re-deploy; this does not delete existing requests.
+
+## Managed beta feedback retention
+
+Managed beta feedback is stored in the application's PostgreSQL database,
+separate from the waitlist D1 database. During each beta review, an authorized
+database operator must manually remove feedback once it is handled and remove
+outstanding feedback older than 90 days. The application does not schedule this
+deletion or provide an individual feedback-delete action.
+
+Feedback notes, replies, status events and webhook deliveries reference the
+feedback record and are deleted with it by the database's cascade rules. Before
+deleting a canonical feedback record, review and resolve its duplicate
+references; the canonical link does not cascade automatically.
