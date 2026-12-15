@@ -44,7 +44,7 @@ jobs:
       - name: Biome lint and format
         run: pnpm run lint
       - name: Test beta waitlist request handling
-        run: node --test beta-waitlist/api.test.mjs
+        run: node --test beta-waitlist/*.test.mjs
       - name: Astro type check
         run: pnpm run check
       - name: Build static landing

@@ -6,11 +6,19 @@ import { t } from '@/i18n';
 defineProps<{
     workspaces: { slug: string; name: string }[];
     invitationWorkspaces?: string[];
+    canManageBeta?: boolean;
 }>();
 </script>
 
 <template>
     <AppLayout :title="t('workspaces.title')" :description="t('workspaces.description')">
+        <Link
+            v-if="canManageBeta"
+            href="/beta-waitlist"
+            class="mb-5 inline-flex w-fit rounded-lg border bg-card px-4 py-3 text-sm font-medium hover:bg-accent"
+        >
+            {{ t('waitlist.title') }}
+        </Link>
         <p v-if="workspaces.length === 0" class="rounded-lg border bg-card p-5 text-sm text-muted-foreground">
             {{ t('workspaces.empty') }}
         </p>
