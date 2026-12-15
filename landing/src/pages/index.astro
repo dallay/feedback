@@ -1,28 +1,67 @@
 ---
+import { Image } from "astro:assets";
 import newsreader from "../../../assets/fonts/newsreader-latin.woff2?url";
 import sourceSans from "../../../assets/fonts/source-sans-3-latin.woff2?url";
+import workspaceOverview from "../assets/changelog-workspace-overview.png";
 import Analytics from "../components/Analytics.astro";
+import AnalyticsConsent from "../components/AnalyticsConsent.astro";
 import BetaWaitlist from "../components/BetaWaitlist.astro";
+import SiteHeader from "../components/SiteHeader.astro";
 import "../styles/landing.css";
 
 const repo = "https://github.com/dallay/feedback";
 const docs = `${repo}#embed-a-project`;
 const getStarted = `${repo}#local-setup`;
-const issues = `${repo}/issues`;
 const license = `${repo}/blob/main/LICENSE.md`;
 const site = new URL(Astro.url.pathname, Astro.site);
 const assetBase = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 const mark = `${assetBase}mark.svg`;
 const socialImage = new URL(`${assetBase}og/margindrop-landing-v1.png`, site).href;
-const socialImageAlt = "Margindrop: a visitor’s feedback note next to a sample private inbox.";
-const title = "Margindrop — A private inbox for website feedback";
-const description = "Give visitors a place to report bugs or suggest changes without signing in. Read and sort the feedback in one private inbox.";
+const socialImageAlt = "Margindrop's private inbox with a sample feedback report.";
+const title = "Margindrop — Open-source website feedback widget";
+const description = "Collect bugs, ideas, and questions with an open-source website feedback widget. Manage every conversation in a private workspace. Self-host or request an invite.";
 const categories = ["Bug", "Feature request", "Question", "Praise"];
 const rows = [
   { type: "Feature request", text: "Could you add an export?", tag: "New" },
   { type: "Question", text: "Where do I change my time zone?", tag: "In progress" },
-  { type: "Praise", text: "The new calendar is much clearer.", tag: "Resolved" },
+  { type: "Praise", text: "The checkout is much clearer.", tag: "Resolved" },
 ];
+const faqs = [
+  {
+    question: "Can visitors send feedback without an account?",
+    answer: "Yes. Visitors can send a note from the widget without creating an account.",
+  },
+  {
+    question: "Can I self-host Margindrop?",
+    answer: "Yes. Margindrop is open source under the MIT License and can run on infrastructure you control.",
+  },
+  {
+    question: "Is there a managed version?",
+    answer: "The managed beta is invitation-only. Request access and invitations are sent separately.",
+  },
+  {
+    question: "Which websites can use the widget?",
+    answer: "Any website that can load a JavaScript file can embed the widget. The widget supports English and Spanish.",
+  },
+];
+const applicationSchema = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: "Margindrop",
+  applicationCategory: "DeveloperApplication",
+  operatingSystem: "Web",
+  description,
+  license,
+};
+const faqSchema = {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: faqs.map(({ question, answer }) => ({
+    "@type": "Question",
+    name: question,
+    acceptedAnswer: { "@type": "Answer", text: answer },
+  })),
+};
 ---
 <!doctype html>
 <html lang="en" data-type="software">
@@ -52,150 +91,226 @@ const rows = [
     <meta name="twitter:image" content={socialImage} />
     <meta name="twitter:image:alt" content={socialImageAlt} />
     <meta name="theme-color" content="#172821" />
-    <meta http-equiv="Content-Security-Policy" content="form-action 'none'" />
+    <meta http-equiv="Content-Security-Policy" content={import.meta.env.DEV ? "form-action 'none'; script-src 'self' 'unsafe-inline' https://analytics.ahrefs.com http://localhost:8400; connect-src 'self' https://analytics.ahrefs.com http://localhost:8400 ws:" : "form-action 'none'"} />
     <link rel="icon" href={`${assetBase}favicon.ico`} sizes="any" />
     <link rel="icon" type="image/svg+xml" href={`${assetBase}favicon.svg`} />
     <title>{title}</title>
     <Analytics />
+    <script type="application/ld+json" set:html={JSON.stringify(applicationSchema)}></script>
+    <script type="application/ld+json" set:html={JSON.stringify(faqSchema)}></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
-    <header id="top" class="masthead">
-      <div class="wrap mast-inner">
-        <a class="wordmark" href="#top" aria-label="Margindrop home"><img src={mark} width="34" height="34" alt="" /> Margindrop<span>.</span></a>
-        <nav class="home-nav" aria-label="Main"><a href="#how">How it works</a><a href="#trust">Trust &amp; privacy</a><a href={`${assetBase}changelog/`}>Changelog</a><a href={repo}>GitHub <span aria-hidden="true">↗</span></a></nav>
-      </div>
-    </header>
+    <SiteHeader />
     <main id="main">
       <section class="hero" aria-labelledby="headline">
         <div class="wrap hero-inner">
           <div class="hero-copy" data-enter>
-            <p class="label"><span aria-hidden="true"></span> Website feedback, privately</p>
-            <h1 id="headline">A small button.<br /> <em>A direct line.</em></h1>
-            <p class="lede">Let visitors report a bug, ask a question or suggest a change without making an account. Their notes land in your private inbox.</p>
-            <p class="model-line">Open source (MIT). Self-hosted on your own server. No account for your visitors, and no public signup.</p>
+            <h1 id="headline">Your users have feedback.<br /><em>Make it easy to hear them.</em></h1>
+            <p class="lede">Margindrop is an open-source website feedback widget. Collect bugs, ideas, and questions from your site, then manage every conversation in one private workspace.</p>
+            <p class="brand-line">A small button. A direct line.</p>
             <div class="hero-actions">
-              <a class="button button-primary" href={getStarted}>Get started <span aria-hidden="true">↗</span></a>
-              <a class="button button-ghost" href="#try">Try the no-save demo</a>
-              <button class="button hero-feedback" id="real-feedback-button" type="button" hidden>
-                Send feedback about Margindrop
-              </button>
+              <a class="button button-primary" href="#private-beta">Request beta access</a>
+              <a class="button button-ghost" href="#try">Try live demo</a>
             </div>
+            <p class="model-line">Open source · Self-hostable · No visitor account required</p>
           </div>
           <div class="app-frame" data-enter>
-            <div class="app-chrome"><span class="dots" aria-hidden="true">● ● ●</span><strong>Margindrop / Inbox</strong><span>Sample data</span></div>
-            <div class="board">
-              <div class="board-top"><strong>Feedback inbox</strong><span>All projects</span></div>
-              <div class="feature-row"><span class="category">Bug</span><strong>The save button stays disabled.</strong><span class="status">New</span></div>
-              {rows.map((row) => <div class="feature-row"><span class="category">{row.type}</span><strong>{row.text}</strong><span class="status">{row.tag}</span></div>)}
+            <div class="app-chrome"><strong>Margindrop inbox</strong><span>Sample workspace</span></div>
+            <div class="product-shot">
+              <Image
+                src={workspaceOverview}
+                alt="Sample workspace inbox showing status filters, project details, and one synthetic feedback report."
+                widths={[520, 760, 960, 1200, 1440]}
+                sizes="(min-width: 62rem) 55vw, 100vw"
+                format="webp"
+                loading="lazy"
+                class="dashboard-screenshot"
+              />
             </div>
-            <div class="visitor-note" aria-hidden="true">
-              <div class="note-top"><span>FROM A VISITOR</span><b>↗</b></div>
-              <div class="note-heading">Share feedback</div>
-              <div class="note-text">The save button stays disabled.</div>
-              <div class="note-bottom"><span>Bug</span><span>Sent <b>✓</b></span></div>
+            <div class="mobile-product-preview">
+              <div class="mobile-app-top"><strong>Margindrop</strong><span>Inbox</span></div>
+              <p class="mobile-preview-label">Sample workspace · Checkout</p>
+              <div class="mobile-message-item">
+                <span class="mobile-category">Bug</span>
+                <strong class="mobile-message">The save button stays disabled.</strong>
+                <span class="mobile-status">New</span>
+              </div>
             </div>
           </div>
         </div>
       </section>
       <section class="paper" id="try" aria-labelledby="demo-heading">
         <div class="wrap section-inner">
-          <p class="eyebrow">01 / Try it</p>
-          <h2 id="demo-heading">From their page<br />to your inbox.</h2>
-          <p class="section-lede" id="demo-note">Send a sample note and see where it lands. This demo stays in this tab; nothing is sent or saved.</p>
+          <h2 id="demo-heading">See a note reach your inbox.</h2>
+          <p class="section-lede" id="demo-note">Open the sample widget, send a note, and watch it appear. This demo stays in your browser; nothing is sent or saved.</p>
           <div class="demo-frame">
             <div class="demo-visitor">
-              <p class="demo-label"><b>01</b> Visitor widget</p>
-              <form id="sample-form" aria-describedby="demo-note">
+              <div class="demo-site">
+                <div class="demo-site-chrome"><strong>Your website</strong><span>Checkout</span><span>Help</span><span>Account</span></div>
+                <article class="demo-site-content">
+                  <h3>A simpler way to check out.</h3>
+                  <p class="demo-site-description">Keep the steps clear and let customers finish their order.</p>
+                  <button
+                    class="button button-primary demo-launcher"
+                    id="sample-launcher"
+                    type="button"
+                    popovertarget="sample-form"
+                    popovertargetaction="toggle"
+                    aria-controls="sample-form"
+                    aria-expanded="false"
+                  >
+                    Share feedback
+                  </button>
+                </article>
+              </div>
+              <form
+                id="sample-form"
+                class="demo-widget"
+                popover="auto"
+                hidden
+                aria-labelledby="sample-heading"
+                aria-describedby="demo-note"
+              >
+                <div class="demo-widget-heading">
+                  <h3 id="sample-heading">Share feedback</h3>
+                  <button
+                    class="demo-close"
+                    type="button"
+                    popovertarget="sample-form"
+                    popovertargetaction="hide"
+                    aria-label="Close sample feedback"
+                  >
+                    Close
+                  </button>
+                </div>
                 <label for="feedback-category">Category</label>
                 <select id="feedback-category" name="category">{categories.map((category) => <option>{category}</option>)}</select>
                 <label for="feedback-message">Your feedback</label>
                 <textarea id="feedback-message" name="message" rows="3" required maxlength="200">The save button stays disabled.</textarea>
-                <button class="button button-ink" type="submit" disabled>Send sample <span aria-hidden="true">↗</span></button>
+                <button class="button button-ink" type="submit" disabled>Send sample</button>
               </form>
-              <noscript><p>This sample needs JavaScript. You can still read the integration guide below.</p></noscript>
+              <noscript><p class="demo-noscript">The interactive preview requires JavaScript. Read the integration guide below to add the widget to your site.</p></noscript>
             </div>
             <div class="demo-owner">
-              <p class="demo-label"><b>02</b> Owner inbox</p>
-              <p class="visually-hidden" id="sample-status" role="status"></p>
+              <div class="demo-owner-heading">
+                <div><h3>Private inbox</h3><p>Sample workspace · Checkout</p></div>
+                <span class="demo-inbox-state">Inbox</span>
+              </div>
+              <p class="demo-label">Recent feedback</p>
               <div class="owner-list">
                 <div class="sample-result" id="sample-result" hidden>
                   <span class="category" id="sample-category"></span>
-                  <strong id="sample-message"></strong>
+                  <span class="sample-message" id="sample-message"></span>
                   <span class="status">New</span>
                 </div>
-                {rows.slice(0, 2).map((row) => <div class="sample-result"><span class="category">{row.type}</span><strong>{row.text}</strong><span class="status">{row.tag}</span></div>)}
+                {rows.slice(0, 2).map((row) => <div class="sample-result"><span class="category">{row.type}</span><span class="sample-message">{row.text}</span><span class="status">{row.tag}</span></div>)}
+              </div>
+              <div class="demo-owner-actions">
+                <p id="sample-status" class="demo-status" role="status" aria-live="polite"></p>
+                <button class="button button-ghost reset-demo" id="reset-demo" type="button" disabled>Reset demo</button>
               </div>
             </div>
           </div>
         </div>
       </section>
+      <section class="product-features" id="features" aria-labelledby="features-heading">
+        <div class="wrap section-inner">
+          <h2 id="features-heading">One inbox for every project.</h2>
+          <p class="section-lede">Keep feedback organized as your sites and team grow, without adding another public board.</p>
+          <dl class="feature-list">
+            <div><dt>Projects</dt><dd>Separate feedback for each website, with a combined view when you need it.</dd></div>
+            <div><dt>Private workspaces</dt><dd>Give invited teams a focused place to review their projects and conversations.</dd></div>
+            <div><dt>Clear triage</dt><dd>Filter by category and move notes from New to In progress or Resolved.</dd></div>
+          </dl>
+        </div>
+      </section>
       <section class="setup" id="how" aria-labelledby="setup-heading">
         <div class="wrap section-inner">
-          <p class="eyebrow">02 / Installation</p>
-          <h2 id="setup-heading">One script on your site.</h2>
-          <p class="section-lede">Run Margindrop on your own server. Create a project, register the exact website origin and copy its embed snippet.</p>
+          <h2 id="setup-heading">From project to inbox in three steps.</h2>
+          <p class="section-lede">Install a small JavaScript snippet on any site that can load a script. The widget supports English and Spanish.</p>
           <div class="setup-grid">
             <ol>
-              <li><b>01</b><div><strong>Create a project</strong><p>Keep feedback for different sites separate, with a combined view when you need it.</p></div></li>
-              <li><b>02</b><div><strong>Add the widget</strong><p>Set the button’s placement and colours. Choose English or Spanish, or let the widget use the visitor’s browser language.</p></div></li>
-              <li><b>03</b><div><strong>Review privately</strong><p>Search your inbox and filter feedback by category and status.</p></div></li>
+              <li><b>01</b><div><strong>Create a project</strong><p class="step-description">Register the exact origin for the website that will collect feedback.</p></div></li>
+              <li><b>02</b><div><strong>Install the widget</strong><p class="step-description">Copy the embed snippet and add it to your site.</p></div></li>
+              <li><b>03</b><div><strong>Review each note</strong><p class="step-description">Filter by category and status in your private inbox.</p></div></li>
             </ol>
-            <div class="snippet">
-              <div class="snippet-top"><span>Embed template</span><span>HTML</span></div>
+            <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users need to scroll the code sample horizontally. -->
+            <section class="snippet" aria-label="Widget embed snippet" tabindex="0">
+              <div class="snippet-top"><span>Widget embed snippet</span><span>HTML</span></div>
               <pre><code id="widget-embed">&lt;script
   src="MARGINDROP_ORIGIN/feedback-loader.js"
   data-project-id="PROJECT_ID"
   async&gt;
 &lt;/script&gt;</code></pre>
-              <p>Copy the working snippet and project ID from your Margindrop dashboard.</p>
+              <p>Replace the placeholders with the origin and project ID from your dashboard.</p>
               <div class="snippet-actions">
-                <a class="button button-primary" href={docs}>Read the integration guide <span aria-hidden="true">↗</span></a>
+                <a class="button button-primary" href={docs}>Read the integration guide</a>
                 <button class="button button-ghost copy-button" id="copy-embed" type="button">Copy snippet</button>
                 <span class="visually-hidden" id="copy-status" aria-live="polite"></span>
               </div>
-            </div>
+            </section>
           </div>
         </div>
       </section>
       <section class="paper trust" id="trust" aria-labelledby="trust-heading">
         <div class="wrap section-inner trust-inner">
-          <p class="eyebrow">03 / Trust &amp; privacy</p>
           <h2 id="trust-heading">Your server.<br />Your data.</h2>
-          <p class="section-lede">Margindrop is open source under the MIT License and runs on infrastructure you control. There is no hosted plan to sign up for and no third-party inbox holding your visitors' notes.</p>
-          <div class="trust-grid">
-            <div><strong>Feedback stays with you</strong><p>Submissions are stored in your own PostgreSQL database and reviewed in a private, sign-in-only dashboard. Visitors never create an account.</p></div>
-            <div><strong>Abuse controls built in</strong><p>Only exact website origins you register can submit or embed the widget, with input validation and a rate limit of five submissions per minute per project and IP.</p></div>
-            <div><strong>Email replies by consent</strong><p>Visitors can ask for an email reply by leaving an address and ticking a consent box. You preview and send every reply yourself; nothing is emailed automatically.</p></div>
-            <div><strong>What you need to run it</strong><p>A server with PostgreSQL, plus Rust 1.99, Node.js 24 and pnpm to build from source — or the published container images for GHCR and Docker Hub.</p></div>
+          <p class="section-lede">Choose the way you want to run Margindrop. The self-hosted project stays open source; the managed beta is invitation-only.</p>
+          <div class="deployment-options">
+            <article id="self-hosted">
+              <h3>Self-hosted</h3>
+              <p>Run Margindrop on your own infrastructure under the MIT License. Your team manages the server and its data.</p>
+              <a class="button button-ink" href={getStarted}>Read the deployment guide</a>
+            </article>
+            <article id="managed-beta">
+              <h3>Managed beta</h3>
+              <p>Try a managed deployment without operating the server. Access is by invitation, with private workspaces for participating teams.</p>
+              <a class="button button-ink" href="#private-beta">Request beta access</a>
+            </article>
           </div>
-          <p class="trust-cta"><a class="button button-ink" href={getStarted}>Read the self-hosting guide <span aria-hidden="true">↗</span></a></p>
+          <dl class="trust-facts">
+            <div><dt>Origin checks</dt><dd>Exact registered website origins</dd></div>
+            <div><dt>Rate limit</dt><dd>Five submissions per minute per project and IP</dd></div>
+            <div><dt>Email replies</dt><dd>Only when visitors consent</dd></div>
+          </dl>
         </div>
       </section>
-      <aside class="wrap" aria-label="Website analytics">
-      <small>We use <a href="https://help.ahrefs.com/en/articles/10247870-about-ahrefs-web-analytics">Ahrefs Web Analytics</a> to measure visits to this landing page without analytics cookies. It does not receive messages entered in the demo or feedback form.</small>
-    </aside>
+      <section class="paper faq" id="faq" aria-labelledby="faq-heading">
+        <div class="wrap section-inner">
+          <h2 class="faq-heading" id="faq-heading">Questions about Margindrop</h2>
+          <div class="faq-list">
+            {faqs.map((faq) => (
+              <article class="faq-item">
+                <h3>{faq.question}</h3>
+                <p class="faq-answer">{faq.answer}</p>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
       <BetaWaitlist />
     </main>
-    <footer>
+    <footer id="footer">
       <div class="wrap footer-inner">
         <a class="wordmark" href="#top" aria-label="Margindrop home"><img src={mark} width="30" height="30" alt="" /> Margindrop<span>.</span></a>
-        <nav aria-label="Footer">
-          <a href="#trust">Privacy</a>
-          <a href={issues}>Contact via GitHub issues <span aria-hidden="true">↗</span></a>
-          <a href={license}>MIT License <span aria-hidden="true">↗</span></a>
-          <a href={repo}>Source on GitHub <span aria-hidden="true">↗</span></a>
+        <nav class="footer-nav" aria-label="Footer">
+          <a href={docs}>Documentation</a>
+          <a href={`${assetBase}changelog/`}>Changelog</a>
+          <a href="/privacy/">Privacy policy</a>
+          <a href="mailto:contact@profiletailors.com">Contact</a>
+          <a href={license}>MIT License</a>
+          <a href={repo}>GitHub</a>
         </nav>
+        <AnalyticsConsent />
       </div>
-      <div class="wrap footer-legal"><small>© 2026 Margindrop. Open source under the MIT License; self-hosted, with no public signup.</small></div>
+      <div class="wrap analytics-note">
+        <small>With your consent, <a class="analytics-source-link" href="https://help.ahrefs.com/en/articles/10247870-about-ahrefs-web-analytics">Ahrefs Web Analytics</a> measures landing-page visits without cookies. It does not receive messages entered in the demo or feedback form.</small>
+      </div>
+      <div class="wrap footer-legal"><small>© 2026 Dallay. Margindrop is open source under the MIT License.</small></div>
     </footer>
     <script>
       const embed = document.querySelector("#widget-embed");
-      const realFeedbackButton = document.querySelector<HTMLButtonElement>("#real-feedback-button");
-
-      realFeedbackButton?.addEventListener("click", () => {
-        window.dispatchEvent(new CustomEvent("margindrop:open", { detail: { trigger: realFeedbackButton } }));
-      });
 
       if (embed) {
         void updateExampleOrigin(embed);
@@ -236,16 +351,6 @@ const rows = [
               widget.dataset.locale = document.documentElement.lang;
               widget.async = true;
               primeLauncher(widget);
-              widget.addEventListener("load", () => {
-                if (realFeedbackButton) {
-                  realFeedbackButton.hidden = false;
-                }
-              });
-              widget.addEventListener("error", () => {
-                if (realFeedbackButton) {
-                  realFeedbackButton.hidden = true;
-                }
-              });
               document.body.append(widget);
             }
           }
@@ -284,7 +389,7 @@ const rows = [
         const text = embed?.textContent?.trim() ?? "";
         try {
           await navigator.clipboard.writeText(text);
-          copyButton.textContent = "Copied ✓";
+          copyButton.textContent = "Copied";
           if (copyStatus) copyStatus.textContent = "Embed snippet copied to the clipboard.";
         } catch {
           copyButton.textContent = "Copy failed — select the snippet manually";
@@ -296,13 +401,42 @@ const rows = [
       });
 
       const form = document.querySelector<HTMLFormElement>("#sample-form");
-      const button = form?.querySelector<HTMLButtonElement>("button");
+      const launcher = document.querySelector<HTMLButtonElement>("#sample-launcher");
+      const closeButton = form?.querySelector<HTMLButtonElement>(".demo-close");
+      const button = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
       const result = document.querySelector<HTMLElement>("#sample-result");
-      const status = document.querySelector("#sample-status");
+      const status = document.querySelector<HTMLElement>("#sample-status");
       const category = document.querySelector("#sample-category");
       const message = document.querySelector("#sample-message");
       const input = form?.querySelector<HTMLTextAreaElement>("textarea");
-      if (form && button && result && status && category && message && input) {
+      const resetButton = document.querySelector<HTMLButtonElement>("#reset-demo");
+      if (form && launcher && closeButton && button && result && status && category && message && input && resetButton) {
+        const supportsPopover = "popover" in HTMLElement.prototype;
+        const closeForm = () => {
+          if (supportsPopover && form.matches(":popover-open")) {
+            form.hidePopover();
+          } else if (!supportsPopover) {
+            form.hidden = true;
+            launcher.setAttribute("aria-expanded", "false");
+          }
+        };
+
+        if (supportsPopover) {
+          form.hidden = false;
+          form.addEventListener("toggle", () => {
+            launcher.setAttribute("aria-expanded", String(form.matches(":popover-open")));
+          });
+        } else {
+          form.hidden = true;
+          launcher.addEventListener("click", () => {
+            const opening = form.hidden;
+            form.hidden = !opening;
+            launcher.setAttribute("aria-expanded", String(opening));
+            if (opening) input.focus({ preventScroll: true });
+          });
+          closeButton.addEventListener("click", closeForm);
+        }
+
         form.addEventListener("submit", (event) => {
           event.preventDefault();
           const fields = new FormData(form);
@@ -315,10 +449,72 @@ const rows = [
           category.textContent = String(fields.get("category") ?? "");
           message.textContent = note;
           result.hidden = false;
-          status.textContent = `Sample note added to the inbox: ${note}`;
+          result.classList.add("is-new");
+          status.textContent = `Sample note added to the inbox: ${note}. Nothing was sent or saved.`;
+          closeForm();
         });
         input.addEventListener("input", () => input.setCustomValidity(""));
+        resetButton.addEventListener("click", () => {
+          form.reset();
+          result.hidden = true;
+          result.classList.remove("is-new");
+          status.textContent = "Demo reset.";
+          closeForm();
+        });
         button.disabled = false;
+        resetButton.disabled = false;
+      }
+
+      const betaSection = document.querySelector<HTMLElement>("#private-beta");
+      const betaForm = document.querySelector<HTMLFormElement>("#beta-waitlist-form");
+      const betaStatus = document.querySelector<HTMLElement>("#beta-status");
+      const betaPreviewNote = document.querySelector<HTMLElement>("#beta-preview-note");
+      const betaButton = betaForm?.querySelector<HTMLButtonElement>("button");
+      const betaEndpoint = "/api/beta-waitlist";
+      const publicLandingOrigin = "https://feedback.profiletailors.com";
+
+      if (betaSection && betaForm && betaStatus && betaPreviewNote && betaButton) {
+        if (window.location.origin === publicLandingOrigin) {
+          fetch(betaEndpoint, { cache: "no-store" }).then((response) => {
+            if (response.status === 204) betaSection.hidden = false;
+          }).catch(() => {
+            betaSection.hidden = true;
+          });
+
+          betaForm.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            if (betaButton.disabled) return;
+            betaButton.disabled = true;
+            betaStatus.textContent = "";
+            try {
+              const email = new FormData(betaForm).get("email");
+              if (typeof email !== "string") return;
+              const response = await fetch(betaEndpoint, {
+                method: "POST",
+                body: new URLSearchParams({ email }),
+              });
+              if (response.status === 204) {
+                betaForm.reset();
+                betaStatus.textContent = "Request received. We’ll email you if a spot opens.";
+              } else if (response.status === 429) {
+                betaStatus.textContent = "Too many requests. Please try again later.";
+              } else {
+                betaStatus.textContent = "Could not save your request. Check your email address and try again.";
+              }
+            } catch {
+              betaStatus.textContent = "Could not connect. Try again when you’re back online.";
+            } finally {
+              betaButton.disabled = false;
+            }
+          });
+        } else {
+          betaSection.hidden = false;
+          betaPreviewNote.hidden = false;
+          betaForm.addEventListener("submit", (event) => {
+            event.preventDefault();
+            betaStatus.textContent = "This is a local preview. No request was sent.";
+          });
+        }
       }
     </script>
   </body>
