@@ -101,7 +101,7 @@ async function decide(db, threshold, { action, email, workspace }) {
     return response(400);
   if (
     action !== "discard" &&
-    (typeof workspace !== "string" || !/^[1-9][0-9]{0,19}$/.test(workspace))
+    (typeof workspace !== "string" || !/^[1-9]\d{0,19}$/.test(workspace))
   )
     return response(400);
 
