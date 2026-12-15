@@ -2028,6 +2028,7 @@ body {
 }
 
 #main:not(.legal-main) .beta-section {
+  scroll-margin-block-start: 5rem;
   background: var(--paper);
   color: var(--paper);
   padding-block: clamp(2rem, 5vw, 4rem);
@@ -2149,6 +2150,60 @@ body {
 #main:not(.legal-main) .beta-signup .beta-status {
   color: var(--lime);
   min-height: 1.5em;
+}
+
+#main .beta-confirmation {
+  background: #172e24;
+  border: 1px solid #9db98a;
+  border-inline-start: 4px solid var(--lime);
+  border-radius: 0.5rem;
+  padding: clamp(1rem, 3vw, 1.5rem);
+}
+
+#main #beta-confirmation-title {
+  color: var(--lime);
+  font-size: 1.35rem;
+  margin: 0 0 0.5rem;
+}
+
+#main #beta-confirmation-detail {
+  color: var(--soft);
+  line-height: 1.5;
+  margin: 0;
+}
+
+#main .live-feedback {
+  align-items: center;
+  border-block-start: 1px solid #52695c;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+  justify-content: space-between;
+  margin-block-start: 1.5rem;
+  padding-block-start: 1.5rem;
+}
+
+#main .live-feedback[hidden] {
+  display: none;
+}
+
+#main #live-feedback-title {
+  font-size: 1.1rem;
+  margin: 0 0 0.4rem;
+}
+
+#main #live-feedback-note {
+  color: #3e5a48;
+  margin: 0;
+  max-width: 62ch;
+}
+
+#live-feedback-mount iframe:not([hidden]) {
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  max-height: calc(100dvh - 2rem);
+  position: fixed;
+  right: max(1rem, env(safe-area-inset-right));
+  z-index: 2147483000;
 }
 
 #footer .analytics-note {
