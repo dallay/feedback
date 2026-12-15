@@ -183,7 +183,7 @@ jobs:
         if: >-
             !cancelled() && needs.image-smoke.result == 'success' &&
             (github.event_name == 'pull_request' || needs.verify-release.outputs.publication_enabled == 'true')
-        runs-on: ubuntu-24.04
+        runs-on: ubuntu-26.04
         timeout-minutes: 15
         outputs:
             digest: ${{ steps.assemble.outputs.digest }}
