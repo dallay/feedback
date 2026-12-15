@@ -21,6 +21,10 @@
       </form>
       <p id="beta-privacy" hidden>The form stores your email to review this request. It does not create an account or send an invitation.</p>
       <p id="beta-status" class="beta-status" role="status" aria-live="polite"></p>
+      <div id="beta-confirmation" class="beta-confirmation" hidden>
+        <h3 id="beta-confirmation-title" tabindex="-1" aria-describedby="beta-confirmation-detail">Request received</h3>
+        <p id="beta-confirmation-detail">You’re on the waitlist. We’ll email you if a spot opens.</p>
+      </div>
     </div>
   </div>
 </section>
@@ -32,10 +36,23 @@
   const betaStatus = document.querySelector<HTMLElement>("#beta-status");
   const betaPreviewNote = document.querySelector<HTMLElement>("#beta-preview-note");
   const betaButton = betaForm?.querySelector<HTMLButtonElement>("button");
+  const betaEmail = document.querySelector<HTMLInputElement>("#beta-email");
+  const betaConfirmation = document.querySelector<HTMLElement>("#beta-confirmation");
+  const betaConfirmationTitle = document.querySelector<HTMLElement>("#beta-confirmation-title");
   const betaEndpoint = "/api/beta-waitlist";
   const publicLandingOrigin = "https://feedback.profiletailors.com";
 
-  if (betaUnavailable && betaPrivacy && betaForm && betaStatus && betaPreviewNote && betaButton) {
+  if (betaUnavailable && betaPrivacy && betaForm && betaStatus && betaPreviewNote && betaButton && betaEmail && betaConfirmation && betaConfirmationTitle) {
+    for (const link of document.querySelectorAll<HTMLAnchorElement>('a[href="#private-beta"]')) {
+      link.addEventListener("click", (event) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        requestAnimationFrame(() => {
+          if (!betaConfirmation.hidden) betaConfirmationTitle.focus({ preventScroll: true });
+          else if (!betaForm.hidden) betaEmail.focus({ preventScroll: true });
+        });
+      });
+    }
+
     const showForm = (isPreview: boolean) => {
       betaForm.hidden = false;
       betaPrivacy.hidden = isPreview;
@@ -64,8 +81,12 @@
             body: new URLSearchParams({ email }),
           });
           if (response.status === 204) {
+            betaConfirmation.hidden = false;
+            betaForm.hidden = true;
+            betaPrivacy.hidden = true;
+            betaStatus.hidden = true;
             betaForm.reset();
-            betaStatus.textContent = "Request received. We’ll email you if a spot opens.";
+            betaConfirmationTitle.focus({ preventScroll: true });
           } else if (response.status === 429) {
             betaStatus.textContent = "Too many requests. Please try again later.";
           } else {
@@ -74,7 +95,7 @@
         } catch {
           betaStatus.textContent = "Could not connect. Try again when you’re back online.";
         } finally {
-          betaButton.disabled = false;
+          betaButton.disabled = !betaConfirmation.hidden;
         }
       });
     } else {

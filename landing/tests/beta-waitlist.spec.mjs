@@ -60,6 +60,7 @@ test("private beta offers alternatives when unavailable and accepts email when r
 }, testInfo) => {
   let available = false;
   let registered;
+  let submissions = 0;
   // Serve the production build on its canonical origin without touching production.
   await page.route(`${canonicalOrigin}/**`, async (route) => {
     const { pathname, search } = new URL(route.request().url());
@@ -71,8 +72,9 @@ test("private beta offers alternatives when unavailable and accepts email when r
       return;
     }
     if (route.request().method() === "POST") {
+      submissions += 1;
       registered = new URLSearchParams(route.request().postData()).get("email");
-      await route.fulfill({ status: 204 });
+      await route.fulfill({ status: submissions === 1 ? 503 : 204 });
       return;
     }
     await route.fulfill({ status: available ? 204 : 503 });
@@ -103,13 +105,25 @@ test("private beta offers alternatives when unavailable and accepts email when r
   const email = page.getByLabel("Email address");
   await expect(email).toBeVisible();
   await expect(fallback).toBeHidden();
+  await page.locator(".hero a[href='#private-beta']").click();
+  await expect(email).toBeFocused();
   const urlBeforeSubmission = page.url();
   await email.fill("tester@example.test");
   await page.getByRole("button", { name: "Request beta access" }).click();
-  await expect(page.locator("#beta-status")).toContainText("Request received");
+  await expect(page.locator("#beta-status")).toContainText(
+    "Could not save your request",
+  );
+  await expect(email).toHaveValue("tester@example.test");
+  await page.getByRole("button", { name: "Request beta access" }).click();
+  const confirmation = page.getByRole("heading", { name: "Request received" });
+  await expect(confirmation).toBeVisible();
+  await expect(confirmation).toBeFocused();
   expect(registered).toBe("tester@example.test");
   await expect(page).toHaveURL(urlBeforeSubmission);
-  await expect(email).toHaveValue("");
+  await expect(email).toBeHidden();
+  await page.locator(".hero a[href='#private-beta']").click();
+  await expect(confirmation).toBeFocused();
+  expect(submissions).toBe(2);
   await testInfo.attach("After: request confirmation", {
     body: await page.screenshot(),
     contentType: "image/png",
