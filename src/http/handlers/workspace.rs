@@ -1,5 +1,4 @@
 use laravel::auth::Authenticated;
-use laravel::db::{self, Builder, FromRow, col};
 use laravel::http::{Middleware, Next, Redirect, Request, Response};
 use laravel::inertia::{self, Page, props};
 use laravel::validation::Valid;
@@ -14,7 +13,9 @@ use crate::models::{Project, User};
 use crate::services::workspaces::LaravelWorkspaceProvisioning;
 use crate::workspace_provisioning::{
     application::{Creation, WorkspaceProvisioningStore},
-    domain::{InvalidDraft, WorkspaceDraft, valid_slug},
+    domain::{InvalidDraft, WorkspaceDraft},
+    laravel_membership::LaravelMembershipReader,
+    membership::{self, Membership},
 };
 
 #[derive(Deserialize)]
@@ -50,15 +51,9 @@ pub(crate) struct DuplicateFeedbackParams {
     pub(super) related_feedback_id: u64,
 }
 
-#[derive(FromRow, Serialize)]
-pub(super) struct PrivateWorkspace {
-    #[serde(skip)]
-    id: u64,
-    #[serde(skip)]
-    role: String,
-    slug: String,
-    name: String,
-}
+#[derive(Serialize)]
+#[serde(transparent)]
+pub(super) struct PrivateWorkspace(Membership);
 
 pub(crate) async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     let workspaces = PrivateWorkspace::listed(user.id).await?;
@@ -66,8 +61,8 @@ pub(crate) async fn index(Authenticated(user): Authenticated<User>) -> laravel::
     let invitation_workspaces = if crate::config::invitations::enabled() {
         workspaces
             .iter()
-            .filter(|workspace| workspace.role == "owner")
-            .map(|workspace| workspace.slug.as_str())
+            .filter(|workspace| workspace.is_owner())
+            .map(|workspace| workspace.0.slug.as_str())
             .collect::<Vec<_>>()
     } else {
         Vec::new()
@@ -91,69 +86,35 @@ fn share_navigation(user: &User, active: Option<&PrivateWorkspace>, items: &[Pri
 }
 
 impl PrivateWorkspace {
-    fn memberships(user_id: u64) -> Builder {
-        db::table("workspace_memberships")
-            .join(
-                "workspaces",
-                col("workspace_memberships.workspace_id").eq(col("workspaces.id")),
-            )
-            .select([
-                col("workspaces.id").alias("id"),
-                col("workspace_memberships.role").alias("role"),
-                col("workspaces.slug").alias("slug"),
-                col("workspaces.name").alias("name"),
-            ])
-            .filter(col("workspace_memberships.user_id").eq(user_id))
-            .order_by(col("workspaces.name").asc())
-            .order_by(col("workspaces.slug").asc())
-    }
-
     async fn listed(user_id: u64) -> laravel::Result<Vec<Self>> {
-        let mut workspaces = Self::memberships(user_id).get::<Self>().await?;
-        workspaces.retain(|workspace| valid_slug(&workspace.slug));
-        Ok(workspaces)
+        Ok(membership::visible(&LaravelMembershipReader, user_id)
+            .await?
+            .into_iter()
+            .map(Self)
+            .collect())
     }
 
     pub(super) async fn remembered_path(user_id: u64, slug: &str) -> laravel::Result<Option<String>> {
-        if !valid_slug(slug) {
-            return Ok(None);
-        }
-        let workspace = Self::memberships(user_id)
-            .filter(col("workspaces.slug").eq(slug))
-            .first::<Self>()
-            .await?;
-        Ok(workspace.map(|workspace| format!("/w/{}/dashboard", workspace.slug)))
+        Ok(membership::select(&LaravelMembershipReader, user_id, Some(slug))
+            .await?
+            .map(|workspace| format!("/w/{}/dashboard", workspace.slug)))
     }
 
     pub(super) async fn has_multiple(user_id: u64) -> laravel::Result<bool> {
-        Ok(Self::memberships(user_id).limit(2).get::<Self>().await?.len() > 1)
+        membership::multiple(&LaravelMembershipReader, user_id).await
     }
 
-    /// The URL identifies a workspace, never grants membership. Legacy URLs are supported only
-    /// when a sole membership can be resolved without guessing.
+    /// The URL identifies a workspace, never grants membership.
     pub(super) async fn for_request(user_id: u64, slug: Option<&str>) -> laravel::Result<Self> {
-        let query = Self::memberships(user_id);
-        if let Some(slug) = slug {
-            if !valid_slug(slug) {
-                return Err(laravel::abort(404));
-            }
-            return query
-                .filter(col("workspaces.slug").eq(slug))
-                .first::<Self>()
-                .await?
-                .ok_or_else(|| laravel::abort(404));
-        }
-
-        let mut memberships = query.limit(2).get::<Self>().await?.into_iter();
-        match (memberships.next(), memberships.next()) {
-            (Some(workspace), None) => Ok(workspace),
-            _ => Err(laravel::abort(404)),
-        }
+        membership::select(&LaravelMembershipReader, user_id, slug)
+            .await?
+            .map(Self)
+            .ok_or_else(|| laravel::abort(404))
     }
 
     fn base(&self, slug: Option<&str>) -> String {
         if slug.is_some() {
-            format!("/w/{}", self.slug)
+            format!("/w/{}", self.0.slug)
         } else {
             String::new()
         }
@@ -169,8 +130,8 @@ impl PrivateWorkspace {
     }
 
     pub(super) fn owner_workspace_id(&self) -> laravel::Result<u64> {
-        if self.role == "owner" {
-            Ok(self.id)
+        if self.is_owner() {
+            Ok(self.0.id)
         } else {
             Err(laravel::abort(404))
         }
@@ -178,11 +139,11 @@ impl PrivateWorkspace {
 
     /// Only available after resolving a membership from the authenticated account.
     pub(super) fn verified_id(&self) -> u64 {
-        self.id
+        self.0.id
     }
 
     pub(super) fn is_owner(&self) -> bool {
-        self.role == "owner"
+        self.0.is_owner()
     }
 
     /// Run workspace data access on a transaction bound to this verified membership.
@@ -190,11 +151,11 @@ impl PrivateWorkspace {
         &self,
         operation: impl AsyncFnOnce() -> laravel::Result<T>,
     ) -> laravel::Result<T> {
-        postgres_workspace::transaction(self.id, operation).await
+        postgres_workspace::transaction(self.0.id, operation).await
     }
 
     pub(super) async fn project(&self, project_id: u64) -> laravel::Result<Project> {
-        Project::first_where(Project::id.eq(project_id) & Project::workspace_id.eq(Some(self.id)))
+        Project::first_where(Project::id.eq(project_id) & Project::workspace_id.eq(Some(self.0.id)))
             .await?
             .ok_or_else(|| laravel::abort(404))
     }
