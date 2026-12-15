@@ -1,5 +1,59 @@
 # Changelog
 
+## [0.10.0](https://github.com/dallay/feedback/compare/v0.9.0...v0.10.0) (2026-12-15)
+
+
+### Features
+
+* **beta:** add a private waitlist operations panel ([c00b7f7](https://github.com/dallay/feedback/commit/c00b7f75cb54a0a266c47cf390247e9abce9c7c0))
+* **landing:** embed the beta waitlist independently ([6d61832](https://github.com/dallay/feedback/commit/6d618326cf9217e3588313039926285ab5b4aa17))
+* **webmcp:** add safe registry and Origin Trial opt-in ([f1bea9c](https://github.com/dallay/feedback/commit/f1bea9c102b859525bcf02302c247dbffc410d13))
+* **webmcp:** add tools for open feedback management ([9181ad5](https://github.com/dallay/feedback/commit/9181ad5d2b7650b25ad2b24be545e6c1abf2a4fb))
+* **webmcp:** add tools for open feedback management ([5b86f14](https://github.com/dallay/feedback/commit/5b86f14719ca8a7ffe1d197df612d6f14c6399be))
+* **webmcp:** enable authorized widget form filling ([e5916be](https://github.com/dallay/feedback/commit/e5916be5d2ae29bf3f43a03679ec8c79aa98f3ba))
+* **webmcp:** expose authorized widget form filling ([db9df1a](https://github.com/dallay/feedback/commit/db9df1a475663eee1aaaef53c5f96bd14d0a17d7))
+* **webmcp:** expose authorized widget form filling ([9bb98d2](https://github.com/dallay/feedback/commit/9bb98d222174f95123adcff9f4c498167f508555))
+* **webmcp:** manage open feedback with private tools ([fdbafe5](https://github.com/dallay/feedback/commit/fdbafe5ecf6e4e44543a0e482bd22a713a838ae4))
+* **widget:** verify feedback submissions with Turnstile ([3c05f5a](https://github.com/dallay/feedback/commit/3c05f5acf937b7a0cb9abe60b08f3859ede63b1c))
+* **widget:** verify feedback submissions with Turnstile ([221107d](https://github.com/dallay/feedback/commit/221107db4ab43b53a92e0fdf77f4eaf7c1aaaf43))
+
+
+### Bug Fixes
+
+* **beta:** reconcile invitation retries and keep the latest search ([cd6af5b](https://github.com/dallay/feedback/commit/cd6af5bead606b85d2efa62b71ec5b953d628412))
+* **landing:** separate the beta waitlist from site feedback ([cf47b29](https://github.com/dallay/feedback/commit/cf47b296f3eaa68a2d8b70ffcc71a894c7691d2e))
+* **landing:** separate the beta waitlist from site feedback ([22de2e8](https://github.com/dallay/feedback/commit/22de2e86248faf7475c36023c099c226929bae55))
+* **webmcp:** accept the abort signal in tool execution options ([c54528e](https://github.com/dallay/feedback/commit/c54528e062001623aa06f45ecde8d4fef3c9fd36))
+* **widget:** preserve the verified submission during the challenge ([45601fd](https://github.com/dallay/feedback/commit/45601fda54d769f57382fb79ee5f62fb70d55361))
+* **widget:** wait for Turnstile’s explicit initialization ([a1d794a](https://github.com/dallay/feedback/commit/a1d794a343fd22d81dcdeb15140a0b76a1530629))
+
+
+### Documentation
+
+* feature the Margindrop product demo ([723a46c](https://github.com/dallay/feedback/commit/723a46cbcd60e894dcf9c5c7ab9e9c7117245882))
+
+
+### Code Refactoring
+
+* **beta:** use named locale entries for waitlist messages ([93f8257](https://github.com/dallay/feedback/commit/93f825759a396c8973b262b36cadddba4d6dd327))
+
+
+### Tests
+
+* **webmcp:** cover registry and default-off trial in CI ([0aa0608](https://github.com/dallay/feedback/commit/0aa06081d7ae2dbf0357979dd44259a16b7f42c8))
+* **webmcp:** isolate private E2E rate limit ([e4e5a81](https://github.com/dallay/feedback/commit/e4e5a8163c6eac61142d312fe40aef9b537e608e))
+* **webmcp:** isolate private tool E2E coverage ([782be2d](https://github.com/dallay/feedback/commit/782be2d06deeaaa4fd06366bce9dcb4a08a83ab5))
+* **webmcp:** verify tools in browser E2E ([4a2a244](https://github.com/dallay/feedback/commit/4a2a244266ee747d33c56f3792914ae880d1f3c1))
+* **webmcp:** verify tools in native Chrome ([8fda532](https://github.com/dallay/feedback/commit/8fda5320ebdb7bd86411e13d8d2e18c13008cdfc))
+
+
+### Chores
+
+* **deploy:** promote Margindrop v0.9.0 ([3508f0a](https://github.com/dallay/feedback/commit/3508f0ac5deb49813f3ca6d5d338a80bbd01cae9))
+* **deploy:** promote Margindrop v0.9.0 ([19a6bae](https://github.com/dallay/feedback/commit/19a6bae967a998a2eb096bddb480c0a88fd35d8d))
+* **deps:** update dependency ubuntu to v26 ([04362c2](https://github.com/dallay/feedback/commit/04362c224d296df0e4e35ed5fbe5bcbc7caa6842))
+* **deps:** update pnpm to v12.28.0 ([af2f93a](https://github.com/dallay/feedback/commit/af2f93a4f360d795ecd1afa684783426a46ed97a))
+
 ## [0.9.0](https://github.com/dallay/feedback/compare/v0.8.1...v0.9.0) (2026-12-15)
 
 
