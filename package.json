@@ -14,6 +14,7 @@
         "build:ssr": "vp build && vp build --ssr",
         "ssr": "node bootstrap/ssr/app.js",
         "test:e2e": "playwright test",
+        "test:e2e:webmcp": "E2E_NATIVE_CHROME=1 playwright test e2e/webmcp-native.spec.js",
         "test": "node --test resources/js/theme.test.ts resources/js/tours/owner-tour.test.ts resources/js/widget/*.test.ts resources/js/pages/Feedback/reply-submission.test.ts resources/js/webmcp/*.test.ts",
         "test:coverage": "node -e \"require('node:fs').mkdirSync('coverage', { recursive: true })\" && node --test --experimental-test-coverage --test-reporter=spec --test-reporter=lcov --test-reporter-destination=stdout --test-reporter-destination=coverage/frontend.lcov resources/js/theme.test.ts resources/js/widget/*.test.ts resources/js/pages/Feedback/reply-submission.test.ts resources/js/webmcp/*.test.ts",
         "types:check": "vue-tsc --noEmit",
