@@ -29,6 +29,40 @@ async fn owner_can_allow_an_exact_website_origin(app: Application) -> laravel::R
 }
 
 #[laravel::test]
+async fn allowing_an_origin_twice_is_a_noop_and_unknown_projects_stay_not_found(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
+    let path = format!("/projects/{}", project.id);
+    let origin = "https://idempotent.example";
+
+    for _ in 0..2 {
+        app.post(format!("{path}/origins"))
+            .acting_as(&owner)
+            .from(&path)
+            .form([("origin", origin)])
+            .await
+            .assert_redirect();
+    }
+    assert_eq!(
+        ProjectOrigin::query()
+            .filter(ProjectOrigin::project_id.eq(project.id) & ProjectOrigin::origin.eq(origin))
+            .count()
+            .await?,
+        1
+    );
+
+    app.post(format!("/projects/{}/origins", i64::MAX))
+        .acting_as(&owner)
+        .from(&path)
+        .form([("origin", "https://idempotent.example/path")])
+        .await
+        .assert_not_found();
+    Ok(())
+}
+
+#[laravel::test]
 async fn owner_cannot_allow_a_website_url_with_a_path(app: Application) -> laravel::Result<()> {
     let owner = app::testing::legacy_owner().await?;
     let project = app::testing::legacy_project().await?;
