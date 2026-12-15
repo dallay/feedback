@@ -1,0 +1,76 @@
+---
+import BetaWaitlist from "../../components/BetaWaitlist.astro";
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Request Margindrop beta access</title>
+  </head>
+  <body>
+    <main>
+      <BetaWaitlist embedded />
+    </main>
+  </body>
+</html>
+
+<style is:global>
+  :root {
+    color-scheme: light;
+    font: 1rem/1.5 system-ui, sans-serif;
+    color: #1b2c25;
+    background: #fffdf6;
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  main {
+    max-inline-size: 41rem;
+    margin-inline: auto;
+    padding: clamp(0.75rem, 3vw, 1.75rem);
+  }
+  .beta-panel {
+    border: 1px solid #879488;
+    border-radius: 0.75rem;
+    padding: clamp(0.875rem, 3vw, 1.5rem);
+    background: #f3f5e9;
+  }
+  h1, h3 { margin: 0; line-height: 1.2; }
+  h1 { font-size: clamp(1.25rem, 5vw, 1.75rem); }
+  p { margin-block: 0.5rem; }
+  .beta-label { color: #3e5a48; }
+  .beta-form:not([hidden]) {
+    margin-top: 1rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 0.625rem;
+  }
+  .beta-field { display: grid; flex: 1 1 12rem; min-inline-size: 0; gap: 0.25rem; }
+  label, button { font-weight: 650; }
+  input, button {
+    border: 1px solid #5c6e60;
+    border-radius: 0.5rem;
+    color: inherit;
+    min-block-size: 2.75rem;
+    padding: 0.5rem 0.75rem;
+    font: inherit;
+  }
+  input { background: #fff; inline-size: 100%; }
+  button { background: #dbf476; font-weight: 650; }
+  button:disabled { opacity: 0.7; }
+  :focus-visible { outline: 2px solid #244c31; outline-offset: 3px; }
+  a { color: #285435; }
+  .beta-status:not(:empty) { color: #8c2525; }
+  #beta-privacy { color: #3e5a48; font-size: 0.875rem; }
+  .beta-confirmation {
+    margin-top: 1rem;
+    border-inline-start: 0.25rem solid #486b44;
+    border-radius: 0.25rem;
+    background: #e8efd9;
+    padding: 0.75rem;
+  }
+  .beta-confirmation p { margin-block-end: 0; }
+</style>
