@@ -1,0 +1,103 @@
+envVarGroups:
+  - name: margindrop-runtime
+    envVars:
+      - key: APP_NAME
+        value: Margindrop
+      - key: APP_ENV
+        value: production
+      - key: APP_DEBUG
+        value: "false"
+      - key: DB_CONNECTION
+        value: postgres
+      - key: SESSION_DRIVER
+        value: database
+      - key: CACHE_STORE
+        value: database
+      - key: QUEUE_CONNECTION
+        value: database
+      - key: MAIL_MAILER
+        value: log
+
+services:
+  - type: web
+    name: margindrop-web
+    runtime: image
+    image:
+      url: ghcr.io/dallay/feedback:0.6.0@sha256:5dd5c306b0e5c478a913b028d7748ab13df27b5c8c8f5b6cb82228da8af3015d
+    region: frankfurt
+    plan: 0.5c-512mb
+    healthCheckPath: /up
+    preDeployCommand: /usr/local/bin/feedback migrate
+    envVarGroups:
+      - margindrop-runtime
+    envVars:
+      - key: APP_KEY
+        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: margindrop-db
+          property: connectionString
+      - key: APP_URL
+        fromService:
+          name: margindrop-web
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+
+  - type: worker
+    name: margindrop-worker
+    runtime: image
+    image:
+      url: ghcr.io/dallay/feedback:0.6.0@sha256:5dd5c306b0e5c478a913b028d7748ab13df27b5c8c8f5b6cb82228da8af3015d
+    region: frankfurt
+    plan: 0.5c-512mb
+    dockerCommand: /usr/local/bin/feedback queue:work --concurrency 1
+    envVarGroups:
+      - margindrop-runtime
+    envVars:
+      - key: APP_KEY
+        fromService:
+          name: margindrop-web
+          type: web
+          envVarKey: APP_KEY
+      - key: DATABASE_URL
+        fromDatabase:
+          name: margindrop-db
+          property: connectionString
+      - key: APP_URL
+        fromService:
+          name: margindrop-web
+          type: web
+          envVarKey: APP_URL
+
+  - type: worker
+    name: margindrop-scheduler
+    runtime: image
+    image:
+      url: ghcr.io/dallay/feedback:0.6.0@sha256:5dd5c306b0e5c478a913b028d7748ab13df27b5c8c8f5b6cb82228da8af3015d
+    region: frankfurt
+    plan: 0.5c-512mb
+    dockerCommand: /usr/local/bin/feedback schedule:work
+    envVarGroups:
+      - margindrop-runtime
+    envVars:
+      - key: APP_KEY
+        fromService:
+          name: margindrop-web
+          type: web
+          envVarKey: APP_KEY
+      - key: DATABASE_URL
+        fromDatabase:
+          name: margindrop-db
+          property: connectionString
+      - key: APP_URL
+        fromService:
+          name: margindrop-web
+          type: web
+          envVarKey: APP_URL
+
+databases:
+  - name: margindrop-db
+    databaseName: margindrop
+    user: margindrop
+    plan: 0.1c-256mb
+    region: frankfurt
