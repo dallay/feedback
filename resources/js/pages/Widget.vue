@@ -370,6 +370,15 @@ async function submit(): Promise<void> {
     requestError.value = '';
     successMessage.value = '';
 
+    // Capture the validated values before an interactive challenge can yield to further edits.
+    const submission = {
+        message: message.value,
+        email: email.value.trim() || undefined,
+        category: selectedCategory.value,
+        replyConsent: replyConsent.value,
+        reproductionContext: includeReproductionContext.value ? (reproductionContext.value ?? undefined) : undefined,
+    };
+
     let turnstileToken: string | undefined;
     if (props.turnstileSiteKey) {
         try {
@@ -387,14 +396,8 @@ async function submit(): Promise<void> {
     window.parent.postMessage(
         {
             type: 'feedback:submit',
+            ...submission,
             turnstileToken,
-            message: message.value,
-            email: email.value.trim() || undefined,
-            category: selectedCategory.value,
-            replyConsent: replyConsent.value,
-            reproductionContext: includeReproductionContext.value
-                ? (reproductionContext.value ?? undefined)
-                : undefined,
         },
         targetOrigin,
     );

@@ -150,11 +150,14 @@ rate limits still apply. The challenge receives no feedback text, email, or page
 
 Web replicas need DNS and outbound HTTPS to `challenges.cloudflare.com`. Before enabling
 on the production Swarm, provision controlled egress for both web replicas (their default
-overlay is internal), configure matching keys on both, and validate on staging. If a reverse
-proxy defines additional CSP directives, allow `https://challenges.cloudflare.com` in the
-iframe response's `script-src` and `frame-src`. Never publish the secret or add the dummy test
-keys to production. Update the image on all replicas before enabling verification to allow
-the new loader to replace cached copies.
+overlay is internal) and validate on staging. If a reverse proxy defines additional CSP
+directives, allow `https://challenges.cloudflare.com` in the iframe response's
+`script-src` and `frame-src`. Never publish the secret or add the dummy test keys to production.
+
+First deploy the new image to all web replicas with verification off. Once the last replica
+serves the updated loader, wait at least 300 seconds (or the configured edge cache lifetime
+if longer) before enabling the keys on all replicas. Anyone with an embedding page already
+open must reload it after that wait to fetch the new loader before submitting.
 
 See [Cloudflare's server-side validation guide](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/).
 

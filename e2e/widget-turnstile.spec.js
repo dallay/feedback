@@ -29,7 +29,12 @@ test('verification runs on submit and a failed challenge keeps the draft', async
                     execute: () => {
                         attempts += 1;
                         if (attempts === 1) options['error-callback']();
-                        else options.callback('browser-fixture-proof');
+                        else {
+                            document.body.dataset.fixtureVerification = 'waiting';
+                            window.addEventListener('fixture:verified', () => options.callback('browser-fixture-proof'), {
+                                once: true,
+                            });
+                        }
                     },
                     remove: () => {},
                 };
@@ -77,6 +82,11 @@ test('verification runs on submit and a failed challenge keeps the draft', async
     await iframe.screenshot({ path: `${evidencePath}/02-verification-retry.png` });
 
     await widget.getByRole('button', { name: 'Send feedback' }).click();
+    const iframeBody = widget.locator('body');
+    await expect(iframeBody).toHaveAttribute('data-fixture-verification', 'waiting');
+    // Editing a draft while verification is pending must not change the in-flight submission.
+    await widget.getByLabel('Message').fill('');
+    await iframeBody.evaluate(() => window.dispatchEvent(new Event('fixture:verified')));
     await expect(widget.getByRole('status')).toContainText('Feedback received.');
     expect(challengePosts).toBe(1);
     expect(scriptLoads).toBe(1);
