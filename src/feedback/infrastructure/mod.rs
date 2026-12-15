@@ -7,4 +7,5 @@ pub(crate) mod laravel_feedback_intake;
 pub(crate) mod laravel_feedback_status;
 pub(crate) mod laravel_reply_delivery;
 pub(crate) mod laravel_reply_scheduling;
+pub(crate) mod laravel_widget_configuration;
 pub(crate) mod postgres_workspace;

@@ -62,7 +62,22 @@ for endpoint, next_endpoint, port in (
     if re.search(r"::(?:query|first_where)\s*\(|\.transaction|\binbox_page\s*\(", body):
         violations.append(f"project {endpoint} must not implement database reads")
 
-for folder in ("feedback/domain", "feedback/application", "projects/application"):
+for endpoint, next_endpoint, use_case in (
+    ("store", "update_appearance", "create_project"),
+    ("store_origin", "destroy_origin", "allow_origin"),
+    ("destroy_origin", "is_hex_color", "revoke_origin"),
+):
+    body = projects.split(f"pub(crate) async fn {endpoint}(", 1)[1]
+    if next_endpoint == "is_hex_color":
+        body = body.split("\nfn is_hex_color(", 1)[0]
+    else:
+        body = body.split(f"\npub(crate) async fn {next_endpoint}(", 1)[0]
+    if not re.search(rf"\b{use_case}\s*\(", body):
+        violations.append(f"project {endpoint} must delegate its writes")
+    if re.search(r"::(?:query|first_where)\s*\(|\.transaction|\.delete\s*\(|\bcreate!|\bupdate!", body):
+        violations.append(f"project {endpoint} must not implement database writes")
+
+for folder in ("feedback/domain", "feedback/application", "projects/application", "projects/domain"):
     for path in sorted((src / folder).rglob("*.rs")):
         if re.search(r"\blaravel::|\bsqlx::|\binfrastructure::|\bcrate::models\b", path.read_text()):
             violations.append(f"{path.relative_to(ROOT)} depends on infrastructure")

@@ -1,15 +1,16 @@
 use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
-use laravel::model::{create, update};
+use laravel::model::update;
 use laravel::prelude::*;
 use serde_json::json;
-use url::Url;
 
 use super::webhooks::WebhookSecretFlash;
 use super::workspace::{OriginParams, PrivateWorkspace, ProjectParams, WorkspaceParams};
 use crate::feedback::application::load_dashboard::InboxFilters;
-use crate::models::{Project, ProjectOrigin, User};
+use crate::models::User;
+use crate::projects::application::manage_origins::{OriginWrite, allow_origin, create_project, revoke_origin};
 use crate::projects::application::read_project::{DeliveryHistory, load_project_detail};
+use crate::projects::infrastructure::laravel_project_origins::LaravelProjectOrigins;
 use crate::projects::infrastructure::laravel_project_reads::{LaravelProjectReads, LaravelProjectSnapshot};
 
 #[laravel::query]
@@ -72,28 +73,10 @@ pub(crate) async fn store(
     Valid(form): Valid<StoreProject>,
 ) -> laravel::Result<Redirect> {
     let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
-    let workspace_id = workspace.owner_workspace_id()?;
-    let Some(origin) = exact_http_origin(&form.origin) else {
-        laravel::validation::invalid!(origin => "Enter an exact HTTP or HTTPS origin without a path.");
+    let store = LaravelProjectOrigins {
+        workspace_id: workspace.owner_workspace_id()?,
     };
-
-    let project_id = workspace
-        .transaction_with_attempts(3, async || {
-            let project = create!(Project {
-                name: &form.name,
-                workspace_id: Some(workspace_id)
-            })
-            .await?;
-            create!(ProjectOrigin {
-                project_id: project.id,
-                workspace_id: Some(workspace_id),
-                origin: &origin,
-            })
-            .await?;
-
-            Ok(project.id)
-        })
-        .await?;
+    let project_id = origin_write_id(create_project(&store, &form.name, &form.origin).await?)?;
 
     Ok(Redirect::to(
         workspace.project_url(params.workspace.as_deref(), project_id),
@@ -260,30 +243,10 @@ pub(crate) async fn store_origin(
     Valid(form): Valid<StoreOrigin>,
 ) -> laravel::Result<Redirect> {
     let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
-    let workspace_id = workspace.owner_workspace_id()?;
-    let project_id = workspace
-        .transaction(async || {
-            let project = workspace.project(params.project_id).await?;
-            let Some(origin) = exact_http_origin(&form.origin) else {
-                laravel::validation::invalid!(origin => "Enter an exact HTTP or HTTPS origin without a path.");
-            };
-
-            let existing = ProjectOrigin::first_where(
-                ProjectOrigin::project_id.eq(project.id) & ProjectOrigin::origin.eq(origin.as_str()),
-            )
-            .await?;
-
-            if existing.is_none() {
-                create!(ProjectOrigin {
-                    project_id: project.id,
-                    workspace_id: Some(workspace_id),
-                    origin: &origin,
-                })
-                .await?;
-            }
-            Ok(project.id)
-        })
-        .await?;
+    let store = LaravelProjectOrigins {
+        workspace_id: workspace.owner_workspace_id()?,
+    };
+    let project_id = origin_write_id(allow_origin(&store, params.project_id, &form.origin).await?)?;
 
     Ok(Redirect::to(
         workspace.project_url(params.workspace.as_deref(), project_id),
@@ -295,43 +258,21 @@ pub(crate) async fn destroy_origin(
     Params(params): Params<OriginParams>,
 ) -> laravel::Result<Redirect> {
     let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
-    workspace.owner_workspace_id()?;
-    let project_id = workspace
-        .transaction(async || {
-            let project = workspace.project(params.project_id).await?;
-            let origin = ProjectOrigin::first_where(
-                ProjectOrigin::id.eq(params.origin_id) & ProjectOrigin::project_id.eq(project.id),
-            )
-            .await?
-            .ok_or_else(|| laravel::abort(404))?;
-
-            origin.delete().await?;
-            Ok(project.id)
-        })
-        .await?;
+    let store = LaravelProjectOrigins {
+        workspace_id: workspace.owner_workspace_id()?,
+    };
+    let project_id = revoke_origin(&store, params.project_id, params.origin_id).await?;
 
     Ok(Redirect::to(
         workspace.project_url(params.workspace.as_deref(), project_id),
     ))
 }
 
-fn exact_http_origin(value: &str) -> Option<String> {
-    let url = Url::parse(value).ok()?;
-
-    if !matches!(url.scheme(), "http" | "https")
-        || url.host_str().is_none()
-        || url.host_str().is_some_and(|host| host.contains('*'))
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.path() != "/"
-        || url.query().is_some()
-        || url.fragment().is_some()
-    {
-        return None;
-    }
-
-    let origin = url.origin().ascii_serialization();
-    (origin == value).then_some(origin)
+fn origin_write_id(outcome: OriginWrite) -> laravel::Result<u64> {
+    let OriginWrite::Applied(project_id) = outcome else {
+        laravel::validation::invalid!(origin => "Enter an exact HTTP or HTTPS origin without a path.");
+    };
+    Ok(project_id)
 }
 
 fn is_hex_color(value: &str) -> bool {
