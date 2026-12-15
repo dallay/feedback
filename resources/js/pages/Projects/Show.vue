@@ -25,6 +25,7 @@ import {
 } from '@/types/feedback';
 import { formatDate, t, translateFieldError, type TranslationKey } from '@/i18n';
 import { isFeedbackCategoryFilter } from '@/widget/category';
+import { projectEmbedSnippet } from './embed-snippet';
 import { useWorkspacePath } from '@/workspaces/paths';
 
 const workspacePath = useWorkspacePath();
@@ -80,12 +81,9 @@ watch(
         search.value = selectedSearch;
     },
 );
-const loaderSnippet = computed(() => {
-    const applicationOrigin = typeof window === 'undefined' ? '' : window.location.origin;
-    const closingScriptTag = '</' + 'script>';
-
-    return `<script src="${applicationOrigin}/feedback-loader.js" data-project-id="${props.project.id}" async>${closingScriptTag}`;
-});
+const loaderSnippet = computed(() =>
+    projectEmbedSnippet(typeof window === 'undefined' ? '' : window.location.origin, props.project.id),
+);
 
 function updateOrigin(value: string | number): void {
     originValue.value = String(value);
@@ -250,7 +248,7 @@ function refreshStatus(): void {
                     <CardDescription>{{ t('projectShow.setupDescription') }}</CardDescription>
                 </CardHeader>
                 <CardContent class="flex flex-col gap-8">
-                    <section aria-labelledby="origin-step-title" class="flex flex-col gap-4">
+                    <section id="project-origins" aria-labelledby="origin-step-title" class="flex flex-col gap-4">
                         <div class="flex flex-col gap-1">
                             <h3 id="origin-step-title" class="text-base font-semibold">
                                 {{ t('projectShow.stepAuthorize') }}

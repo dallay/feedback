@@ -32,9 +32,11 @@ test('private WebMCP manages only the open feedback and leaves reply sending und
     }
 
     await page.goto(`${appUrl}/projects`);
-    await page.getByLabel('Project name').fill(`WebMCP private ${randomUUID()}`);
-    await page.getByLabel('Website origin').fill(allowedOrigin);
-    await page.getByRole('button', { name: 'Create project' }).click();
+    await page.getByRole('button', { name: 'New project' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Create a project' });
+    await dialog.getByLabel('Project name').fill(`WebMCP private ${randomUUID()}`);
+    await dialog.getByLabel('Website origin').fill(allowedOrigin);
+    await dialog.getByRole('button', { name: 'Create project' }).click();
     await expect(page).toHaveURL(/\/projects\/\d+$/);
     const projectId = page.url().match(/\/projects\/(\d+)$/)?.[1];
     expect(projectId).toBeTruthy();
