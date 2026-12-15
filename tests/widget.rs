@@ -37,6 +37,31 @@ async fn widget_with_no_allowed_origins_cannot_be_framed(app: Application) -> la
 }
 
 #[laravel::test]
+async fn origin_trial_header_is_absent_by_default(app: Application) {
+    app.get("/login")
+        .await
+        .assert_ok()
+        .assert_header_missing("origin-trial");
+}
+
+#[tokio::test]
+async fn origin_trial_header_is_optional_and_limited_to_html_responses() {
+    let app = app::testing::configure()
+        .with_env("WEBMCP_ORIGIN_TRIAL_TOKEN", "synthetic-origin-trial-token")
+        .create();
+
+    app.get("/login")
+        .await
+        .assert_ok()
+        .assert_header("origin-trial", "synthetic-origin-trial-token");
+
+    app.post("/api/feedback/1")
+        .await
+        .assert_status(403)
+        .assert_header_missing("origin-trial");
+}
+
+#[laravel::test]
 async fn widget_exposes_saved_appearance_without_changing_csp(app: Application) -> laravel::Result<()> {
     let mut project = app::testing::legacy_project().await?;
     let button_label_en = Some("Send feedback".to_owned());

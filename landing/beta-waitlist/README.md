@@ -35,6 +35,33 @@ feedback record and are deleted with it by the database's cascade rules. Before
 deleting a canonical feedback record, review and resolve its duplicate
 references; the canonical link does not cascade automatically.
 
+## Embed the beta form
+
+Embed the form on an approved site without installing the feedback widget.
+The iframe submits only to the same Pages Function as the landing; the parent
+receives no submitted email or completion data. Preview submissions are never
+sent. This does not open registration or send an invitation.
+
+```html
+<iframe
+  src="https://feedback.profiletailors.com/beta/embed/"
+  title="Request Margindrop beta access"
+  sandbox="allow-forms allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+  referrerpolicy="no-referrer"
+  loading="lazy"
+  height="440"
+  style="display: block; width: 100%; border: 0"
+></iframe>
+```
+
+The current HTTPS parent-origin allowlist is configured in
+`landing/public/_headers` under `/beta/embed*`. To authorise another website,
+add its exact HTTPS origin to `frame-ancestors`, deploy through Pages, and check
+that the embed response includes the policy before publishing the snippet.
+If the parent sets `frame-src`, it must also permit
+`https://feedback.profiletailors.com`. Leave `allow-same-origin` enabled so the
+iframe can call the Pages Function on its own origin.
+
 ## Operator panel
 
 Margindrop exposes **Workspaces → Beta waitlist** only to the configured beta
