@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.11.0](https://github.com/dallay/feedback/compare/v0.10.0...v0.11.0) (2026-12-15)
+
+
+### Features
+
+* **app:** compact project management and mobile navigation ([3bd0519](https://github.com/dallay/feedback/commit/3bd05196552ca86c0170d12d9c69a9ccdd45efe2))
+* **app:** show the running version in the account menu ([3cb5716](https://github.com/dallay/feedback/commit/3cb5716ebaf6de411e58c8ad129c3f9333e0a5cb))
+* **app:** show the running version in the account menu ([6894634](https://github.com/dallay/feedback/commit/689463437085ff7d3135d8aa59c0a5033b39c2eb))
+* **inbox:** put feedback ahead of analytics ([b801be3](https://github.com/dallay/feedback/commit/b801be35eb5f8f39ca6a64cfce09dee0277813f6))
+
+
+### Bug Fixes
+
+* **inbox:** label filters and isolate dashboard test evidence ([7a16548](https://github.com/dallay/feedback/commit/7a16548039091aaf572fc3eef11c4a2b7d8921f4))
+
+
+### Tests
+
+* **e2e:** open the project creation dialog in existing journeys ([b8942f3](https://github.com/dallay/feedback/commit/b8942f3089310dd5bfad17f375843ef449c522ff))
+
+
+### Chores
+
+* **deploy:** promote Margindrop v0.10.0 ([0d9fe53](https://github.com/dallay/feedback/commit/0d9fe53d1d1a55ae28eba8b72e835b1e9d13b299))
+* **deploy:** promote Margindrop v0.10.0 ([aa13dfb](https://github.com/dallay/feedback/commit/aa13dfb5e1ebb13f71caad9fa1a4c04caf148385))
+* secure local live preview hook ([945ccb4](https://github.com/dallay/feedback/commit/945ccb4fb7c64231f26acbbf87669b2f278d897d))
+* secure local live preview hook ([5e88de3](https://github.com/dallay/feedback/commit/5e88de3dbfe15f526e177e818a241a8ea7481a3c))
+
 ## [0.10.0](https://github.com/dallay/feedback/compare/v0.9.0...v0.10.0) (2026-12-15)
 
 
