@@ -10,9 +10,11 @@ test('owner can configure a signed webhook and view its signing key only once', 
         await closeTour.click();
     }
     await page.goto(`${appUrl}/projects`);
-    await page.getByLabel('Project name').fill('Webhook settings test');
-    await page.getByLabel('Website origin').fill('https://customer.example');
-    await page.getByRole('button', { name: 'Create project' }).click();
+    await page.getByRole('button', { name: 'New project' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Create a project' });
+    await dialog.getByLabel('Project name').fill('Webhook settings test');
+    await dialog.getByLabel('Website origin').fill('https://customer.example');
+    await dialog.getByRole('button', { name: 'Create project' }).click();
     await expect(page).toHaveURL(/\/projects\/\d+$/);
     const projectId = new URL(page.url()).pathname.split('/').at(-1);
 
@@ -84,9 +86,11 @@ test('owner sees failed delivery states and cannot retry with an inactive webhoo
     await page.addInitScript(() => window.localStorage.setItem('feedback.locale', 'en'));
     await page.goto(`${appUrl}/dashboard`);
     await page.goto(`${appUrl}/projects`);
-    await page.getByLabel('Project name').fill('Empty failed deliveries test');
-    await page.getByLabel('Website origin').fill('https://failed-deliveries.example');
-    await page.getByRole('button', { name: 'Create project' }).click();
+    await page.getByRole('button', { name: 'New project' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Create a project' });
+    await dialog.getByLabel('Project name').fill('Empty failed deliveries test');
+    await dialog.getByLabel('Website origin').fill('https://failed-deliveries.example');
+    await dialog.getByRole('button', { name: 'Create project' }).click();
     await expect(page).toHaveURL(/\/projects\/\d+$/);
     const projectId = Number(new URL(page.url()).pathname.split('/').at(-1));
 
