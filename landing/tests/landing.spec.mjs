@@ -38,7 +38,7 @@ async function ensureConsentMarkup(page) {
   return consent;
 }
 
-test("the header stays compact and reveals navigation only when needed", async ({
+test("the header stays compact and font loading does not shift content", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 412, height: 823 });
@@ -143,7 +143,9 @@ test("sample is keyboard-operable and stays in the browser", async ({
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#try$/);
 
-  const launcher = page.getByRole("button", { name: "Share feedback" });
+  const launcher = page
+    .locator("#try")
+    .getByRole("button", { name: "Share feedback", exact: true });
   await launcher.focus();
   await page.keyboard.press("Enter");
   await expect(launcher).toHaveAttribute("aria-expanded", "true");
@@ -173,7 +175,6 @@ test("sample is keyboard-operable and stays in the browser", async ({
   await expect(result).toBeHidden();
   await expect(launcher).toHaveAttribute("aria-expanded", "false");
   await expect(input).toHaveValue("The save button stays disabled.");
-
   const localOrigin = new URL(page.url()).origin;
   expect(
     requests.filter(([method, url, type], index) => {
@@ -687,6 +688,10 @@ test.describe("without JavaScript", () => {
     await expect(page.locator("#demo-note")).toContainText(
       /nothing is sent or saved/i,
     );
+    await expect(
+      page.locator('#sample-form button[type="submit"]'),
+    ).toBeDisabled();
+    await expect(page.locator(".demo-noscript")).toBeVisible();
     await expect(
       page.getByRole("link", { name: "Read the integration guide" }),
     ).toHaveAttribute("href", /#embed-a-project$/);
