@@ -68,8 +68,23 @@ pub(crate) async fn index(Authenticated(user): Authenticated<User>) -> laravel::
     };
     Ok(inertia::render(
         "Workspaces/Index",
-        props! { workspaces, invitationWorkspaces => invitation_workspaces },
+        props! {
+            workspaces, invitationWorkspaces => invitation_workspaces,
+            canManageBeta => workspace_provisioning::allowed(user.id) && crate::beta_waitlist::pages::enabled(),
+        },
     ))
+}
+
+pub(super) async fn listed_for_beta(user: &User) -> laravel::Result<Vec<serde_json::Value>> {
+    let workspaces = PrivateWorkspace::listed(user.id).await?;
+    share_navigation(user, None, &workspaces)?;
+    Ok(workspaces
+        .iter()
+        .filter(|workspace| workspace.is_owner())
+        .map(
+            |workspace| json!({ "id": workspace.0.id.to_string(), "slug": workspace.0.slug, "name": workspace.0.name }),
+        )
+        .collect())
 }
 
 fn share_navigation(user: &User, active: Option<&PrivateWorkspace>, items: &[PrivateWorkspace]) -> laravel::Result<()> {

@@ -129,6 +129,14 @@ pub(crate) async fn store(
     let Some(address) = InviteAddress::parse(&form.email) else {
         return Ok(error(StatusCode::UNPROCESSABLE_ENTITY, "invalid-email"));
     };
+    queue_for_owner(owner.id, workspace_id, &address).await
+}
+
+pub(super) async fn queue_for_owner(
+    owner_id: u64,
+    workspace_id: u64,
+    address: &InviteAddress,
+) -> laravel::Result<Response> {
     let config = laravel::config();
     if config.queue.default != "database"
         || !matches!(
@@ -138,7 +146,7 @@ pub(crate) async fn store(
     {
         return Ok(error(StatusCode::SERVICE_UNAVAILABLE, "queue-unavailable"));
     }
-    let Some(request) = laravel_adapter::request_delivery(owner.id, workspace_id, &address).await? else {
+    let Some(request) = laravel_adapter::request_delivery(owner_id, workspace_id, address).await? else {
         return Err(laravel::abort(404));
     };
     if let QueueRequest::Enqueue(invitation_id) = request {

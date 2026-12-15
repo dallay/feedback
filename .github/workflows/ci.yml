@@ -107,7 +107,7 @@ jobs:
               run: pnpm run lint:frontend
 
             - name: Lint Playwright test
-              run: pnpm exec vp lint e2e/owner-auth.js e2e/widget-smoke.spec.js e2e/webhook-settings.spec.js playwright.config.js --type-aware --deny-warnings
+              run: pnpm exec vp lint e2e/owner-auth.js e2e/beta-waitlist-admin.spec.js e2e/widget-smoke.spec.js e2e/webhook-settings.spec.js playwright.config.js --type-aware --deny-warnings
 
             - name: Check frontend and E2E formatting
               run: pnpm run format:frontend
@@ -158,6 +158,26 @@ jobs:
                   WIDGET_TURNSTILE_SITE_KEY: synthetic-public-site
                   WIDGET_TURNSTILE_SECRET: synthetic-server-value
               run: pnpm run test:e2e e2e/widget-turnstile.spec.js
+
+            - name: Exercise the beta operator panel with synthetic requests
+              env:
+                  E2E_BETA_WAITLIST_ADMIN: '1'
+                  POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+                  BETA_WAITLIST_ADMIN_TOKEN: synthetic-e2e-capability-not-a-real-token
+                  WORKSPACE_INVITATIONS_ENABLED: 'true'
+              run: |
+                  owner_id="$(docker exec "$POSTGRES_CONTAINER" psql -U postgres -d feedback_test -At -c "SELECT id FROM users WHERE email = 'ci-owner@example.com'")"
+                  [[ "$owner_id" =~ ^[1-9][0-9]*$ ]]
+                  WORKSPACE_CREATOR_USER_ID="$owner_id" pnpm run test:e2e e2e/beta-waitlist-admin.spec.js
+
+            - name: Save beta waitlist panel screenshots
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: beta-waitlist-panel-evidence-${{ github.run_id }}
+                  path: .tmp/waitlist-admin-evidence/*.png
+                  include-hidden-files: true
+                  if-no-files-found: error
+                  retention-days: 7
 
             - name: Save widget verification screenshots
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

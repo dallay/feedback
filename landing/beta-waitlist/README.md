@@ -34,3 +34,37 @@ Feedback notes, replies, status events and webhook deliveries reference the
 feedback record and are deleted with it by the database's cascade rules. Before
 deleting a canonical feedback record, review and resolve its duplicate
 references; the canonical link does not cascade automatically.
+
+## Operator panel
+
+Margindrop exposes **Workspaces → Beta waitlist** only to the configured beta
+operator (`WORKSPACE_CREATOR_USER_ID`) when the panel capability is enabled.
+Inviting also requires the invitations flag and owner access to the chosen
+workspace. An invitation is made only after explicit confirmation. The panel
+reports **Queued** rather than delivery or acceptance; use the destination
+workspace's Invitations screen for those states.
+
+The existing form still writes to the original D1 database. Apply
+`schema.sql` again to create the additive decisions table; existing requests
+stay pending. For a separately approved rollout:
+
+1. Generate a dedicated random capability (for example 32 random bytes encoded
+   as hex). Set `BETA_WAITLIST_ADMIN_TOKEN` on the canonical Cloudflare Pages
+   production project and on both Margindrop web replicas using secret storage.
+   Do not reuse the public form's rate-limit secret or a Cloudflare API token.
+2. Allow the web replicas to reach only the required HTTPS origin
+   `https://feedback.profiletailors.com` through the deployment's controlled
+   egress. The server uses a fixed endpoint and refuses redirects. Do not expose
+   Dokploy, enable unrestricted egress, or put the token in browser settings.
+3. Deploy the verified releases, check the panel opens for the designated
+   operator and returns not found for other accounts. Verify with synthetic
+   requests in an isolated environment before enabling it in production.
+
+A request whose invitation could not finish processing remains retryable for the
+same workspace. Reuse the existing worker's delivery and deduplication
+behavior; never switch a queued request to another workspace to force a resend.
+The panel excludes requests older than 90 days. Continue deleting handled and
+expired requests through the authorized retention process; deletion of a request
+removes its linked decision. Remove the capability to disable the panel without
+interrupting public intake. No raw capability, IP digest, or invitation token is
+returned in the panel.

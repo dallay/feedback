@@ -1,6 +1,7 @@
 import { ref } from 'vue';
 import { dashboardMessages } from './dashboard/messages.ts';
 import { invitationMessages, type InvitationTranslationKey } from './invitations/messages.ts';
+import { betaWaitlistMessages } from './workspaces/beta-waitlist-messages.ts';
 import { workspaceCreationMessages } from './workspaces/creation-messages.ts';
 
 export type Locale = 'en' | 'es';
@@ -19,6 +20,7 @@ const reproductionContextLabels = {
 const pairedMessages = {
     ...dashboardMessages,
     ...workspaceCreationMessages,
+    ...betaWaitlistMessages,
     'workspaces.switch': ['Switch workspace', 'Cambiar de espacio'],
     'nav.account': ['Account menu', 'Menú de cuenta'],
     'workspaces.title': ['Workspaces', 'Espacios de trabajo'],

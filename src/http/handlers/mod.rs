@@ -1,4 +1,5 @@
 pub mod auth;
+pub(crate) mod beta_waitlist;
 pub mod dashboard;
 pub mod feedback;
 pub(crate) mod invitations;

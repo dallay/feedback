@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "include": ["/api/beta-waitlist"],
+  "include": ["/api/beta-waitlist", "/api/beta-waitlist-admin"],
   "exclude": []
 }
