@@ -9,3 +9,5 @@ pub(crate) mod laravel_reply_delivery;
 pub(crate) mod laravel_reply_scheduling;
 pub(crate) mod laravel_widget_configuration;
 pub(crate) mod postgres_workspace;
+
+pub(crate) mod widget_verification;

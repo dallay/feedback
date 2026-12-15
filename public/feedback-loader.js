@@ -223,6 +223,7 @@
         const category = data.category;
         const replyConsent = data.replyConsent;
         const reproductionContext = data.reproductionContext;
+        const turnstileToken = data.turnstileToken;
 
         if (
             data.type !== 'feedback:submit' ||
@@ -232,6 +233,8 @@
             (email !== undefined && email !== null && (typeof email !== 'string' || email.length > 254)) ||
             (category !== undefined && category !== null && !isFeedbackCategory(category)) ||
             (replyConsent !== undefined && replyConsent !== null && typeof replyConsent !== 'boolean') ||
+            (turnstileToken !== undefined &&
+                (typeof turnstileToken !== 'string' || turnstileToken.length > 2048 || turnstileToken.trim() === '')) ||
             (reproductionContext !== undefined &&
                 category === 'bug' &&
                 !isValidReproductionContext(reproductionContext))
@@ -240,6 +243,10 @@
         }
 
         const submission = { message: data.message };
+
+        if (typeof turnstileToken === 'string') {
+            submission.turnstile_token = turnstileToken;
+        }
 
         if (typeof email === 'string' && email.trim() !== '') {
             submission.email = email;

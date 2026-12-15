@@ -130,8 +130,33 @@ The owner must preview and explicitly send each reply. Submissions and status ch
 
 - The project ID is public and is not a credential.
 - The application validates the browser's exact origin and rate-limits submissions. `Origin` checks do not stop non-browser clients from spoofing that header.
+
 - There is no public signup and no default account. The initial owner is created with `cargo run -- owner:provision`.
 - Webhooks include event metadata, identifiers, category, and statuses; they do not include the feedback text, the visitor's email, or replay context.
+
+### Optional spam verification for the widget
+
+Use a **managed Cloudflare Turnstile** widget restricted to the hostname in Margindrop's
+`APP_URL` (the hostname serving the iframe, not the websites embedding it). Set
+`WIDGET_TURNSTILE_SITE_KEY` and inject `WIDGET_TURNSTILE_SECRET` from your deployment's secret
+store into every web replica. Both empty disables verification; setting only one fails closed.
+Self-hosted installations do not need a Cloudflare account unless they enable this feature.
+
+The challenge runs on **Send**, not when reading or opening the panel. Siteverify checks the
+proof, iframe hostname and `widget_feedback` action before feedback is saved. The token is
+not stored with the message. An atomic, expiring SHA-256 digest in the cache prevents reuse;
+use a shared database or Redis cache for multiple web replicas. Origin checks and submission
+rate limits still apply. The challenge receives no feedback text, email, or page context.
+
+Web replicas need DNS and outbound HTTPS to `challenges.cloudflare.com`. Before enabling
+on the production Swarm, provision controlled egress for both web replicas (their default
+overlay is internal), configure matching keys on both, and validate on staging. If a reverse
+proxy defines additional CSP directives, allow `https://challenges.cloudflare.com` in the
+iframe response's `script-src` and `frame-src`. Never publish the secret or add the dummy test
+keys to production. Update the image on all replicas before enabling verification to allow
+the new loader to replace cached copies.
+
+See [Cloudflare's server-side validation guide](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/).
 
 ## Development and tests
 

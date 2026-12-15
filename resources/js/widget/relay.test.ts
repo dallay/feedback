@@ -866,3 +866,19 @@ void test('ignores malformed and oversized messages', async () => {
 
     assert.equal(requestCount, 0);
 });
+
+void test('relays the Turnstile proof in the authorized iframe submission', async () => {
+    const bodies: unknown[] = [];
+    const loader = startLoader(async (_input, init) => {
+        bodies.push(JSON.parse((init as { body: string }).body));
+        return { ok: true, json: async () => ({}) };
+    });
+    const iframe = loader.iframe;
+    assert.ok(iframe);
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: { type: 'feedback:submit', message: 'A helpful comment.', turnstileToken: 'synthetic-proof' },
+    });
+    assert.deepEqual(bodies, [{ message: 'A helpful comment.', turnstile_token: 'synthetic-proof' }]);
+});

@@ -153,6 +153,21 @@ jobs:
             - name: Run cross-origin widget smoke test
               run: pnpm run test:e2e
 
+            - name: Exercise widget verification with a test double
+              env:
+                  WIDGET_TURNSTILE_SITE_KEY: synthetic-public-site
+                  WIDGET_TURNSTILE_SECRET: synthetic-server-value
+              run: pnpm run test:e2e e2e/widget-turnstile.spec.js
+
+            - name: Save widget verification screenshots
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: widget-verification-evidence-${{ github.run_id }}
+                  path: .tmp/turnstile-evidence/*.png
+                  include-hidden-files: true
+                  if-no-files-found: error
+                  retention-days: 7
+
             - name: Save dashboard screenshots
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:

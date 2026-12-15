@@ -386,6 +386,7 @@ const en = {
     'widget.messageTooLong': 'Message must be 2,000 characters or fewer.',
     'widget.emailTooLong': 'Email must be 254 characters or fewer.',
     'widget.requestFailed': 'The message could not be submitted. Please try again.',
+    'widget.verificationFailed': 'Verification could not be completed. Your message is still here. Try again.',
     'widget.timedOut': 'The submission timed out. Please try again.',
     'widget.success': 'Feedback received.',
 } as const;
@@ -555,6 +556,7 @@ const es: Record<CatalogKey, string> = {
     'widget.contextViewport': reproductionContextLabels.viewport[1],
     'widget.replyEmailRequired': 'Escribe tu correo electrónico para solicitar una respuesta.',
     'widget.submitFailed': 'No se pudo enviar',
+    'widget.verificationFailed': 'No se pudo completar la verificación. Tu mensaje sigue aquí. Inténtalo de nuevo.',
     'widget.sending': 'Enviando…',
     'widget.send': 'Enviar comentario',
     'widget.messageRequired': 'Escribe un mensaje.',
