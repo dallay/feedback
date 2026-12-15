@@ -42,6 +42,7 @@ def artifact(path, arch, *, corrupt=False, extra_platform=False):
         blobs[runnable["digest"].replace("sha256:", "blobs/sha256/")] = b"corrupted"
     blobs["oci-layout"] = b'{"imageLayoutVersion":"1.0.0"}'
     blobs["index.json"] = json.dumps({"schemaVersion": 2, "manifests": [wrapped]}).encode()
+    path.parent.mkdir(parents=True, exist_ok=True)
     with tarfile.open(path, "w") as archive:
         for name, data in blobs.items():
             entry = tarfile.TarInfo(name)
@@ -51,21 +52,29 @@ def artifact(path, arch, *, corrupt=False, extra_platform=False):
 
 
 class ReleaseIndexTest(unittest.TestCase):
-    def run_merge(self, root):
+    def run_merge(self, root, *args):
         return subprocess.run(
-            ["python3", str(SCRIPT), str(root / "layout"), str(root / "amd64.tar"),
-             str(root / "arm64.tar")], capture_output=True, text=True, check=False)
+            ["python3", str(SCRIPT.resolve()), *args], cwd=root,
+            capture_output=True, text=True, check=False)
+
+    def test_refuses_path_arguments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            result = self.run_merge(root, "../other", "amd64.tar", "arm64.tar")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("does not accept path arguments", result.stderr)
+            self.assertFalse((root / "release-oci/index.json").exists())
 
     def test_keeps_both_platforms_and_attestations_in_stable_order(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            amd = artifact(root / "amd64.tar", "amd64")
-            arm = artifact(root / "arm64.tar", "arm64")
+            amd = artifact(root / "feedback-release-amd64/feedback.oci.tar", "amd64")
+            arm = artifact(root / "feedback-release-arm64/feedback.oci.tar", "arm64")
             result = self.run_merge(root)
             self.assertEqual(result.returncode, 0, result.stderr)
-            descriptor, = json.loads((root / "layout/index.json").read_text())["manifests"]
+            descriptor, = json.loads((root / "release-oci/index.json").read_text())["manifests"]
             self.assertEqual(descriptor["annotations"]["org.opencontainers.image.ref.name"], "release")
-            release_index = root / "layout/blobs/sha256" / descriptor["digest"].split(":")[1]
+            release_index = root / "release-oci/blobs/sha256" / descriptor["digest"].split(":")[1]
             self.assertEqual(json.loads(release_index.read_text())["manifests"], amd + arm)
             self.assertEqual(result.stdout.strip(), descriptor["digest"])
 
@@ -73,13 +82,13 @@ class ReleaseIndexTest(unittest.TestCase):
         for failure in ("wrong-arch", "missing", "corrupt", "extra"):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
-                artifact(root / "amd64.tar", "amd64", corrupt=failure == "corrupt")
+                artifact(root / "feedback-release-amd64/feedback.oci.tar", "amd64", corrupt=failure == "corrupt")
                 if failure != "missing":
-                    artifact(root / "arm64.tar", "amd64" if failure == "wrong-arch" else "arm64",
+                    artifact(root / "feedback-release-arm64/feedback.oci.tar", "amd64" if failure == "wrong-arch" else "arm64",
                              extra_platform=failure == "extra")
                 result = self.run_merge(root)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertFalse((root / "layout/index.json").exists(), result.stderr)
+                self.assertFalse((root / "release-oci/index.json").exists(), result.stderr)
 
 
 if __name__ == "__main__":

@@ -77,12 +77,13 @@ def import_archive(source, blobs, architecture):
     return images + attestations
 
 
-def main(destination, amd64, arm64):
-    layout = Path(destination)
+def main():
+    layout = Path("release-oci")
     layout.mkdir(exist_ok=False)
     blobs = layout / "blobs" / "sha256"
     blobs.mkdir(parents=True)
-    manifests = import_archive(amd64, blobs, "amd64") + import_archive(arm64, blobs, "arm64")
+    manifests = import_archive("feedback-release-amd64/feedback.oci.tar", blobs, "amd64")
+    manifests.extend(import_archive("feedback-release-arm64/feedback.oci.tar", blobs, "arm64"))
     release = json.dumps({"schemaVersion": 2, "mediaType": INDEX, "manifests": manifests},
                          separators=(",", ":"), sort_keys=True).encode()
     digest = hashlib.sha256(release).hexdigest()
@@ -96,7 +97,9 @@ def main(destination, amd64, arm64):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) != 1:
+        raise SystemExit("The release assembler does not accept path arguments.")
     try:
-        main(*sys.argv[1:])
+        main()
     except (OSError, KeyError, ValueError, tarfile.TarError) as error:
         raise SystemExit(f"Cannot assemble release image: {error}") from error

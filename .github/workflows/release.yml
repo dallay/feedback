@@ -203,12 +203,11 @@ jobs:
               run: |
                   set -euo pipefail
                   python3 scripts/test-release-image-index.py
-                  digest="$(python3 scripts/release-image-index.py "$RUNNER_TEMP/release-oci" \
-                    "$RUNNER_TEMP/native-images/feedback-release-amd64/feedback.oci.tar" \
-                    "$RUNNER_TEMP/native-images/feedback-release-arm64/feedback.oci.tar")"
+                  cd "$RUNNER_TEMP/native-images"
+                  digest="$(python3 "$GITHUB_WORKSPACE/scripts/release-image-index.py")"
                   printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
                   printf 'Assembled both smoke-tested architectures: %s\n' "$digest"
-                  tar -cf "$RUNNER_TEMP/release.oci.tar" -C "$RUNNER_TEMP/release-oci" .
+                  tar -cf "$RUNNER_TEMP/release.oci.tar" -C release-oci .
 
             - name: Upload release index for publication
               if: github.event_name == 'workflow_dispatch'
