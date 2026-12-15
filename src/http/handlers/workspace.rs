@@ -8,8 +8,7 @@ use serde_json::json;
 pub(super) const LAST_WORKSPACE: &str = "last_workspace";
 
 use crate::config::workspace_provisioning;
-use crate::feedback::infrastructure::postgres_workspace;
-use crate::models::{Project, User};
+use crate::models::User;
 use crate::services::workspaces::LaravelWorkspaceProvisioning;
 use crate::workspace_provisioning::{
     application::{Creation, WorkspaceProvisioningStore},
@@ -144,20 +143,6 @@ impl PrivateWorkspace {
 
     pub(super) fn is_owner(&self) -> bool {
         self.0.is_owner()
-    }
-
-    /// Run workspace data access on a transaction bound to this verified membership.
-    pub(super) async fn transaction<T>(
-        &self,
-        operation: impl AsyncFnOnce() -> laravel::Result<T>,
-    ) -> laravel::Result<T> {
-        postgres_workspace::transaction(self.0.id, operation).await
-    }
-
-    pub(super) async fn project(&self, project_id: u64) -> laravel::Result<Project> {
-        Project::first_where(Project::id.eq(project_id) & Project::workspace_id.eq(Some(self.0.id)))
-            .await?
-            .ok_or_else(|| laravel::abort(404))
     }
 }
 

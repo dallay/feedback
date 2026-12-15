@@ -1,6 +1,5 @@
 use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
-use laravel::model::update;
 use laravel::prelude::*;
 use serde_json::json;
 
@@ -8,8 +7,11 @@ use super::webhooks::WebhookSecretFlash;
 use super::workspace::{OriginParams, PrivateWorkspace, ProjectParams, WorkspaceParams};
 use crate::feedback::application::load_dashboard::InboxFilters;
 use crate::models::User;
+use crate::projects::application::change_appearance::{AppearanceWrite, save_widget_appearance};
 use crate::projects::application::manage_origins::{OriginWrite, allow_origin, create_project, revoke_origin};
 use crate::projects::application::read_project::{DeliveryHistory, load_project_detail};
+use crate::projects::domain::appearance::{AppearanceIssueKind, WidgetAppearance};
+use crate::projects::infrastructure::laravel_project_appearance::LaravelProjectAppearance;
 use crate::projects::infrastructure::laravel_project_origins::LaravelProjectOrigins;
 use crate::projects::infrastructure::laravel_project_reads::{LaravelProjectReads, LaravelProjectSnapshot};
 
@@ -89,77 +91,38 @@ pub(crate) async fn update_appearance(
     Valid(form): Valid<UpdateWidgetAppearance>,
 ) -> laravel::Result<Redirect> {
     let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
-    workspace.owner_workspace_id()?;
-    let project_id = workspace
-        .transaction(async || {
-            let mut project = workspace.project(params.project_id).await?;
+    let store = LaravelProjectAppearance {
+        workspace_id: workspace.owner_workspace_id()?,
+    };
+    let appearance = WidgetAppearance {
+        button_label_en: form.button_label_en,
+        button_label_es: form.button_label_es,
+        button_background_color: form.button_background_color,
+        button_text_color: form.button_text_color,
+        button_radius: form.button_radius,
+        button_position: form.button_position,
+        panel_background_color: form.panel_background_color,
+        panel_text_color: form.panel_text_color,
+        panel_accent_color: form.panel_accent_color,
+        panel_width: form.panel_width,
+    };
+    let project_id = match save_widget_appearance(&store, params.project_id, appearance).await? {
+        AppearanceWrite::Saved(project_id) => project_id,
+        AppearanceWrite::Invalid(issues) => {
             let mut errors = laravel::validation::InvalidInput::new();
-
-            for (field, label) in [
-                ("button_label_en", form.button_label_en.as_deref()),
-                ("button_label_es", form.button_label_es.as_deref()),
-            ] {
-                if label.is_some_and(|label| label.chars().count() > 40) {
-                    errors.add(field, "The button label must not exceed 40 characters.");
-                }
+            for issue in issues {
+                let message = match issue.kind {
+                    AppearanceIssueKind::LabelLength => "The button label must not exceed 40 characters.",
+                    AppearanceIssueKind::Color => "Choose a six-digit hexadecimal color.",
+                    AppearanceIssueKind::Radius => "Choose a supported button corner radius.",
+                    AppearanceIssueKind::Position => "Choose a supported button position.",
+                    AppearanceIssueKind::Width => "Choose a panel width between 320 and 520 pixels.",
+                };
+                errors.add(issue.field, message);
             }
-
-            for (field, color) in [
-                ("button_background_color", form.button_background_color.as_str()),
-                ("button_text_color", form.button_text_color.as_str()),
-            ] {
-                if !is_hex_color(color) {
-                    errors.add(field, "Choose a six-digit hexadecimal color.");
-                }
-            }
-
-            for (field, color) in [
-                ("panel_background_color", form.panel_background_color.as_deref()),
-                ("panel_text_color", form.panel_text_color.as_deref()),
-                ("panel_accent_color", form.panel_accent_color.as_deref()),
-            ] {
-                if color.is_some_and(|color| !is_hex_color(color)) {
-                    errors.add(field, "Choose a six-digit hexadecimal color.");
-                }
-            }
-
-            if !matches!(form.button_radius.as_str(), "0" | "8" | "16" | "24" | "pill") {
-                errors.add("button_radius", "Choose a supported button corner radius.");
-            }
-            if !matches!(
-                form.button_position.as_str(),
-                "bottom-right" | "bottom-left" | "top-right" | "top-left"
-            ) {
-                errors.add("button_position", "Choose a supported button position.");
-            }
-            if !(320..=520).contains(&form.panel_width) {
-                errors.add("panel_width", "Choose a panel width between 320 and 520 pixels.");
-            }
-
-            if !errors.is_empty() {
-                return Err(errors.into());
-            }
-
-            let button_label_en = form.button_label_en.filter(|label| !label.is_empty());
-            let button_label_es = form.button_label_es.filter(|label| !label.is_empty());
-            let panel_width = Some(form.panel_width);
-
-            update!(project {
-                button_label_en: &button_label_en,
-                button_label_es: &button_label_es,
-                button_background_color: &form.button_background_color,
-                button_text_color: &form.button_text_color,
-                button_radius: &form.button_radius,
-                button_position: &form.button_position,
-                panel_background_color: &form.panel_background_color,
-                panel_text_color: &form.panel_text_color,
-                panel_accent_color: &form.panel_accent_color,
-                panel_width: &panel_width,
-            })
-            .await?;
-            Ok(project.id)
-        })
-        .await?;
+            return Err(errors.into());
+        }
+    };
 
     Ok(Redirect::to(
         workspace.project_url(params.workspace.as_deref(), project_id),
@@ -273,9 +236,4 @@ fn origin_write_id(outcome: OriginWrite) -> laravel::Result<u64> {
         laravel::validation::invalid!(origin => "Enter an exact HTTP or HTTPS origin without a path.");
     };
     Ok(project_id)
-}
-
-fn is_hex_color(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    bytes.len() == 7 && bytes[0] == b'#' && bytes[1..].iter().all(u8::is_ascii_hexdigit)
 }

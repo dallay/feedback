@@ -135,3 +135,21 @@ async fn owner_can_save_appearance_without_overriding_panel_tokens(app: Applicat
 
     Ok(())
 }
+
+#[laravel::test]
+async fn appearance_validation_cannot_override_a_missing_project(app: Application) -> laravel::Result<()> {
+    let owner = app::testing::legacy_owner().await?;
+    let missing_path = format!("/projects/{}/appearance", i64::MAX);
+    app.patch(missing_path)
+        .acting_as(&owner)
+        .json(json!({
+            "button_background_color": "red",
+            "button_text_color": "#ffffff",
+            "button_radius": "99",
+            "button_position": "center",
+            "panel_width": 0,
+        }))
+        .await
+        .assert_not_found();
+    Ok(())
+}
