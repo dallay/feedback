@@ -90,7 +90,10 @@ async function refresh(term = submittedQuery): Promise<void> {
             inbox.value = result;
         }
     } catch {
-        if (version === loadVersion) loadError.value = true;
+        if (version === loadVersion) {
+            selectedState.value = appliedState.value;
+            loadError.value = true;
+        }
     } finally {
         if (version === loadVersion) pending.value = false;
     }

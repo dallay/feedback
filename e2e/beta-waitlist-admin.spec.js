@@ -13,8 +13,14 @@ test('beta operator can find a request and confirm the workspace before inviting
     });
 
     let queued = false;
+    let failQueuedSearch = true;
     await page.route('**/beta-waitlist/search', async (route) => {
         const { query, state } = route.request().postDataJSON();
+        if (state === 'queued' && failQueuedSearch) {
+            failQueuedSearch = false;
+            await route.fulfill({ status: 503 });
+            return;
+        }
         const entryState = queued ? 'queued' : 'pending';
         const rows =
             (!state || state === entryState) && email.includes(query)
@@ -69,10 +75,15 @@ test('beta operator can find a request and confirm the workspace before inviting
     expect(requests).toBe(1);
     await expect(page.getByText('No requests in this state.')).toBeVisible();
     const statuses = page.getByRole('group', { name: 'Filter requests by status' });
+    const queuedFilter = statuses.getByRole('button', { name: /Queued 1/ });
+    await queuedFilter.click();
+    await expect(page.getByText('The waitlist is unavailable. Try again shortly.')).toBeVisible();
+    await expect(statuses.getByRole('button', { name: /Pending 0/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(queuedFilter).toHaveAttribute('aria-pressed', 'false');
     const queuedSearch = page.waitForRequest(
         (request) => request.url().endsWith('/beta-waitlist/search') && request.postDataJSON()?.state === 'queued',
     );
-    await statuses.getByRole('button', { name: /Queued 1/ }).click();
+    await queuedFilter.click();
     expect((await queuedSearch).postDataJSON()).toEqual({ query: '', state: 'queued' });
     await expect(statuses.getByRole('button', { name: /Queued 1/ })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByText(email, { exact: true }).filter({ visible: true })).toBeVisible();
