@@ -34,6 +34,11 @@ async fn unqualified_urls_do_not_choose_between_multiple_memberships(app: Applic
 async fn a_workspace_member_cannot_create_projects(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     member(&user, "north", "member").await?;
+    app.get("/projects")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("canCreateProject", false);
     app.post("/projects")
         .acting_as(&user)
         .from("/projects")

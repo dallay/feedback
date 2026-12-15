@@ -370,7 +370,7 @@ onBeforeUnmount(() => {
         <div class="min-w-0">
             <header class="border-b bg-background">
                 <div
-                    class="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-5 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8"
+                    class="mx-auto flex w-full max-w-(--breakpoint-2xl) flex-col gap-2.5 px-4 py-3 sm:px-6 lg:flex-row lg:items-center lg:justify-between"
                 >
                     <div class="flex min-w-0 flex-col gap-1">
                         <h1 id="page-title" class="break-words text-2xl font-semibold tracking-tight" tabindex="-1">
@@ -393,7 +393,7 @@ onBeforeUnmount(() => {
                     </div>
                 </div>
             </header>
-            <main class="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+            <main class="mx-auto flex w-full max-w-(--breakpoint-2xl) flex-col gap-5 px-4 py-4 sm:px-6 sm:py-5">
                 <slot />
             </main>
         </div>

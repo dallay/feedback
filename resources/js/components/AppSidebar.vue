@@ -25,14 +25,17 @@ const projectsAreActive = computed(
 
 <template>
     <aside
-        class="flex flex-col gap-5 border-b bg-card px-4 py-4 md:sticky md:top-0 md:h-screen md:border-b-0 md:border-r md:px-5 md:py-6"
+        class="flex flex-col gap-2.5 border-b bg-card px-4 py-2.5 md:sticky md:gap-5 md:top-0 md:h-screen md:border-b-0 md:border-r md:px-5 md:py-6"
     >
-        <Link
-            :href="choosingWorkspace ? '/workspaces' : workspacePath('/dashboard')"
-            class="w-fit shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4"
-        >
-            <BrandMark />
-        </Link>
+        <div class="flex items-center justify-between gap-2">
+            <Link
+                :href="choosingWorkspace ? '/workspaces' : workspacePath('/dashboard')"
+                class="w-fit shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4"
+            >
+                <BrandMark />
+            </Link>
+            <SidebarAccount compact class="md:hidden" />
+        </div>
         <WorkspaceSwitcher />
         <nav :aria-label="t('nav.main')">
             <ul v-if="!choosingWorkspace" class="grid grid-cols-2 gap-2 md:flex md:flex-col">
@@ -68,6 +71,6 @@ const projectsAreActive = computed(
                 </li>
             </ul>
         </nav>
-        <SidebarAccount class="md:mt-auto" />
+        <SidebarAccount class="hidden md:mt-auto md:block" />
     </aside>
 </template>
