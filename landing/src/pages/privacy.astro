@@ -1,0 +1,114 @@
+---
+import Analytics from "../components/Analytics.astro";
+import AnalyticsConsent from "../components/AnalyticsConsent.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+import "../styles/landing.css";
+
+const title = "Privacy policy | Margindrop";
+const description = "Privacy information for the Margindrop website, beta access requests, managed beta and self-hosted installations.";
+const site = new URL(Astro.url.pathname, Astro.site);
+const assetBase = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+const mark = `${assetBase}mark.svg`;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <link rel="canonical" href={site.href} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={site.href} />
+    <link rel="icon" href={`${assetBase}favicon.ico`} sizes="any" />
+    <link rel="icon" type="image/svg+xml" href={`${assetBase}favicon.svg`} />
+    <title>{title}</title>
+    <Analytics />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <SiteHeader />
+    <main id="main" class="legal-main">
+      <article class="wrap legal-page">
+        <p class="eyebrow">Margindrop / Privacy</p>
+        <h1>Privacy policy</h1>
+        <p class="legal-updated">Last updated: December 15, 2026</p>
+
+        <section aria-labelledby="controller-heading">
+          <h2 id="controller-heading">Who is responsible</h2>
+          <p>Dallay operates the Margindrop website at feedback.profiletailors.com and the invitation-only managed beta. Dallay is responsible for data collected through this website and the managed beta.</p>
+          <address>
+            Dallay<br />
+            Carrer del Periodista Gil Sumbiela, 3, Benicalap<br />
+            46025 València, Spain<br />
+            <a href="mailto:contact@profiletailors.com">contact@profiletailors.com</a>
+          </address>
+        </section>
+
+        <section aria-labelledby="scope-heading">
+          <h2 id="scope-heading">What this notice covers</h2>
+          <p>This notice covers visits to the Margindrop marketing website, its no-save demo, requests to join the managed beta, and feedback sent to a Dallay-operated beta workspace. Margindrop is also available as self-hosted software. Each person or organization that operates an independent installation is responsible for personal data received by that installation and must publish its own notice.</p>
+        </section>
+
+        <section aria-labelledby="hosting-heading">
+          <h2 id="hosting-heading">Website hosting</h2>
+          <p>The website is delivered through Cloudflare Pages. Cloudflare may process connection and technical data to deliver and protect the site. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</a> for information about its processing and retention.</p>
+        </section>
+
+        <section aria-labelledby="beta-requests-heading">
+          <h2 id="beta-requests-heading">Beta access requests</h2>
+          <p>When the waitlist is enabled, submitting the form sends your email address to a same-origin function. The function normalizes the address and stores it with the request time in a dedicated Cloudflare D1 database, separate from the Margindrop application database. Authorized reviewers can read and remove requests. The form does not create an account or workspace and does not send an invitation; invitations are handled separately.</p>
+          <p>The waitlist limits requests to five per IP address in each 15-minute window. The function stores a time-windowed HMAC identifier for rate limiting, not the raw IP address in the waitlist tables. Cloudflare may still process connection data as described above.</p>
+          <p>The documented review procedure removes requests after they are handled and deletes outstanding requests older than 90 days. This is a manual procedure, not automatic deletion. Disabling the form does not delete existing records. To request removal, email <a href="mailto:contact@profiletailors.com">contact@profiletailors.com</a>.</p>
+        </section>
+
+        <section aria-labelledby="managed-beta-heading">
+          <h2 id="managed-beta-heading">Feedback in the managed beta</h2>
+          <p>Dallay operates the managed beta installation and can access feedback submitted to it. A submission can include its message and category, an email address and reply consent if the visitor chooses to provide them, and available page path, app version and viewport dimensions. The application stores feedback in PostgreSQL and uses the visitor IP address for its submission rate limit.</p>
+          <p>Dallay manually removes feedback after it is handled and removes outstanding feedback older than 90 days. The application does not delete feedback automatically. For access, correction or deletion requests about a managed beta submission, contact Dallay at <a href="mailto:contact@profiletailors.com">contact@profiletailors.com</a>.</p>
+        </section>
+
+        <section aria-labelledby="analytics-heading">
+          <h2 id="analytics-heading">Optional analytics</h2>
+          <p>If Ahrefs Web Analytics is configured for this site, its script stays off until you choose “Accept optional analytics.” We store your accept or reject choice in this browser’s local storage. We do not send that choice to a Margindrop server. Use the “Privacy settings” control to change your choice; the page reloads before asking again.</p>
+          <p>After consent, Ahrefs may process page URLs (including query parameters), referrers, user-agent data, country and city derived from the request IP address, language, screen size, a daily pseudonymous visitor ID, and interaction events such as page views, link clicks and form submissions. Ahrefs states that it does not use cookies, store raw IP addresses, or track visitors across days. Read the <a href="https://help.ahrefs.com/en/articles/10247870-about-ahrefs-web-analytics">Ahrefs Web Analytics data notice</a>.</p>
+          <p>The demo does not send its sample message to the feedback API or save it. If analytics is enabled and you consent, Ahrefs may still record interaction events from the page. Do not enter sensitive information in the demo.</p>
+          <p>We use consent as the basis for this optional analytics. You can withdraw it at any time using “Privacy settings.”</p>
+        </section>
+
+        <section aria-labelledby="product-heading">
+          <h2 id="product-heading">Data in a self-hosted installation</h2>
+          <p>When you submit feedback to an installation, its operator may receive the message, category, an email address if you provide one, and any consent to receive a reply. Bug reports can also include the page path, app version and viewport dimensions when the widget sends that context. The app uses the visitor IP address for its configured submission rate limit; the operator’s hosting, logs and retention settings are controlled by that operator.</p>
+          <p>Feedback is stored in the operator’s PostgreSQL database. Dallay does not have routine access to data in independently operated installations. For access, correction, deletion or other requests about a widget submission, contact the operator of that installation. Contact Dallay for requests about this website.</p>
+        </section>
+
+        <section aria-labelledby="rights-heading">
+          <h2 id="rights-heading">Your choices and rights</h2>
+          <p>You can reject optional analytics and can withdraw a previous choice from the “Privacy settings” control. For questions or requests about this website, email <a href="mailto:contact@profiletailors.com">contact@profiletailors.com</a>. If you are in the European Union, you can also lodge a complaint with your data protection authority; in Spain, this is the <a href="https://www.aepd.es/">Agencia Española de Protección de Datos</a>.</p>
+        </section>
+
+        <section aria-labelledby="retention-heading">
+          <h2 id="retention-heading">Retention and changes</h2>
+          <p>The analytics choice remains in this browser until you change or clear it. Waitlist requests and managed beta feedback follow their respective manual procedures described above. Cloudflare and Ahrefs control retention for data they process under their own services. Each self-hosted operator sets retention for their installation. We will update this notice when the website’s data practices change.</p>
+        </section>
+      </article>
+    </main>
+    <footer id="footer">
+      <div class="wrap footer-inner">
+        <a class="wordmark" href="/" aria-label="Margindrop home"><img src={mark} width="30" height="30" alt="" /> Margindrop<span>.</span></a>
+        <nav class="footer-nav" aria-label="Footer">
+          <a href="/">Home</a>
+          <a href="https://github.com/dallay/feedback#embed-a-project">Documentation</a>
+          <a href="/changelog/">Changelog</a>
+          <a href="/privacy/">Privacy policy</a>
+          <a href="mailto:contact@profiletailors.com">Contact</a>
+          <a href="https://github.com/dallay/feedback/blob/main/LICENSE.md">MIT License</a>
+          <a href="https://github.com/dallay/feedback">GitHub</a>
+        </nav>
+        <AnalyticsConsent />
+      </div>
+      <div class="wrap footer-legal"><small>© 2026 Dallay. Margindrop is open source under the MIT License.</small></div>
+    </footer>
+  </body>
+</html>

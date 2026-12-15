@@ -1,0 +1,140 @@
+---
+const repo = "https://github.com/dallay/feedback";
+const docs = `${repo}#embed-a-project`;
+const isHome = Astro.url.pathname === "/";
+const homeHref = isHome ? "#top" : "/";
+const sectionHref = (id: string) => (isHome ? `#${id}` : `/#${id}`);
+const assetBase = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+const mark = `${assetBase}mark.svg`;
+---
+
+<header id="top" class="masthead">
+  <div class="wrap mast-inner">
+    <a class="wordmark" href={homeHref} aria-label="Margindrop home">
+      <img src={mark} width="34" height="34" alt="" /> Margindrop<span>.</span>
+    </a>
+    <nav class="home-nav" aria-label="Main">
+      <button
+        class="menu-toggle"
+        type="button"
+        popovertarget="primary-navigation"
+        popovertargetaction="toggle"
+        aria-controls="primary-navigation"
+        aria-expanded="false"
+      >
+        <span class="menu-icon" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span class="visually-hidden">Menu</span>
+      </button>
+      <ul id="primary-navigation" class="home-nav-links" popover="auto">
+        <li class="menu-close-item">
+          <a class="menu-wordmark" href={homeHref}>Margindrop<span>.</span></a>
+          <button
+            class="menu-close"
+            type="button"
+            popovertarget="primary-navigation"
+            popovertargetaction="hide"
+            aria-label="Close menu"
+          >
+            Close menu
+          </button>
+        </li>
+        <li><a href={sectionHref("features")}>Product</a></li>
+        <li><a href={docs}>Docs</a></li>
+        <li><a href={repo}>GitHub</a></li>
+        <li><a href="https://margindrop.profiletailors.com/login">Sign in</a></li>
+        <li class="menu-beta"><a href={sectionHref("private-beta")}>Request beta access</a></li>
+      </ul>
+    </nav>
+    <a class="button button-primary masthead-cta" href={sectionHref("private-beta")}>
+      <span class="cta-full">Request beta access</span>
+      <span class="cta-compact">Join beta</span>
+    </a>
+  </div>
+</header>
+
+<script>
+  const masthead = document.querySelector<HTMLElement>(".masthead");
+  const mastInner = masthead?.querySelector<HTMLElement>(".mast-inner");
+  const menuButton = masthead?.querySelector<HTMLButtonElement>(".menu-toggle");
+  const navigation = masthead?.querySelector<HTMLElement>("#primary-navigation");
+  const menuClose = navigation?.querySelector<HTMLButtonElement>(".menu-close");
+
+  if (masthead && mastInner && menuButton && navigation) {
+    const supportsPopover = "popover" in HTMLElement.prototype;
+    let lastWidth = mastInner.clientWidth;
+
+    const updateNavigation = () => {
+      const wasOpen = supportsPopover && navigation.matches(":popover-open");
+      masthead.classList.add("is-wide");
+      navigation.hidden = false;
+      navigation.removeAttribute("popover");
+      const isWide = mastInner.scrollWidth <= mastInner.clientWidth;
+      masthead.classList.toggle("is-wide", isWide);
+
+      if (isWide) {
+        navigation.hidden = false;
+        menuButton.setAttribute("aria-expanded", "false");
+      } else if (supportsPopover) {
+        navigation.setAttribute("popover", "auto");
+        if (wasOpen) navigation.showPopover();
+      } else {
+        navigation.hidden = !wasOpen;
+        menuButton.setAttribute("aria-expanded", String(wasOpen));
+      }
+
+      lastWidth = mastInner.clientWidth;
+    };
+
+    const updateWhenSpaceChanges = () => {
+      const width = mastInner.clientWidth;
+      const grew = width > lastWidth;
+      const wasWide = masthead.classList.contains("is-wide");
+      lastWidth = width;
+      if (wasWide || grew) updateNavigation();
+    };
+
+    if (supportsPopover) {
+      navigation.addEventListener("toggle", () => {
+        menuButton.setAttribute(
+          "aria-expanded",
+          String(navigation.matches(":popover-open")),
+        );
+      });
+      menuClose?.addEventListener("click", () => {
+        menuButton.focus({ preventScroll: true });
+      });
+    } else {
+      menuButton.addEventListener("click", () => {
+        const opening = navigation.hidden;
+        navigation.hidden = !opening;
+        menuButton.setAttribute("aria-expanded", String(opening));
+      });
+      menuClose?.addEventListener("click", () => {
+        navigation.hidden = true;
+        menuButton.setAttribute("aria-expanded", "false");
+        menuButton.focus({ preventScroll: true });
+      });
+    }
+
+    navigation.addEventListener("click", (event) => {
+      if (!(event.target instanceof Element) || !event.target.closest("a")) return;
+      if (masthead.classList.contains("is-wide")) return;
+      if (supportsPopover && navigation.matches(":popover-open")) {
+        navigation.hidePopover();
+      } else {
+        navigation.hidden = true;
+      }
+      menuButton.setAttribute("aria-expanded", "false");
+      menuButton.focus({ preventScroll: true });
+    });
+
+    updateNavigation();
+    if ("ResizeObserver" in window) {
+      const observer = new ResizeObserver(updateWhenSpaceChanges);
+      observer.observe(mastInner);
+      observer.observe(navigation);
+    }
+    window.addEventListener("resize", updateWhenSpaceChanges, { passive: true });
+    void document.fonts.ready.then(updateNavigation);
+  }
+</script>

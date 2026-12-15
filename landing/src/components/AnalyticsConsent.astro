@@ -1,0 +1,137 @@
+---
+import {AHREFS_KEY} from "astro:env/client";
+
+const key = AHREFS_KEY?.trim();
+---
+
+{key && (
+  <>
+    <aside
+      id="analytics-consent"
+      class="analytics-consent"
+      aria-label="Privacy choices"
+      aria-labelledby="analytics-consent-title"
+      data-ahrefs-key={key}
+      hidden
+    >
+      <div class="analytics-consent-copy">
+        <h2 id="analytics-consent-title" tabindex="-1">Optional analytics</h2>
+        <p>
+          Ahrefs measures visits and interactions without cookies. See our{" "}
+          <a href="/privacy/">privacy policy</a>.
+        </p>
+      </div>
+      <div class="analytics-consent-actions">
+        <button
+          id="analytics-accept"
+          class="button button-ink"
+          type="button"
+          aria-label="Accept optional analytics"
+        >
+          Accept
+        </button>
+        <button
+          id="analytics-reject"
+          class="button button-ghost"
+          type="button"
+          aria-label="Reject optional analytics"
+        >
+          Reject
+        </button>
+      </div>
+    </aside>
+    <button id="analytics-settings" class="privacy-settings" type="button" hidden>Privacy settings</button>
+    <script is:inline>
+      (() => {
+        const preferenceKey = "margindrop.analytics.consent";
+        const choices = document.querySelector("#analytics-consent");
+        const settings = document.querySelector("#analytics-settings");
+        const heading = document.querySelector("#analytics-consent-title");
+        const accept = document.querySelector("#analytics-accept");
+        const reject = document.querySelector("#analytics-reject");
+        const key = choices?.dataset.ahrefsKey;
+
+        if (!choices || !settings || !heading || !accept || !reject || !key) {
+          return;
+        }
+
+        const readChoice = () => {
+          try {
+            return window.localStorage.getItem(preferenceKey);
+          } catch {
+            return null;
+          }
+        };
+
+        const saveChoice = (choice) => {
+          try {
+            window.localStorage.setItem(preferenceKey, choice);
+            return true;
+          } catch {
+            return false;
+          }
+        };
+
+        const clearChoice = () => {
+          try {
+            window.localStorage.removeItem(preferenceKey);
+            return true;
+          } catch {
+            return false;
+          }
+        };
+
+        const hideChoices = () => {
+          choices.hidden = true;
+          settings.hidden = false;
+          settings.focus();
+        };
+
+        const showChoices = ({ focus = true } = {}) => {
+          choices.hidden = false;
+          settings.hidden = true;
+          if (focus) {
+            heading.focus();
+          }
+        };
+
+        const loadAnalytics = () => {
+          if (document.querySelector('script[src="https://analytics.ahrefs.com/analytics.js"]')) {
+            return;
+          }
+          const script = document.createElement("script");
+          script.src = "https://analytics.ahrefs.com/analytics.js";
+          script.dataset.key = key;
+          script.async = true;
+          document.head.append(script);
+        };
+
+        const currentChoice = readChoice();
+        if (currentChoice === "accepted") {
+          settings.hidden = false;
+          loadAnalytics();
+        } else if (currentChoice === "rejected") {
+          settings.hidden = false;
+        } else {
+          showChoices({ focus: false });
+        }
+
+        accept.addEventListener("click", () => {
+          saveChoice("accepted");
+          hideChoices();
+          loadAnalytics();
+        });
+
+        reject.addEventListener("click", () => {
+          saveChoice("rejected");
+          hideChoices();
+        });
+
+        settings.addEventListener("click", () => {
+          clearChoice();
+          window.location.reload();
+        });
+      })();
+    </script>
+  </>
+)}
