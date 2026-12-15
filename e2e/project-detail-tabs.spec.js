@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './owner-auth.js';
 
 test.use({ viewport: { width: 1440, height: 1000 } });
 
@@ -9,11 +9,6 @@ test('project messages are visible at entry and installation remains a deep link
         localStorage.setItem('feedback.owner-tour.auto-started', '1');
     });
 
-    await page.goto('/login');
-    await page.getByLabel('Email').fill('ci-owner@example.com');
-    await page.getByLabel('Password').fill('ci-e2e-password');
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL(/\/dashboard$/);
     await page.goto('/projects');
     await page.getByRole('button', { name: 'New project' }).click();
     const dialog = page.getByRole('dialog', { name: 'Create a project' });

@@ -91,5 +91,5 @@ test('workspace metrics preserve their period when inbox filters change and fit 
     await activity.press('Enter');
     await expect(overview).toBeHidden();
     await firstReport.getByRole('link', { name: 'Open triage' }).click();
-    await expect(page).toHaveURL(/\/feedback\/\d+$/);
+    await expect(page).toHaveURL(/\/feedback\/\d+\?.*\bfrom=inbox\b/);
 });

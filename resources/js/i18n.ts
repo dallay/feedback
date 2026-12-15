@@ -41,6 +41,8 @@ const pairedMessages = {
         'A reply is unavailable because the visitor did not provide both an email address and consent.',
         'No se puede responder porque el visitante no proporcionó correo y consentimiento.',
     ],
+    'feedback.backToInbox': ['Back to inbox', 'Volver a la bandeja'],
+    'feedback.reportContext': ['Report context', 'Contexto del reporte'],
     'feedback.replyBody': ['Your reply', 'Tu respuesta'],
     'feedback.replyBodyPlaceholder': ['Write your reply…', 'Escribe tu respuesta…'],
     'feedback.replyPreviewAction': ['Preview reply', 'Previsualizar respuesta'],

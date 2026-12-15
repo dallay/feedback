@@ -130,8 +130,9 @@ test('native Chrome discovers private tools and keeps reply sending under human 
     );
 
     const replyRequests = [];
+    const replyPath = new URL(feedbackHref, appUrl).pathname + '/replies';
     page.on('request', (request) => {
-        if (request.url().endsWith(`/projects/${projectId}${feedbackHref.match(/\/feedback\/\d+$/)?.[0]}/replies`)) {
+        if (new URL(request.url()).pathname === replyPath) {
             replyRequests.push(request);
         }
     });
