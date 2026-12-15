@@ -12,6 +12,7 @@ use crate::feedback::infrastructure::laravel_feedback_intake::LaravelFeedbackInt
 use crate::feedback::infrastructure::laravel_widget_configuration::{
     LaravelWidgetConfiguration, LaravelWidgetPresence,
 };
+use crate::feedback::infrastructure::widget_verification::{self, VerificationError};
 use crate::services::widget_scope::WidgetScope;
 
 #[laravel::input]
@@ -23,6 +24,7 @@ pub struct SubmitFeedback {
     #[validate(email, max_length(254))]
     pub email: Option<String>,
     pub reply_consent: Option<bool>,
+    pub turnstile_token: Option<String>,
     pub reproduction_context: Option<ReproductionContextInput>,
 }
 
@@ -57,6 +59,7 @@ impl From<ReproductionContextInput> for ReproductionContext {
 pub async fn embed(Params(project_id): Params<u64>) -> laravel::Result<Response> {
     let widget = load_widget(&LaravelWidgetConfiguration, project_id).await?;
     let frame_ancestors = widget.frame_ancestors();
+    let turnstile_site_key = widget_verification::site_key().map_err(|_| laravel::abort(503))?;
 
     Ok(inertia::render(
         "Widget",
@@ -64,6 +67,7 @@ pub async fn embed(Params(project_id): Params<u64>) -> laravel::Result<Response>
             projectId => widget.project_id,
             allowedOrigins => widget.allowed_origins,
             appearance => widget.appearance,
+            turnstileSiteKey => turnstile_site_key,
         },
     )
     .with_header("content-security-policy", frame_ancestors)
@@ -89,6 +93,16 @@ pub async fn submit(Params(project_id): Params<u64>, input: ValidRequest<SubmitF
     let (form, request) = input.into_parts();
     let scope = WidgetScope::from_request(&request, project_id)?;
     let origin = request.header("origin").ok_or_else(|| laravel::abort(403))?;
+    if let Err(error) = widget_verification::verify(form.turnstile_token.as_deref()).await {
+        let status = match error {
+            VerificationError::Rejected => StatusCode::UNPROCESSABLE_ENTITY,
+            VerificationError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+        };
+        return Ok(Json(json!({
+            "errors": { "turnstile_token": ["Verification could not be completed."] },
+        }))
+        .with_status(status));
+    }
     let submission = Submission {
         message: form.message,
         category: form.category,

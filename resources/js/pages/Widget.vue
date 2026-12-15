@@ -12,11 +12,13 @@ import type { FeedbackCategory, ReproductionContext, WidgetAppearance } from '@/
 import { normalizeLocale, setLocale, t, translateFieldError } from '@/i18n';
 import { createWidgetAppearanceMessage, panelThemeStyles, resolveWidgetAppearance } from '@/widget/appearance';
 import { isFeedbackCategory } from '@/widget/category';
+import { verifyWidgetVisitor } from '@/widget/turnstile';
 
 const props = defineProps<{
     projectId: number;
     allowedOrigins: string[];
     appearance: WidgetAppearance;
+    turnstileSiteKey?: string | null;
 }>();
 
 const widgetLocale = normalizeLocale(
@@ -39,6 +41,7 @@ const accentStyle: CSSProperties = {
 };
 
 const panelDialog = ref<HTMLDialogElement | null>(null);
+const turnstileContainer = ref<HTMLElement | null>(null);
 const parentOrigin = ref<string | null>(null);
 const message = ref('');
 const email = ref('');
@@ -290,7 +293,12 @@ function handleFeedbackResponse(data: Record<string, unknown>, ok: boolean): voi
     messageError.value = hasFieldError(data, 'message') ? translateFieldError('feedbackMessage') : '';
     emailError.value = hasFieldError(data, 'email') ? translateFieldError('feedbackEmail') : '';
     categoryError.value = hasFieldError(data, 'category') ? translateFieldError('feedbackCategory') : '';
-    requestError.value = messageError.value || emailError.value || categoryError.value ? '' : t('widget.requestFailed');
+    if (isRecord(data.errors) && Array.isArray(data.errors.turnstile_token)) {
+        requestError.value = t('widget.verificationFailed');
+    } else {
+        requestError.value =
+            messageError.value || emailError.value || categoryError.value ? '' : t('widget.requestFailed');
+    }
 }
 
 function toggleReproductionContext(event: Event): void {
@@ -319,7 +327,10 @@ function toggleReproductionContext(event: Event): void {
     }, 5000);
 }
 
-function submit(): void {
+async function submit(): Promise<void> {
+    if (isSubmitting.value) {
+        return;
+    }
     const targetOrigin = parentOrigin.value;
 
     if (!targetOrigin || !props.allowedOrigins.includes(targetOrigin)) {
@@ -359,16 +370,34 @@ function submit(): void {
     requestError.value = '';
     successMessage.value = '';
 
+    // Capture the validated values before an interactive challenge can yield to further edits.
+    const submission = {
+        message: message.value,
+        email: email.value.trim() || undefined,
+        category: selectedCategory.value,
+        replyConsent: replyConsent.value,
+        reproductionContext: includeReproductionContext.value ? (reproductionContext.value ?? undefined) : undefined,
+    };
+
+    let turnstileToken: string | undefined;
+    if (props.turnstileSiteKey) {
+        try {
+            if (!turnstileContainer.value) {
+                throw new Error('Verification unavailable.');
+            }
+            turnstileToken = await verifyWidgetVisitor(turnstileContainer.value, props.turnstileSiteKey, widgetLocale);
+        } catch {
+            isSubmitting.value = false;
+            requestError.value = t('widget.verificationFailed');
+            return;
+        }
+    }
+
     window.parent.postMessage(
         {
             type: 'feedback:submit',
-            message: message.value,
-            email: email.value.trim() || undefined,
-            category: selectedCategory.value,
-            replyConsent: replyConsent.value,
-            reproductionContext: includeReproductionContext.value
-                ? (reproductionContext.value ?? undefined)
-                : undefined,
+            ...submission,
+            turnstileToken,
         },
         targetOrigin,
     );
@@ -561,6 +590,7 @@ onUnmounted(() => {
                                 </div>
                             </Field>
                         </FieldGroup>
+                        <div v-if="turnstileSiteKey" ref="turnstileContainer" class="empty:hidden" />
                         <Alert v-if="requestError" variant="destructive">
                             <AlertTitle>{{ t('widget.submitFailed') }}</AlertTitle>
                             <AlertDescription>{{ requestError }}</AlertDescription>

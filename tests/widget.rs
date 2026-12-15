@@ -239,3 +239,101 @@ async fn unmatched_routes_keep_default_security_headers(app: Application) {
         .assert_header("x-frame-options", "SAMEORIGIN")
         .assert_header("x-content-type-options", "nosniff");
 }
+
+fn with_widget_turnstile() -> Application {
+    app::testing::configure()
+        .with_env("APP_URL", "https://margindrop.example")
+        .with_env("WIDGET_TURNSTILE_SITE_KEY", "synthetic-public-site")
+        .with_env("WIDGET_TURNSTILE_SECRET", "synthetic-server-value")
+        .create()
+}
+
+#[laravel::test(app = with_widget_turnstile)]
+async fn rejects_unverified_feedback_without_saving_it(app: Application) -> laravel::Result<()> {
+    let project = app::testing::legacy_project().await?;
+    create!(ProjectOrigin {
+        project_id: project.id,
+        origin: "https://customer.example",
+    })
+    .await?;
+    let http = laravel::http::client::fake().prevent_stray_requests();
+    app.post(format!("/api/feedback/{}", project.id))
+        .header("origin", "https://customer.example")
+        .json(json!({ "message": "Missing proof" }))
+        .await
+        .assert_status(422);
+    app.assert_database_missing("feedbacks", json!({ "message": "Missing proof" }))
+        .await;
+    http.assert_nothing_sent();
+    Ok(())
+}
+
+#[laravel::test(app = with_widget_turnstile)]
+async fn verifies_provider_context_and_stops_reused_proofs(app: Application) -> laravel::Result<()> {
+    use laravel::http::client;
+    let project = app::testing::legacy_project().await?;
+    create!(ProjectOrigin {
+        project_id: project.id,
+        origin: "https://customer.example",
+    })
+    .await?;
+    let valid = || {
+        client::response().json(json!({
+            "success": true, "hostname": "margindrop.example", "action": "widget_feedback",
+        }))
+    };
+    let http = client::fake()
+        .with(
+            "challenges.cloudflare.com/turnstile/v0/siteverify",
+            client::sequence()
+                .push(client::response().json(json!({
+                    "success": true, "hostname": "margindrop.example", "action": "another_flow",
+                })))
+                .push(client::response().json(json!({
+                    "success": true, "hostname": "unrelated.example", "action": "widget_feedback",
+                })))
+                .push(client::response().json(json!({ "success": false })))
+                .push(valid())
+                .push(valid()),
+        )
+        .prevent_stray_requests();
+    for (proof, message, status) in [
+        ("wrong-action", "Wrong action", 422),
+        ("wrong-host", "Wrong host", 422),
+        ("invalid", "Rejected proof", 422),
+        ("single-use", "Checked feedback", 201),
+        ("single-use", "Replay", 422),
+    ] {
+        app.post(format!("/api/feedback/{}", project.id))
+            .header("origin", "https://customer.example")
+            .json(json!({ "message": message, "turnstile_token": proof }))
+            .await
+            .assert_status(status)
+            .assert_header("access-control-allow-origin", "https://customer.example");
+    }
+    assert_eq!(laravel::db::table("feedbacks").count().await?, 1);
+    http.assert_sent_count(5);
+    Ok(())
+}
+
+#[laravel::test(app = with_widget_turnstile)]
+async fn fails_closed_when_the_verifier_is_down(app: Application) -> laravel::Result<()> {
+    let project = app::testing::legacy_project().await?;
+    create!(ProjectOrigin {
+        project_id: project.id,
+        origin: "https://customer.example",
+    })
+    .await?;
+    let http = laravel::http::client::fake()
+        .with("challenges.cloudflare.com/turnstile/v0/siteverify", 503)
+        .prevent_stray_requests();
+    app.post(format!("/api/feedback/{}", project.id))
+        .header("origin", "https://customer.example")
+        .json(json!({ "message": "Verifier unavailable", "turnstile_token": "fixture-proof" }))
+        .await
+        .assert_status(503)
+        .assert_header("access-control-allow-origin", "https://customer.example");
+    assert_eq!(laravel::db::table("feedbacks").count().await?, 0);
+    http.assert_sent_count(1);
+    Ok(())
+}
