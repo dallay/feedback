@@ -95,6 +95,7 @@ fn share_navigation(user: &User, active: Option<&PrivateWorkspace>, items: &[Pri
             "items": items,
         "canCreate": workspace_provisioning::allowed(user.id),
             "account": { "name": user.name, "email": user.email },
+            "appVersion": env!("CARGO_PKG_VERSION"),
         }),
     )
 }

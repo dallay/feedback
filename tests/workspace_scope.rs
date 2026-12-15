@@ -816,7 +816,8 @@ async fn sidebar_lists_only_the_current_accounts_workspaces(app: Application) ->
         .equals("workspaceNavigation.active.slug", "sidebar-south")
         .equals("workspaceNavigation.items.0.slug", "sidebar-north")
         .equals("workspaceNavigation.items.1.slug", "sidebar-south")
-        .equals("workspaceNavigation.account.email", user.email);
+        .equals("workspaceNavigation.account.email", user.email)
+        .equals("workspaceNavigation.appVersion", env!("CARGO_PKG_VERSION"));
     Ok(())
 }
 

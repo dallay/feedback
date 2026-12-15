@@ -49,6 +49,9 @@ function logout(): void {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" side="top" class="w-56">
                 <DropdownMenuLabel class="truncate">{{ navigation.account.email }}</DropdownMenuLabel>
+                <DropdownMenuLabel v-if="navigation.appVersion" class="pt-0 text-xs font-normal text-muted-foreground">
+                    {{ t('nav.appVersion') }} <span class="break-all font-mono">v{{ navigation.appVersion }}</span>
+                </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem class="min-h-11" @select="logout">
                     <LogOut aria-hidden="true" />

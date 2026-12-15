@@ -11,6 +11,7 @@ interface WorkspaceNavigation {
     items: WorkspaceLabel[];
     canCreate?: boolean;
     account: { name: string; email: string };
+    appVersion?: string;
 }
 
 export function useWorkspaceNavigation() {
