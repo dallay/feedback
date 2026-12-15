@@ -1,0 +1,66 @@
+name: margindrop
+
+x-application: &application
+  image: ghcr.io/dallay/feedback:0.6.0@sha256:5dd5c306b0e5c478a913b028d7748ab13df27b5c8c8f5b6cb82228da8af3015d
+  environment:
+    APP_NAME: Margindrop
+    APP_ENV: production
+    APP_DEBUG: "false"
+    APP_URL: ${APP_URL:-http://localhost:8000}
+    APP_KEY: ${APP_KEY:?Run ./prepare.sh first}
+    DB_CONNECTION: postgres
+    DATABASE_URL: postgres://margindrop:${DB_PASSWORD:?Run ./prepare.sh first}@db:5432/margindrop
+    SESSION_DRIVER: database
+    CACHE_STORE: database
+    QUEUE_CONNECTION: database
+    MAIL_MAILER: log
+  depends_on:
+    db:
+      condition: service_healthy
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:18-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
+    environment:
+      POSTGRES_DB: margindrop
+      POSTGRES_USER: margindrop
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Run ./prepare.sh first}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: [CMD, pg_isready, -q, -h, "127.0.0.1", -U, margindrop, -d, margindrop]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+
+  migrate:
+    <<: *application
+    command: [migrate]
+    restart: "no"
+
+  web:
+    <<: *application
+    ports:
+      - 127.0.0.1:8000:8000
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *application
+    command: [queue:work, --concurrency, "1"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  scheduler:
+    <<: *application
+    command: [schedule:work]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:
