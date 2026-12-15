@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.9.0](https://github.com/dallay/feedback/compare/v0.8.1...v0.9.0) (2026-12-15)
+
+
+### Features
+
+* **landing:** refresh Margindrop product landing ([443104c](https://github.com/dallay/feedback/commit/443104ce1b3e8a8dcf48e20f018961a16de0d620))
+
+
+### Bug Fixes
+
+* address Margindrop landing and quickstart review ([4afc353](https://github.com/dallay/feedback/commit/4afc353e389a794c144daa3473226da248eb3db7))
+* **landing:** align homepage checks with current UI ([0fa3435](https://github.com/dallay/feedback/commit/0fa34357e9e0fe408afe8ac5db14b57115a6ccea))
+* **landing:** harden beta, privacy and container setup ([8e86b6e](https://github.com/dallay/feedback/commit/8e86b6e454614352d42e6d3bfb22c5d0dc095cc8))
+* **landing:** keep compact navigation within narrow viewports ([d00ae0c](https://github.com/dallay/feedback/commit/d00ae0cad70c85531444b2d33cd4e1c7f828ebc6))
+* **landing:** restore beta waitlist client behavior ([8aaad96](https://github.com/dallay/feedback/commit/8aaad960e9cb64f6803ed01dd54e14474ba29171))
+
+
+### Chores
+
+* **deploy:** promote Margindrop v0.8.1 ([0fa2187](https://github.com/dallay/feedback/commit/0fa218742f56bf8fe35eecc29377870731b6ab47))
+* **deploy:** promote Margindrop v0.8.1 ([263ef69](https://github.com/dallay/feedback/commit/263ef69410b437edbda333cf42016b4e42a4e621))
+
 ## [0.8.1](https://github.com/dallay/feedback/compare/v0.8.0...v0.8.1) (2026-12-15)
 
 
