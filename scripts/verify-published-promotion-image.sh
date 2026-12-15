@@ -33,7 +33,10 @@ gh api "$prefix/actions/runs/$run_id/jobs?filter=all&per_page=100" | jq -e --arg
     [.jobs | group_by(.name)[] | max_by([.run_attempt // 0, .id])
      | select(.conclusion == "success") | .name] as $success
     | ($success | index("Verify release tag and CI") != null)
-      and ($success | index("Build and smoke-test release image") != null)
+      and (($success | index("Build and smoke-test release image") != null)
+        or (($success | index("Build and smoke-test release image (amd64)") != null)
+          and ($success | index("Build and smoke-test release image (arm64)") != null)
+          and ($success | index("Validate and assemble both native images") != null)))
       and ($event != "workflow_dispatch" or ($success | index("Publish image to GHCR and Docker Hub") != null))
   end
 ' >/dev/null || fail "release CI, image smoke or required publication did not pass"
