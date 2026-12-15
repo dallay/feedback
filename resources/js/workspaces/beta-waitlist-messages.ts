@@ -1,4 +1,7 @@
 export const betaWaitlistMessages = {
+    allStates: { en: 'All', es: 'Todos' },
+    filterByState: { en: 'Filter requests by status', es: 'Filtrar solicitudes por estado' },
+    noStateMatches: { en: 'No requests in this state.', es: 'No hay solicitudes en este estado.' },
     title: { en: 'Beta waitlist', es: 'Lista de espera de la beta' },
     description: {
         en: 'Review beta requests and choose which workspace to invite people to.',

@@ -9,7 +9,7 @@ const landing = "https://feedback.profiletailors.com";
 const address = "candidate@example.test";
 const other = "second@example.test";
 
-async function setup(t) {
+async function setup(t, fillInbox = false) {
   const db = new DatabaseSync(":memory:");
   t.after(() => db.close());
   db.exec(await readFile(new URL("./schema.sql", import.meta.url), "utf8"));
@@ -18,6 +18,14 @@ async function setup(t) {
   insert.run(address, now - 60);
   insert.run(other, now - 10);
   insert.run("old@example.test", now - 91 * 86400);
+  if (fillInbox) {
+    for (let index = 0; index < 105; index += 1) {
+      insert.run(`fixture-${index}@example.test`, now - 30);
+    }
+    db.prepare(
+      "INSERT INTO beta_waitlist_decisions VALUES (?, 'queued', ?)",
+    ).run(address, "7");
+  }
   const binding = {
     prepare(sql) {
       const statement = db.prepare(sql);
@@ -109,4 +117,24 @@ test("discard does not send an invitation and cannot target an unknown request",
   );
   assert.equal(found.counts.discarded, 1);
   assert.equal(found.counts.pending, 1);
+});
+
+test("filters the complete inbox before limiting rows and keeps global counts", async (t) => {
+  const call = await setup(t, true);
+  const all = await (await call({ action: "list" })).json();
+  assert.equal(all.rows.length, 100);
+  assert.equal(all.truncated, true);
+  assert.ok(all.rows.every((row) => row.state === "pending"));
+  const queued = await (await call({ action: "list", state: "queued" })).json();
+  assert.deepEqual(
+    queued.rows.map((row) => row.email),
+    [address],
+  );
+  assert.equal(queued.truncated, false);
+  assert.deepEqual(queued.counts, all.counts);
+  const elsewhere = await (
+    await call({ action: "list", state: "queued", query: "second" })
+  ).json();
+  assert.deepEqual(elsewhere.rows, []);
+  assert.equal((await call({ action: "list", state: "unknown" })).status, 400);
 });

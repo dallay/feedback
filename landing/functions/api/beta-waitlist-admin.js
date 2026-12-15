@@ -61,7 +61,7 @@ async function readInput(request) {
   }
 }
 
-async function list(db, threshold, query) {
+async function list(db, threshold, query, state) {
   const counts = await db
     .prepare(`
     SELECT
@@ -82,12 +82,13 @@ async function list(db, threshold, query) {
     FROM beta_waitlist entry
     LEFT JOIN beta_waitlist_decisions decision USING (email)
     WHERE entry.requested_at >= ? AND instr(entry.email, ?) > 0
+      AND (? IS NULL OR COALESCE(decision.state, 'pending') = ?)
     ORDER BY CASE COALESCE(decision.state, 'pending')
       WHEN 'inviting' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END,
       entry.requested_at, entry.email
     LIMIT 101
   `)
-    .bind(threshold, query)
+    .bind(threshold, query, state, state)
     .all();
   return response(200, {
     counts,
@@ -163,12 +164,19 @@ export async function onRequestPost({ env, request }) {
     switch (input.action) {
       case "list": {
         const query = input.query ?? "";
+        const state = input.state ?? null;
+        if (
+          state !== null &&
+          !["pending", "inviting", "queued", "discarded"].includes(state)
+        )
+          return response(400);
         if (typeof query !== "string" || query.length > 254)
           return response(400);
         return await list(
           env.BETA_WAITLIST,
           threshold,
           query.trim().toLowerCase(),
+          state,
         );
       }
       case "claim":

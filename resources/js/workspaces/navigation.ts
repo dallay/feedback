@@ -10,6 +10,7 @@ interface WorkspaceNavigation {
     active: WorkspaceLabel | null;
     items: WorkspaceLabel[];
     canCreate?: boolean;
+    canManageInvitations?: boolean;
     account: { name: string; email: string };
     appVersion?: string;
 }

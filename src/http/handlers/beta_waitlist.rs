@@ -27,6 +27,7 @@ impl Middleware for Configured {
 #[validate(authenticated)]
 pub(crate) struct Search {
     query: Option<String>,
+    state: Option<String>,
 }
 
 #[laravel::input]
@@ -55,10 +56,11 @@ pub(crate) async fn index(Authenticated(operator): Authenticated<User>) -> larav
 
 pub(crate) async fn search(Json(input): Json<Search>) -> laravel::Result<Response> {
     let query = input.query.as_deref().unwrap_or("").trim();
-    if query.len() > 254 {
+    let state = input.state.as_deref();
+    if query.len() > 254 || !matches!(state, None | Some("pending" | "inviting" | "queued" | "discarded")) {
         return Ok(StatusCode::UNPROCESSABLE_ENTITY.into_response());
     }
-    Ok(match pages::list(query).await {
+    Ok(match pages::list(query, state).await {
         Ok(inbox) => Json(inbox).into_response(),
         Err(failure) => provider_error(failure),
     })
