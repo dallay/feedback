@@ -1,0 +1,12 @@
+{
+  "files": [
+    "src/pages/index.astro",
+    "src/pages/privacy.astro",
+    "src/components/SiteHeader.astro",
+    "src/components/BetaWaitlist.astro",
+    "src/styles/landing.css"
+  ],
+  "insertBefore": "</body>",
+  "commentSyntax": "html",
+  "cspChecked": true
+}
