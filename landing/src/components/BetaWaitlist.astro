@@ -19,3 +19,59 @@
     </div>
   </div>
 </section>
+
+<script>
+  const betaSection = document.querySelector<HTMLElement>("#private-beta");
+  const betaForm = document.querySelector<HTMLFormElement>("#beta-waitlist-form");
+  const betaStatus = document.querySelector<HTMLElement>("#beta-status");
+  const betaPreviewNote = document.querySelector<HTMLElement>("#beta-preview-note");
+  const betaButton = betaForm?.querySelector<HTMLButtonElement>("button");
+  const betaEndpoint = "/api/beta-waitlist";
+  const publicLandingOrigin = "https://feedback.profiletailors.com";
+
+  if (betaSection && betaForm && betaStatus && betaPreviewNote && betaButton) {
+    if (window.location.origin === publicLandingOrigin) {
+      fetch(betaEndpoint, { cache: "no-store" })
+        .then((response) => {
+          if (response.status === 204) betaSection.hidden = false;
+        })
+        .catch(() => {
+          betaSection.hidden = true;
+        });
+
+      betaForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (betaButton.disabled) return;
+        betaButton.disabled = true;
+        betaStatus.textContent = "";
+        try {
+          const email = new FormData(betaForm).get("email");
+          if (typeof email !== "string") return;
+          const response = await fetch(betaEndpoint, {
+            method: "POST",
+            body: new URLSearchParams({ email }),
+          });
+          if (response.status === 204) {
+            betaForm.reset();
+            betaStatus.textContent = "Request received. We’ll email you if a spot opens.";
+          } else if (response.status === 429) {
+            betaStatus.textContent = "Too many requests. Please try again later.";
+          } else {
+            betaStatus.textContent = "Could not save your request. Check your email address and try again.";
+          }
+        } catch {
+          betaStatus.textContent = "Could not connect. Try again when you’re back online.";
+        } finally {
+          betaButton.disabled = false;
+        }
+      });
+    } else {
+      betaSection.hidden = false;
+      betaPreviewNote.hidden = false;
+      betaForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        betaStatus.textContent = "This is a local preview. No request was sent.";
+      });
+    }
+  }
+</script>
