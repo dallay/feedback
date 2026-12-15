@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.12.0](https://github.com/dallay/feedback/compare/v0.11.0...v0.12.0) (2026-12-15)
+
+
+### Features
+
+* **projects:** organize project detail into tabs ([6816bbb](https://github.com/dallay/feedback/commit/6816bbbd280b11c06b1a584df701206b8cda0bdd))
+* **projects:** organize project detail into tabs ([c6d3fb2](https://github.com/dallay/feedback/commit/c6d3fb24660e439562dadb65712fed1e51829438))
+
+
+### Tests
+
+* **projects:** isolate the mobile inbox fixture ([f671c40](https://github.com/dallay/feedback/commit/f671c4047658591bb0ba2602ea7f45938dae2c2d))
+
+
+### Chores
+
+* **deploy:** promote Margindrop v0.11.0 ([a3c540c](https://github.com/dallay/feedback/commit/a3c540ca1a453f81e0442cdeb6d811e195e556b0))
+* **deploy:** promote Margindrop v0.11.0 ([080c13d](https://github.com/dallay/feedback/commit/080c13d5c4d57b37115b3200297a2c14e710c2ae))
+
 ## [0.11.0](https://github.com/dallay/feedback/compare/v0.10.0...v0.11.0) (2026-12-15)
 
 
