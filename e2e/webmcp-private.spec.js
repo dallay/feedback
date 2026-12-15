@@ -2,12 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from './owner-auth.js';
 
 const appUrl = process.env.APP_URL ?? 'http://127.0.0.1:8000';
-const projectId = process.env.E2E_PROJECT_ID;
 const allowedOrigin = 'http://127.0.0.1:4173';
-
-if (!projectId) {
-    throw new Error('E2E_PROJECT_ID must be set by the synthetic database seed.');
-}
 
 async function callWebMcpTool(page, name, input = {}) {
     return page.evaluate(
@@ -29,6 +24,21 @@ test('private WebMCP manages only the open feedback and leaves reply sending und
 }) => {
     const message = `Private WebMCP feedback ${randomUUID()}`;
     const email = 'reply-consent@example.com';
+    await page.addInitScript(() => window.localStorage.setItem('feedback.locale', 'en'));
+    await page.goto(`${appUrl}/dashboard`);
+    const closeTour = page.getByRole('button', { name: 'Close tour' });
+    if (await closeTour.isVisible()) {
+        await closeTour.click();
+    }
+
+    await page.goto(`${appUrl}/projects`);
+    await page.getByLabel('Project name').fill(`WebMCP private ${randomUUID()}`);
+    await page.getByLabel('Website origin').fill(allowedOrigin);
+    await page.getByRole('button', { name: 'Create project' }).click();
+    await expect(page).toHaveURL(/\/projects\/\d+$/);
+    const projectId = page.url().match(/\/projects\/(\d+)$/)?.[1];
+    expect(projectId).toBeTruthy();
+
     const createFeedback = async (feedbackMessage, feedbackEmail, replyConsent) => {
         const response = await page.request.post(`${appUrl}/api/feedback/${projectId}`, {
             headers: { Origin: allowedOrigin },
@@ -44,7 +54,6 @@ test('private WebMCP manages only the open feedback and leaves reply sending und
 
     await createFeedback(message, email, true);
     await page.addInitScript(() => {
-        window.localStorage.setItem('feedback.locale', 'en');
         const registrations = [];
         Object.defineProperty(window, '__webMcpRegistrations', { configurable: true, value: registrations });
         Object.defineProperty(document, 'modelContext', {
@@ -63,7 +72,6 @@ test('private WebMCP manages only the open feedback and leaves reply sending und
         });
     });
     await page.goto(`${appUrl}/dashboard`);
-    const closeTour = page.getByRole('button', { name: 'Close tour' });
     if (await closeTour.isVisible()) {
         await closeTour.click();
     }
