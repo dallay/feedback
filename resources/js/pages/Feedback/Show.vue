@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { Badge, type BadgeVariants } from '@/components/ui/badge';
@@ -24,6 +24,7 @@ import {
 } from '@/types/feedback';
 import { formatDate, t, type TranslationKey } from '@/i18n';
 import { useWorkspacePath } from '@/workspaces/paths';
+import { registerTools, type ToolRegistration, type WebMCPTool } from '@/webmcp/register-tools';
 
 const workspacePath = useWorkspacePath();
 
@@ -48,6 +49,12 @@ interface RelatedFeedback {
     created_at: string;
 }
 
+interface InertiaToolCallbacks {
+    onSuccess: () => void;
+    onError: () => void;
+    onFinish: () => void;
+}
+
 const noteForm = useForm({ body: '' });
 const issueLinkForm = useForm({ external_issue_url: props.feedback.external_issue_url ?? '' });
 const duplicateForm = useForm({ related_feedback_id: '' });
@@ -55,6 +62,7 @@ const replyForm = useForm({ body: '', idempotency_key: '' });
 const replyPreview = ref<string | null>(null);
 const replyFormError = ref('');
 const replyStatusMessage = ref('');
+let webMcpRegistration: ToolRegistration | undefined;
 const statusKeys: Record<FeedbackStatus, TranslationKey> = {
     [FEEDBACK_STATUS.New]: 'status.new',
     [FEEDBACK_STATUS.InProgress]: 'status.inProgress',
@@ -89,14 +97,19 @@ const duplicateGroupUrl = computed(() =>
 );
 const isCanonicalFeedback = computed(() => props.feedback.id === props.canonicalFeedbackId);
 
-function addNote(): void {
+function addNote(callbacks?: InertiaToolCallbacks): void {
     noteForm.post(workspacePath(`/projects/${props.feedback.project_id}/feedback/${props.feedback.id}/notes`), {
         preserveScroll: true,
-        onSuccess: () => noteForm.reset('body'),
+        onSuccess: () => {
+            noteForm.reset('body');
+            callbacks?.onSuccess();
+        },
+        onError: callbacks?.onError,
+        onFinish: callbacks?.onFinish,
     });
 }
 
-function updateStatus(status: unknown): void {
+function updateStatus(status: unknown, callbacks?: InertiaToolCallbacks): void {
     if (!isFeedbackStatus(status)) {
         return;
     }
@@ -104,29 +117,304 @@ function updateStatus(status: unknown): void {
     router.patch(
         workspacePath(`/projects/${props.feedback.project_id}/feedback/${props.feedback.id}/status`),
         { status },
-        { preserveScroll: true },
+        { preserveScroll: true, ...callbacks },
     );
 }
 
-function saveIssueLink(): void {
+function saveIssueLink(callbacks?: InertiaToolCallbacks): void {
     issueLinkForm.patch(
         workspacePath(`/projects/${props.feedback.project_id}/feedback/${props.feedback.id}/issue-link`),
         {
             preserveScroll: true,
+            ...callbacks,
         },
     );
 }
 
-function linkDuplicate(): void {
+function linkDuplicate(callbacks?: InertiaToolCallbacks): void {
     duplicateForm.post(duplicateGroupUrl.value, {
         preserveScroll: true,
-        onSuccess: () => duplicateForm.reset(),
+        onSuccess: () => {
+            duplicateForm.reset();
+            callbacks?.onSuccess();
+        },
+        onError: callbacks?.onError,
+        onFinish: callbacks?.onFinish,
     });
 }
 
-function unlinkDuplicate(feedbackId: number): void {
-    router.delete(`${duplicateGroupUrl.value}/${feedbackId}`, { preserveScroll: true });
+function unlinkDuplicate(feedbackId: number, callbacks?: InertiaToolCallbacks): void {
+    router.delete(`${duplicateGroupUrl.value}/${feedbackId}`, { preserveScroll: true, ...callbacks });
 }
+
+function runToolAction(action: (callbacks: InertiaToolCallbacks) => void): Promise<string> {
+    return new Promise((resolve) => {
+        let completed = false;
+        const complete = (message: string) => {
+            if (completed) {
+                return;
+            }
+
+            completed = true;
+            resolve(message);
+        };
+
+        try {
+            action({
+                onSuccess: () => complete('Action completed successfully.'),
+                onError: () => complete('Action was rejected by validation.'),
+                onFinish: () => complete('Action did not complete successfully.'),
+            });
+        } catch {
+            complete('Action could not be completed.');
+        }
+    });
+}
+
+function isToolInput(input: unknown, allowedKeys: readonly string[]): input is Record<string, unknown> {
+    return (
+        typeof input === 'object' &&
+        input !== null &&
+        !Array.isArray(input) &&
+        Object.keys(input).every((key) => allowedKeys.includes(key))
+    );
+}
+
+function getOpenFeedback(input: unknown): string {
+    if (!isToolInput(input, [])) {
+        return 'This tool does not accept input parameters.';
+    }
+
+    return JSON.stringify({
+        project_name: props.projectName,
+        feedback: {
+            id: props.feedback.id,
+            project_id: props.feedback.project_id,
+            canonical_feedback_id: props.canonicalFeedbackId,
+            category: props.feedback.category,
+            status: props.feedback.status,
+            message: props.feedback.message,
+            email: props.feedback.email,
+            reply_consent_at: props.feedback.reply_consent_at,
+            external_issue_url: props.feedback.external_issue_url,
+            created_at: props.feedback.created_at,
+        },
+        reproduction_context: props.reproductionContext,
+        duplicate_count: props.duplicateCount,
+        related_feedback: props.relatedFeedback,
+        notes: props.notes.map(({ id, body, created_at }) => ({ id, body, created_at })),
+        status_events: props.statusEvents.map(({ id, previous_status, new_status, created_at }) => ({
+            id,
+            previous_status,
+            new_status,
+            created_at,
+        })),
+        can_reply: props.canReply,
+        reply_subject: props.replySubject,
+        replies: props.replies.map(({ id, to_email, subject, body, status, failure_detail, created_at }) => ({
+            id,
+            to_email,
+            subject,
+            body,
+            status,
+            failure_detail,
+            created_at,
+        })),
+    });
+}
+
+function setFeedbackStatus(input: unknown): Promise<string> | string {
+    if (!isToolInput(input, ['status']) || !isFeedbackStatus(input.status)) {
+        return 'Invalid status. Choose new, in progress, or resolved.';
+    }
+
+    return runToolAction((callbacks) => updateStatus(input.status, callbacks));
+}
+
+function addInternalNote(input: unknown): Promise<string> | string {
+    if (!isToolInput(input, ['body']) || typeof input.body !== 'string' || !input.body.trim()) {
+        return 'A non-empty note body is required.';
+    }
+    if (input.body.length > 2000) {
+        return 'A private note must contain no more than 2,000 characters.';
+    }
+    if (noteForm.processing) {
+        return 'A private note is already being saved.';
+    }
+
+    noteForm.body = input.body;
+    return runToolAction((callbacks) => addNote(callbacks));
+}
+
+function setIssueLink(input: unknown): Promise<string> | string {
+    if (!isToolInput(input, ['url']) || typeof input.url !== 'string') {
+        return 'A URL string is required.';
+    }
+    if (input.url.length > 512) {
+        return 'The issue URL must contain no more than 512 characters.';
+    }
+    if (input.url && !isHttpIssueUrl(input.url)) {
+        issueLinkForm.setError('external_issue_url', 'Use a valid HTTP or HTTPS issue URL.');
+        return 'Use a valid HTTP or HTTPS issue URL.';
+    }
+    if (issueLinkForm.processing) {
+        return 'An issue link is already being saved.';
+    }
+
+    issueLinkForm.clearErrors('external_issue_url');
+    issueLinkForm.external_issue_url = input.url;
+    return runToolAction((callbacks) => saveIssueLink(callbacks));
+}
+
+function linkFeedbackDuplicate(input: unknown): Promise<string> | string {
+    if (
+        !isCanonicalFeedback.value ||
+        !isToolInput(input, ['related_feedback_id']) ||
+        typeof input.related_feedback_id !== 'number' ||
+        !Number.isSafeInteger(input.related_feedback_id) ||
+        input.related_feedback_id < 1 ||
+        input.related_feedback_id === props.feedback.id
+    ) {
+        return 'A valid, different feedback ID is required to link a duplicate.';
+    }
+    if (duplicateForm.processing) {
+        return 'A duplicate link is already being saved.';
+    }
+
+    duplicateForm.related_feedback_id = String(input.related_feedback_id);
+    return runToolAction((callbacks) => linkDuplicate(callbacks));
+}
+
+function unlinkFeedbackDuplicate(input: unknown): Promise<string> | string {
+    if (
+        !isCanonicalFeedback.value ||
+        !isToolInput(input, ['related_feedback_id']) ||
+        typeof input.related_feedback_id !== 'number' ||
+        !Number.isSafeInteger(input.related_feedback_id) ||
+        !props.relatedFeedback.some((related) => related.id === input.related_feedback_id)
+    ) {
+        return 'Only a duplicate already linked to the open feedback can be unlinked.';
+    }
+
+    return runToolAction((callbacks) => unlinkDuplicate(input.related_feedback_id as number, callbacks));
+}
+
+function isHttpIssueUrl(value: string): boolean {
+    try {
+        const url = new URL(value);
+        return (url.protocol === 'http:' || url.protocol === 'https:') && Boolean(url.hostname);
+    } catch {
+        return false;
+    }
+}
+
+function prepareReply(input: unknown): string {
+    if (!isToolInput(input, ['body']) || typeof input.body !== 'string' || !input.body.trim()) {
+        return 'A non-empty reply body is required.';
+    }
+    if (input.body.length > 2000) {
+        return 'A reply must contain no more than 2,000 characters.';
+    }
+    if (!props.canReply || !props.replySubject) {
+        return 'Reply preparation is unavailable for this feedback.';
+    }
+    if (replyForm.processing) {
+        return 'A reply action is already in progress.';
+    }
+
+    replyForm.body = input.body;
+    previewReply();
+    return replyPreview.value === null
+        ? 'The reply preview could not be prepared.'
+        : 'Reply preview prepared. No reply was sent.';
+}
+
+const feedbackTools: WebMCPTool<unknown>[] = [
+    {
+        name: 'get_open_feedback',
+        description: 'Read the feedback currently open in this authenticated triage view.',
+        inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+        annotations: { readOnlyHint: true, untrustedContentHint: true },
+        execute: getOpenFeedback,
+    },
+    {
+        name: 'set_feedback_status',
+        description: 'Set the status of the feedback currently open in this triage view.',
+        inputSchema: {
+            type: 'object',
+            properties: {
+                status: {
+                    type: 'string',
+                    enum: [FEEDBACK_STATUS.New, FEEDBACK_STATUS.InProgress, FEEDBACK_STATUS.Resolved],
+                },
+            },
+            required: ['status'],
+            additionalProperties: false,
+        },
+        annotations: { consequentialHint: true },
+        execute: setFeedbackStatus,
+    },
+    {
+        name: 'add_internal_note',
+        description: 'Add a private note to the feedback currently open in this triage view.',
+        inputSchema: {
+            type: 'object',
+            properties: { body: { type: 'string', minLength: 1, maxLength: 2000 } },
+            required: ['body'],
+            additionalProperties: false,
+        },
+        annotations: { consequentialHint: true },
+        execute: addInternalNote,
+    },
+    {
+        name: 'set_issue_link',
+        description: 'Save an HTTP or HTTPS issue URL, or clear the external issue link, on the open feedback.',
+        inputSchema: {
+            type: 'object',
+            properties: { url: { type: 'string', maxLength: 512 } },
+            required: ['url'],
+            additionalProperties: false,
+        },
+        annotations: { consequentialHint: true },
+        execute: setIssueLink,
+    },
+    {
+        name: 'link_duplicate',
+        description: 'Link another feedback ID as a duplicate of the open canonical feedback.',
+        inputSchema: {
+            type: 'object',
+            properties: { related_feedback_id: { type: 'integer', minimum: 1 } },
+            required: ['related_feedback_id'],
+            additionalProperties: false,
+        },
+        annotations: { consequentialHint: true },
+        execute: linkFeedbackDuplicate,
+    },
+    {
+        name: 'unlink_duplicate',
+        description: 'Unlink a duplicate that is already related to the open canonical feedback.',
+        inputSchema: {
+            type: 'object',
+            properties: { related_feedback_id: { type: 'integer', minimum: 1 } },
+            required: ['related_feedback_id'],
+            additionalProperties: false,
+        },
+        annotations: { consequentialHint: true },
+        execute: unlinkFeedbackDuplicate,
+    },
+    {
+        name: 'prepare_reply',
+        description: 'Prepare a reply preview for the open feedback. This does not send or queue the reply.',
+        inputSchema: {
+            type: 'object',
+            properties: { body: { type: 'string', minLength: 1, maxLength: 2000 } },
+            required: ['body'],
+            additionalProperties: false,
+        },
+        annotations: { consequentialHint: false },
+        execute: prepareReply,
+    },
+];
 
 function clearReplyPreview(): void {
     replyPreview.value = null;
@@ -198,6 +486,14 @@ function replyStatusVariant(status: FeedbackReplyStatus): BadgeVariants['variant
 function categoryLabel(category: FeedbackCategory | null): string {
     return t(category === null ? 'category.uncategorized' : categoryKeys[category]);
 }
+
+onMounted(() => {
+    webMcpRegistration = registerTools(feedbackTools);
+});
+
+onUnmounted(() => {
+    webMcpRegistration?.dispose();
+});
 </script>
 
 <template>
@@ -324,7 +620,7 @@ function categoryLabel(category: FeedbackCategory | null): string {
                         </li>
                     </ol>
 
-                    <form v-if="isCanonicalFeedback" class="flex flex-col gap-4" @submit.prevent="linkDuplicate">
+                    <form v-if="isCanonicalFeedback" class="flex flex-col gap-4" @submit.prevent="linkDuplicate()">
                         <FieldGroup>
                             <Field :data-invalid="duplicateForm.errors.related_feedback_id ? 'true' : undefined">
                                 <FieldLabel for="related-feedback-id">{{ t('feedback.duplicateIdLabel') }} </FieldLabel>
@@ -476,7 +772,7 @@ function categoryLabel(category: FeedbackCategory | null): string {
                         <CardTitle>{{ t('feedback.addPrivateNote') }}</CardTitle>
                     </CardHeader>
                     <CardContent>
-                        <form class="flex flex-col gap-4" @submit.prevent="addNote">
+                        <form class="flex flex-col gap-4" @submit.prevent="addNote()">
                             <FieldGroup>
                                 <Field :data-invalid="noteForm.errors.body ? 'true' : undefined">
                                     <FieldLabel for="private-note">{{ t('feedback.noteLabel') }}</FieldLabel>
@@ -503,7 +799,7 @@ function categoryLabel(category: FeedbackCategory | null): string {
                         <CardTitle>{{ t('feedback.issueLink') }}</CardTitle>
                     </CardHeader>
                     <CardContent>
-                        <form class="flex flex-col gap-4" @submit.prevent="saveIssueLink">
+                        <form class="flex flex-col gap-4" @submit.prevent="saveIssueLink()">
                             <FieldGroup>
                                 <Field :data-invalid="issueLinkForm.errors.external_issue_url ? 'true' : undefined">
                                     <FieldLabel for="issue-link">{{ t('feedback.issueUrlLabel') }}</FieldLabel>
