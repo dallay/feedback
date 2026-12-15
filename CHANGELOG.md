@@ -1,5 +1,73 @@
 # Changelog
 
+## [0.8.0](https://github.com/dallay/feedback/compare/v0.7.0...v0.8.0) (2026-12-15)
+
+
+### Features
+
+* **landing:** collect private beta requests ([411be85](https://github.com/dallay/feedback/commit/411be85965ea75a4c36d3293e6e333559bb8d616))
+
+
+### Bug Fixes
+
+* **ci:** account for the Pages analytics beacon in deployment checks ([22daaca](https://github.com/dallay/feedback/commit/22daaca7bb7c93ae2855aa0364738fb474aa749e))
+* **ci:** bind k6 clients with supported CLI option ([946941a](https://github.com/dallay/feedback/commit/946941a6d69add32e089eb5ce2c79a3c852adf98))
+* **landing:** skip beta availability checks on static previews ([dfab11e](https://github.com/dallay/feedback/commit/dfab11ee03fcdfbe0603954dabd7a1ea783e4478))
+* **projects:** remove unused HTTP workspace helpers ([b6c1885](https://github.com/dallay/feedback/commit/b6c18858b3b75dc6032eefaa758cafbbd993d94b))
+* **release:** publish verified releases from main automatically ([62ce2b4](https://github.com/dallay/feedback/commit/62ce2b48f178b04081805f0dd107455b8715939a))
+* **security:** isolate quotas and verify package transport ([1a5007a](https://github.com/dallay/feedback/commit/1a5007a94df3ca9e3a7323fdda5bd8a0a59705b4))
+* **security:** throttle feedback actions per account ([a03cf68](https://github.com/dallay/feedback/commit/a03cf6899f30e3d48952c03632d4efe49727c422))
+
+
+### Code Refactoring
+
+* **feedback:** isolate dashboard inbox queries ([f569aee](https://github.com/dallay/feedback/commit/f569aee2b8e1bed10ad9f07c31772846b31c63fe))
+* **feedback:** isolate dashboard inbox queries ([823dc19](https://github.com/dallay/feedback/commit/823dc190c20eae07421bcfa98371439b2dece50e))
+* **feedback:** isolate duplicate grouping ([ebccf7d](https://github.com/dallay/feedback/commit/ebccf7d773961d5fa59b58be536d1c5b4e30932e))
+* **feedback:** isolate inbox status transitions ([cf5339d](https://github.com/dallay/feedback/commit/cf5339dd1d13a020c06a3fd5dba723081982bb8c))
+* **feedback:** isolate inbox status transitions ([df3b968](https://github.com/dallay/feedback/commit/df3b968971c1c566c88661feab8588964416ddfa))
+* **feedback:** isolate notes and issue links ([7f33fcb](https://github.com/dallay/feedback/commit/7f33fcb761057e9f137c4b1f4cf1567fe7d62618))
+* **feedback:** isolate private report detail reads ([3efdbd5](https://github.com/dallay/feedback/commit/3efdbd59ebca03d5cee511f2afc9bede6f11801a))
+* **feedback:** isolate private report detail reads ([7b102f1](https://github.com/dallay/feedback/commit/7b102f13a583fb45887052cfff0d61af607791e4))
+* **feedback:** isolate reply scheduling and dispatch ([e3a58d7](https://github.com/dallay/feedback/commit/e3a58d7af0c1edb1e3c5605760c43b9227878dff))
+* **feedback:** isolate widget intake behind a port ([e98a2ae](https://github.com/dallay/feedback/commit/e98a2aee5344ef64a971acb29361303e87d11a2e))
+* **projects:** isolate creation and origin writes ([ad2d2c2](https://github.com/dallay/feedback/commit/ad2d2c23225e667c4f745fd9cc897ce8fb309836))
+* **projects:** isolate widget appearance writes ([f0d763e](https://github.com/dallay/feedback/commit/f0d763e8b1563f07eddac984bf1b0a3c49c3aa6e))
+* **projects:** isolate workspace-scoped reads ([a4edd2e](https://github.com/dallay/feedback/commit/a4edd2efed9c180df5de9bca6e85e69adf20df9a))
+* **projects:** isolate workspace-scoped reads ([0f236e0](https://github.com/dallay/feedback/commit/0f236e04df8ead08ab27395615ef9336386bdca6))
+* **webhooks:** isolate admin writes and retries ([e6b8146](https://github.com/dallay/feedback/commit/e6b8146e7b65d3cc0f2a9e9d3ebc9e6a98a81031))
+* **widget:** isolate public configuration and presence ([ca29a4d](https://github.com/dallay/feedback/commit/ca29a4d48099c7d251fcfe5c9fb0c69f4096bbf2))
+* **workspaces:** isolate membership selection ([b57a1c9](https://github.com/dallay/feedback/commit/b57a1c9469c7576af6c0324a9f86c5416f7d8c3a))
+* **workspaces:** isolate membership selection ([c9ecb51](https://github.com/dallay/feedback/commit/c9ecb510a8d7110f5b28c3fe0b3c756897702e40))
+
+
+### Tests
+
+* **auth:** cover login and session security controls ([accfb74](https://github.com/dallay/feedback/commit/accfb7441ad8034113aaa64a7b4e18644edda566))
+* **ci:** benchmark synthetic widget submissions ([821a6bf](https://github.com/dallay/feedback/commit/821a6bf77db6f8315a51e26a0ca9ce41741520ae))
+* **ci:** report throttle and persistence independently ([f4f6330](https://github.com/dallay/feedback/commit/f4f6330327e1ebbc7b636e0604159077d658376e))
+
+
+### Chores
+
+* **deploy:** promote Margindrop v0.6.0 ([034d2a8](https://github.com/dallay/feedback/commit/034d2a88188861dce27a9178e13ba123d89e1179))
+* **deploy:** promote Margindrop v0.6.0 ([872b86d](https://github.com/dallay/feedback/commit/872b86d229320515c52747b97ee75373b062a83a))
+* **deploy:** promote Margindrop v0.7.0 ([66458b2](https://github.com/dallay/feedback/commit/66458b249471cb38fa8f65bd0c33fd947d0834bb))
+* **deploy:** promote Margindrop v0.7.0 ([7bd1876](https://github.com/dallay/feedback/commit/7bd1876c9656f97fbafcb524327fc01ee9500e45))
+* **deps:** lock file maintenance ([033adfd](https://github.com/dallay/feedback/commit/033adfd4925b500ec6fa091b831fcd1945dfcc8d))
+* **deps:** lock file maintenance ([2d94f5e](https://github.com/dallay/feedback/commit/2d94f5e7cea450e77b9624289ee4ea2704a6f2c7))
+* **deps:** pin dependencies ([0f03c1a](https://github.com/dallay/feedback/commit/0f03c1a018542d67e571a1f3105c13468b712f1a))
+* **deps:** pin dependency lefthook to v2.3.2 ([38678bb](https://github.com/dallay/feedback/commit/38678bbb76e0d98983526312b4fc036e556b1c56))
+* **deps:** pin dependency lefthook to v2.3.2 ([cb10c1b](https://github.com/dallay/feedback/commit/cb10c1b3b49d05dcb70e3c4f108b8055df49ed79))
+* **deps:** pin docker/dockerfile docker tag to 572cebb ([ac62aee](https://github.com/dallay/feedback/commit/ac62aeed114f655e9fab65c32522775a728cf419))
+* **deps:** pin docker/dockerfile docker tag to 572cebb ([1c2a98a](https://github.com/dallay/feedback/commit/1c2a98ade80905e5ae20f7d960513aebb66c9ad2))
+* **deps:** update dependency typescript to v6 ([0f3adc2](https://github.com/dallay/feedback/commit/0f3adc26324e02bd3a000ad902876a6a44062ad6))
+* **deps:** update pnpm to v12.27.0 ([6fdfc1f](https://github.com/dallay/feedback/commit/6fdfc1f222c2eed1702b3cc4e5a1e9285901e8fa))
+* **deps:** update pnpm to v12.27.0 ([15ba64c](https://github.com/dallay/feedback/commit/15ba64c37747eff757dce6f5dad74a9432712f0e))
+* **deps:** update rust docker tag to v1.100 ([1e32ea4](https://github.com/dallay/feedback/commit/1e32ea46524ef1d47c4198861c9a02e3f217cfe0))
+* **deps:** update rust docker tag to v1.100 ([0dab548](https://github.com/dallay/feedback/commit/0dab5485acf8a0f89b11f6c70909ea20a35f3da4))
+* **security:** pin release inputs and publication refs ([b88f737](https://github.com/dallay/feedback/commit/b88f737bff914b8acc7c1a511faee94c2291e0c2))
+
 ## [0.7.0](https://github.com/dallay/feedback/compare/v0.6.0...v0.7.0) (2026-12-14)
 
 
