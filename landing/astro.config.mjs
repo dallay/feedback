@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig, envField } from "astro/config";
 
 export default defineConfig({
@@ -15,6 +16,13 @@ export default defineConfig({
         access: "public",
         optional: true,
       }),
+    },
+  },
+  vite: {
+    server: {
+      fs: {
+        allow: [fileURLToPath(new URL("../", import.meta.url))],
+      },
     },
   },
 });

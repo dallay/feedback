@@ -23,8 +23,10 @@ The visitor note and owner inbox carry the same message so the product claim is 
 field, warm paper, and acid-lime message make the transfer recognizable without stock imagery.
 Existing repository font files are reused, with no external font requests.
 
-The product is self-hosted with no public signup. The installation CTA opens the repository
-guide. The embed shown in the landing is a template, not an installed widget.
+The product is self-hosted with no public signup. The primary installation CTA opens the Docker
+Compose quickstart; the source-build guide remains available as an alternative. Provider links use
+a Render Blueprint or provider-specific setup guides. The embed shown in the landing is a
+template, not an installed widget.
 
 ## Quality checks
 
@@ -37,8 +39,10 @@ From the repository root, build the landing before running browser audits:
 
 Biome checks formatting, CSS, scripts and Astro markup; `astro check` remains the type checker.
 Playwright runs axe (WCAG 2.1 A/AA tags) at 390 px and 1440 px, including after a sample note is
-added. It also checks keyboard operation, narrow layout, and the no-JavaScript fallback.
-Automated checks are not a full accessibility audit.
+added. It also checks keyboard operation, narrow layout, the no-JavaScript fallback, privacy
+content and analytics consent. A configured analytics build verifies that the tracker is not loaded
+until acceptance and remains off after rejection. Automated checks are not a full accessibility
+audit.
 
 Lighthouse CI audits the local static build in Chrome using three mobile runs. The gate requires
 a median performance score of at least 95, median cumulative layout shift of at most 0.02, and
@@ -97,13 +101,14 @@ public loader origin stable and change where it routes.
 ## Ahrefs Web Analytics
 
 Production builds can set the public, project-specific Ahrefs identifiers with GitHub Actions
-variables `LANDING_AHREFS_KEY` and `LANDING_AHREFS_VERIFICATION`. They appear in the generated
-homepage and must not be API credentials. Astro declares both as optional public strings in
-`env.schema` and exposes them through `astro:env/client`. PR builds and local builds without the
-corresponding
-`AHREFS_*` environment variables emit neither tag. The authenticated application, feedback
-widget and 404 page do not contain this component. Check installation in the Ahrefs Dashboard after
-the Cloudflare Pages deployment.
+variables `LANDING_AHREFS_KEY` and `LANDING_AHREFS_VERIFICATION`. They appear in generated HTML
+and must not be API credentials. Astro declares both as optional public strings in `env.schema`
+and exposes them through `astro:env/client`. If `AHREFS_KEY` is configured, the homepage and
+privacy page show a consent control; the analytics script loads only after explicit acceptance.
+The accept/reject choice is stored in browser local storage and can be changed through “Privacy
+settings.” Without `AHREFS_KEY`, the site emits no analytics control or analytics script. The
+authenticated application, feedback widget and 404 page do not contain this component. Check
+installation in the Ahrefs Dashboard after the Cloudflare Pages deployment.
 
 ## Public product changelog
 
