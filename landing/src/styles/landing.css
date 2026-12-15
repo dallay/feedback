@@ -1933,3 +1933,84 @@ body {
   flex-wrap: wrap;
   gap: 0.75rem;
 }
+
+#main:not(.legal-main) .trust .section-lede {
+  max-width: 60ch;
+}
+
+#main:not(.legal-main) .deployment-options {
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: clamp(1.5rem, 5vw, 4rem);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 1rem;
+}
+
+#main:not(.legal-main) .deployment-options article {
+  padding-block: 1.5rem;
+}
+
+#main:not(.legal-main) .deployment-options h3 {
+  font: 550 clamp(1.7rem, 3vw, 2.4rem) / 1.1 var(--serif);
+  margin: 0;
+}
+
+#main:not(.legal-main) .trust .deployment-options p {
+  font-size: 1rem;
+  line-height: 1.6;
+  margin: 0.7rem 0 1.2rem;
+  max-width: 50ch;
+}
+
+#main:not(.legal-main) .deployment-options .button {
+  min-height: 48px;
+}
+
+#main:not(.legal-main) .trust-facts {
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 1rem clamp(1rem, 3vw, 2.5rem);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 1.2rem 0 0;
+  padding-top: 1.2rem;
+}
+
+#main:not(.legal-main) .trust-facts dt {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+#main:not(.legal-main) .trust-facts dd {
+  color: #45554a;
+  font-size: 1rem;
+  line-height: 1.5;
+  margin: 0.35rem 0 0;
+}
+
+#main:not(.legal-main) .faq .faq-heading {
+  margin-bottom: 2rem;
+}
+
+#main:not(.legal-main) .faq-list .faq-item {
+  border-top: 1px solid var(--line);
+  padding-block: 1.1rem;
+}
+
+#main:not(.legal-main) .faq-list .faq-item:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+#main:not(.legal-main) .faq-list h3 {
+  font-size: 1.12rem;
+  font-weight: 650;
+  line-height: 1.45;
+  margin: 0;
+}
+
+#main:not(.legal-main) .faq-answer {
+  color: #45554a;
+  font-size: 1rem;
+  line-height: 1.6;
+  margin: 0.75rem 0 0;
+  max-width: 68ch;
+}
