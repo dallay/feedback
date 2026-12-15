@@ -22,6 +22,7 @@ const pairedMessages = {
     ...workspaceCreationMessages,
     'workspaces.switch': ['Switch workspace', 'Cambiar de espacio'],
     'nav.account': ['Account menu', 'Menú de cuenta'],
+    'nav.appVersion': ['App version', 'Versión de la aplicación'],
     'workspaces.title': ['Workspaces', 'Espacios de trabajo'],
     'workspaces.description': [
         'Choose a workspace to open its projects and inbox.',
