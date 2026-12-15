@@ -36,6 +36,14 @@ async fn widget_with_no_allowed_origins_cannot_be_framed(app: Application) -> la
     Ok(())
 }
 
+#[laravel::test]
+async fn origin_trial_header_is_absent_by_default(app: Application) {
+    app.get("/login")
+        .await
+        .assert_ok()
+        .assert_header_missing("origin-trial");
+}
+
 #[tokio::test]
 async fn origin_trial_header_is_optional_and_limited_to_html_responses() {
     let app = app::testing::configure()
