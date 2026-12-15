@@ -14,7 +14,33 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-test("the mobile header keeps its rows while fonts load", async ({ page }) => {
+async function ensureConsentMarkup(page) {
+  const consent = page.locator("#analytics-consent");
+  if ((await consent.count()) === 0) {
+    await page.evaluate(() => {
+      const footer = document.querySelector("footer .footer-inner");
+      if (!footer) throw new Error("The landing footer is missing.");
+      footer.insertAdjacentHTML(
+        "beforeend",
+        `<aside id="analytics-consent" class="analytics-consent" aria-labelledby="analytics-consent-title">
+          <div class="analytics-consent-copy">
+            <h2 id="analytics-consent-title" tabindex="-1">Optional analytics</h2>
+            <p>Ahrefs measures visits and interactions without cookies. See our <a href="/privacy/">privacy policy</a>.</p>
+          </div>
+          <div class="analytics-consent-actions">
+            <button class="button button-ink" type="button" aria-label="Accept optional analytics">Accept</button>
+            <button class="button button-ghost" type="button" aria-label="Reject optional analytics">Reject</button>
+          </div>
+        </aside>`,
+      );
+    });
+  }
+  return consent;
+}
+
+test("the header stays compact and reveals navigation only when needed", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 412, height: 823 });
   let releaseFonts;
   const waitForFonts = new Promise((resolve) => {
@@ -26,25 +52,72 @@ test("the mobile header keeps its rows while fonts load", async ({ page }) => {
   });
   await page.goto("/", { waitUntil: "domcontentloaded" });
   try {
-    const rowCount = () =>
-      page
-        .getByRole("navigation", { name: "Main" })
-        .getByRole("link")
-        .evaluateAll(
-          (links) =>
-            new Set(links.map((link) => link.getBoundingClientRect().top)).size,
-        );
-    await expect.poll(rowCount).toBe(2);
+    const menuButton = page
+      .locator(".masthead")
+      .getByRole("button", { name: "Menu", exact: true });
+    await expect(menuButton).toBeVisible();
+    const header = page.locator(".masthead");
+    const headerHeight = () =>
+      header.evaluate((element) => element.getBoundingClientRect().height);
+    const initialHeight = await headerHeight();
+    expect(initialHeight).toBeLessThanOrEqual(88);
     const before = await page.locator("main").boundingBox();
     releaseFonts();
     await page.evaluate(() => document.fonts.ready);
     const after = await page.locator("main").boundingBox();
     expect(before).not.toBeNull();
     expect(after?.y).toBe(before?.y);
-    await expect.poll(rowCount).toBe(2);
+    expect(await headerHeight()).toBeLessThanOrEqual(88);
+
+    await menuButton.click();
+    const menu = page.locator("#primary-navigation");
+    await expect(menu).toBeVisible();
+    await expect(menuButton).toHaveAttribute("aria-expanded", "true");
+    const touchTargets = await menu
+      .locator("a")
+      .evaluateAll((links) =>
+        links.map((link) => link.getBoundingClientRect().height),
+      );
+    expect(touchTargets.every((height) => height >= 44)).toBe(true);
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(menuButton).toBeHidden();
+    await expect(menu.getByRole("link", { name: "Product" })).toBeVisible();
   } finally {
     releaseFonts();
   }
+});
+
+test("the privacy page shares the compact mobile navigation", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto("/privacy/");
+  await page.evaluate(() => document.fonts.ready);
+
+  const header = page.locator("#top");
+  expect(
+    await header.evaluate((element) => element.getBoundingClientRect().height),
+  ).toBeLessThanOrEqual(88);
+  const menuButton = header.getByRole("button", { name: "Menu", exact: true });
+  await expect(menuButton).toBeVisible();
+  await menuButton.click();
+  const menu = page.locator("#primary-navigation");
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("link", { name: "Product" })).toHaveAttribute(
+    "href",
+    "/#features",
+  );
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+  expect(
+    await page
+      .locator("#footer .footer-nav")
+      .evaluate((nav) => nav.scrollWidth <= nav.clientWidth),
+  ).toBe(true);
+  await menu.getByRole("link", { name: "Product" }).click();
+  await expect(page).toHaveURL(/#features$/);
 });
 
 test("sample is keyboard-operable and stays in the browser", async ({
@@ -55,18 +128,28 @@ test("sample is keyboard-operable and stays in the browser", async ({
     requests.push([request.method(), request.url(), request.resourceType()]),
   );
   await page.goto("/");
+  if ((await page.locator("#analytics-consent").count()) > 0) {
+    await page
+      .getByRole("button", { name: "Reject optional analytics" })
+      .click();
+  }
   const startupRequestCount = requests.length;
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(page.viewportSize().width);
 
-  const sampleLink = page.getByRole("link", { name: "Try the no-save demo" });
+  const sampleLink = page.getByRole("link", { name: "Try live demo" });
   await sampleLink.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#try$/);
 
+  const launcher = page.getByRole("button", { name: "Share feedback" });
+  await launcher.focus();
+  await page.keyboard.press("Enter");
+  await expect(launcher).toHaveAttribute("aria-expanded", "true");
   const input = page.getByLabel("Your feedback");
   const submit = page.getByRole("button", { name: "Send sample" });
+  await expect(submit).toBeVisible();
   await input.fill("   ");
   await submit.focus();
   await page.keyboard.press("Enter");
@@ -78,9 +161,19 @@ test("sample is keyboard-operable and stays in the browser", async ({
   await submit.focus();
   await page.keyboard.press("Enter");
   const result = page.locator("#sample-result");
+  await expect(result).toBeVisible();
   await expect(result).toContainText(example);
   await expect(result).toContainText("Question");
-  await expect(page.getByRole("status")).toContainText(example);
+  await expect(page.locator("#sample-status")).toContainText(example);
+  await expect(page.locator("#sample-status")).toContainText(
+    /nothing was sent or saved/i,
+  );
+
+  await page.getByRole("button", { name: "Reset demo" }).click();
+  await expect(result).toBeHidden();
+  await expect(launcher).toHaveAttribute("aria-expanded", "false");
+  await expect(input).toHaveValue("The save button stays disabled.");
+
   const localOrigin = new URL(page.url()).origin;
   expect(
     requests.filter(([method, url, type], index) => {
