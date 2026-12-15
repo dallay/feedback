@@ -1,152 +1,149 @@
 <script setup lang="ts">
-import { Link, useForm } from '@inertiajs/vue3';
-import { nextTick } from 'vue';
-import AppLayout from '@/layouts/AppLayout.vue';
+import { Link } from '@inertiajs/vue3';
+import { CodeXml, Ellipsis, ExternalLink, Globe, Search } from '@lucide/vue';
+import { computed, ref } from 'vue';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
-import { Field, FieldError, FieldGroup } from '@/components/ui/field';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuGroup,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
+import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
+import { formatDate, t, type TranslationKey } from '@/i18n';
+import AppLayout from '@/layouts/AppLayout.vue';
 import type { Project } from '@/types/feedback';
-import { t, translateFieldError } from '@/i18n';
 import { useWorkspacePath } from '@/workspaces/paths';
+import CreateProjectDialog from './CreateProjectDialog.vue';
+import { projectEmbedSnippet } from './embed-snippet';
 
+const props = defineProps<{ projects: Project[]; canCreateProject: boolean }>();
 const workspacePath = useWorkspacePath();
+const search = ref('');
+const copyMessage = ref<TranslationKey>();
+const columns = computed(() => [
+    { label: t('feedback.project'), class: 'pl-3 sm:w-full sm:pl-4' },
+    { label: t('projects.updated'), class: 'hidden sm:table-cell' },
+    { label: t('projects.actions'), class: 'w-21 pr-3 text-right sm:w-auto sm:pr-4' },
+]);
+const projects = computed(() => {
+    const query = search.value.trim().toLocaleLowerCase();
+    return props.projects.filter(({ name, id }) =>
+        [name.toLocaleLowerCase(), String(id), '#' + id].some((value) => value.includes(query)),
+    );
+});
 
-const props = defineProps<{ projects: Project[] }>();
-const form = useForm({ name: '', origin: '' });
-
-function updateName(value: string | number): void {
-    form.name = String(value);
+function updateSearch(value: string | number): void {
+    search.value = String(value);
 }
 
-function updateOrigin(value: string | number): void {
-    form.origin = String(value);
+function projectUrl(id: number): string {
+    return workspacePath('/projects/' + id);
 }
 
-function createProject(): void {
-    form.post(workspacePath('/projects'), {
-        preserveScroll: true,
-        onSuccess: () => form.reset(),
-        onError: (errors) => {
-            void nextTick(() => {
-                document.getElementById(errors.name ? 'project-name' : 'project-origin')?.focus();
-            });
-        },
-    });
+async function copyWidget(id: number): Promise<void> {
+    copyMessage.value = undefined;
+    try {
+        await navigator.clipboard.writeText(projectEmbedSnippet(window.location.origin, id));
+        copyMessage.value = 'projectShow.snippetCopied';
+    } catch {
+        copyMessage.value = 'projectShow.clipboardUnavailable';
+    }
 }
 </script>
 
 <template>
     <AppLayout :title="t('projects.title')" :description="t('projects.description')">
-        <section
-            id="create-project"
-            data-tour="projects-list"
-            class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,0.8fr)]"
-        >
-            <Card>
-                <CardHeader>
-                    <CardTitle>{{ t('projects.createTitle') }}</CardTitle>
-                    <CardDescription>{{ t('projects.createDescription') }}</CardDescription>
-                </CardHeader>
-                <CardContent>
-                    <form class="flex flex-col gap-5" @submit.prevent="createProject">
-                        <FieldGroup>
-                            <Field :data-invalid="form.errors.name ? 'true' : undefined">
-                                <label
-                                    for="project-name"
-                                    class="flex w-fit items-center gap-2 leading-snug text-sm font-medium select-none"
+        <section data-tour="projects-list" class="flex min-w-0 flex-col gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-2.5">
+                <div v-if="props.projects.length" class="relative min-w-36 flex-1 sm:max-w-72">
+                    <Search
+                        aria-hidden="true"
+                        class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                    />
+                    <Input
+                        type="search"
+                        class="h-11 pl-9"
+                        :aria-label="t('projects.search')"
+                        :placeholder="t('projects.search')"
+                        :model-value="search"
+                        @update:model-value="updateSearch"
+                    />
+                </div>
+                <CreateProjectDialog v-if="props.canCreateProject" />
+            </div>
+            <div v-if="props.projects.length" class="min-w-0 overflow-hidden rounded-xl border bg-card">
+                <Table :caption="t('projects.title')" :columns="columns" class="table-fixed sm:table-auto">
+                    <TableBody>
+                        <TableRow v-for="project in projects" :key="project.id" class="last:border-b-0">
+                            <TableCell class="pl-3 whitespace-normal sm:pl-4">
+                                <Link
+                                    :href="projectUrl(project.id)"
+                                    class="inline-flex min-h-9 items-center rounded-sm font-medium wrap-anywhere hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
                                 >
-                                    {{ t('projects.nameLabel') }}
-                                </label>
-                                <Input
-                                    id="project-name"
-                                    name="name"
-                                    required
-                                    maxlength="120"
-                                    :placeholder="t('projects.namePlaceholder')"
-                                    :model-value="form.name"
-                                    :aria-invalid="Boolean(form.errors.name)"
-                                    @update:model-value="updateName"
-                                />
-                                <FieldError v-if="form.errors.name"
-                                    >{{ translateFieldError('projectName') }}
-                                </FieldError>
-                            </Field>
-                            <Field :data-invalid="form.errors.origin ? 'true' : undefined">
-                                <label
-                                    for="project-origin"
-                                    class="flex w-fit items-center gap-2 leading-snug text-sm font-medium select-none"
-                                >
-                                    {{ t('projects.originLabel') }}
-                                </label>
-                                <Input
-                                    id="project-origin"
-                                    name="origin"
-                                    type="url"
-                                    inputmode="url"
-                                    autocomplete="url"
-                                    autocapitalize="none"
-                                    autocorrect="off"
-                                    spellcheck="false"
-                                    required
-                                    maxlength="512"
-                                    :placeholder="t('projects.originPlaceholder')"
-                                    :model-value="form.origin"
-                                    :aria-invalid="Boolean(form.errors.origin)"
-                                    :aria-describedby="
-                                        form.errors.origin
-                                            ? 'project-origin-help project-origin-error'
-                                            : 'project-origin-help'
-                                    "
-                                    @update:model-value="updateOrigin"
-                                />
-                                <p id="project-origin-help" class="text-sm text-muted-foreground">
-                                    {{ t('projects.originHelp') }}
-                                </p>
-                                <FieldError v-if="form.errors.origin" id="project-origin-error">
-                                    {{ translateFieldError('origin') }}
-                                </FieldError>
-                            </Field>
-                        </FieldGroup>
-                        <Button type="submit" :disabled="form.processing">
-                            {{ form.processing ? t('projects.creating') : t('projects.createAction') }}
-                        </Button>
-                    </form>
-                </CardContent>
-            </Card>
-            <Empty v-if="props.projects.length === 0" class="bg-card">
+                                    {{ project.name }}
+                                </Link>
+                                <span class="ml-2 text-xs text-muted-foreground">#{{ project.id }}</span>
+                            </TableCell>
+                            <TableCell class="hidden text-muted-foreground sm:table-cell">
+                                <time :datetime="project.updated_at">{{ formatDate(project.updated_at) }}</time>
+                            </TableCell>
+                            <TableCell class="w-21 pr-3 text-right sm:w-auto sm:pr-4">
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger as-child>
+                                        <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            class="min-h-11 min-w-11"
+                                            :aria-label="t('projects.actionsFor') + ' ' + project.name"
+                                        >
+                                            <Ellipsis aria-hidden="true" />
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end" class="w-max min-w-48">
+                                        <DropdownMenuGroup>
+                                            <DropdownMenuItem as-child class="min-h-10">
+                                                <Link :href="projectUrl(project.id)">
+                                                    <ExternalLink aria-hidden="true" />
+                                                    {{ t('projects.open') }}
+                                                </Link>
+                                            </DropdownMenuItem>
+                                            <DropdownMenuItem v-if="props.canCreateProject" as-child class="min-h-10">
+                                                <Link :href="projectUrl(project.id) + '#project-origins'">
+                                                    <Globe aria-hidden="true" />
+                                                    {{ t('projects.manageOrigins') }}
+                                                </Link>
+                                            </DropdownMenuItem>
+                                            <DropdownMenuItem class="min-h-10" @select="copyWidget(project.id)">
+                                                <CodeXml aria-hidden="true" />
+                                                {{ t('projectShow.copySnippet') }}
+                                            </DropdownMenuItem>
+                                        </DropdownMenuGroup>
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                            </TableCell>
+                        </TableRow>
+                    </TableBody>
+                </Table>
+                <div v-if="!projects.length" class="flex flex-col items-center gap-2 p-6 text-center">
+                    <p role="status" class="text-sm text-muted-foreground">{{ t('projects.noMatches') }}</p>
+                    <Button variant="outline" class="min-h-11" @click="search = ''">{{
+                        t('projects.clearSearch')
+                    }}</Button>
+                </div>
+            </div>
+            <Empty v-else class="rounded-xl border bg-card py-10">
                 <EmptyHeader>
                     <EmptyTitle>{{ t('projects.emptyTitle') }}</EmptyTitle>
-                    <EmptyDescription>{{ t('projects.emptyDescription') }}</EmptyDescription>
+                    <EmptyDescription v-if="props.canCreateProject">{{
+                        t('projects.emptyDescription')
+                    }}</EmptyDescription>
                 </EmptyHeader>
-                <EmptyContent>
-                    <Button as-child variant="outline">
-                        <a href="#create-project">{{ t('projects.createFirst') }}</a>
-                    </Button>
-                </EmptyContent>
             </Empty>
-            <div v-else class="flex flex-col gap-4">
-                <Card v-for="project in props.projects" :key="project.id">
-                    <CardHeader>
-                        <CardTitle class="wrap-anywhere">{{ project.name }}</CardTitle>
-                        <CardDescription>{{ t('feedback.project') }} {{ project.id }}</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <p class="text-sm text-muted-foreground">{{ t('projects.manageDescription') }}</p>
-                    </CardContent>
-                    <CardFooter>
-                        <Button as-child variant="outline">
-                            <Link
-                                :href="workspacePath(`/projects/${project.id}`)"
-                                :aria-label="`${t('projects.open')}: ${project.name}`"
-                            >
-                                {{ t('projects.open') }}
-                            </Link>
-                        </Button>
-                    </CardFooter>
-                </Card>
-            </div>
+            <p role="status" class="min-h-5 text-sm text-muted-foreground">{{ copyMessage ? t(copyMessage) : '' }}</p>
         </section>
     </AppLayout>
 </template>

@@ -377,16 +377,18 @@ test('owner can create a project, install the widget, and verify first feedback'
 
     await page.goto(`${appUrl}/projects`);
     await expect(page.getByRole('link', { name: 'Margindrop' })).toHaveAttribute('href', '/dashboard');
-    await page.getByLabel('Project name').fill(projectName);
-    const originField = page.getByLabel('Website origin');
+    await page.getByRole('button', { name: 'New project' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Create a project' });
+    await dialog.getByLabel('Project name').fill(projectName);
+    const originField = dialog.getByLabel('Website origin');
     await originField.fill(`${allowedOrigin}/store`);
-    await page.getByRole('button', { name: 'Create project' }).click();
+    await dialog.getByRole('button', { name: 'Create project' }).click();
     await expect(originField).toHaveAttribute('aria-invalid', 'true');
     await expect(originField).toBeFocused();
-    await expect(page.getByLabel('Project name')).toHaveValue(projectName);
+    await expect(dialog.getByLabel('Project name')).toHaveValue(projectName);
 
     await originField.fill(allowedOrigin);
-    await page.getByRole('button', { name: 'Create project' }).click();
+    await dialog.getByRole('button', { name: 'Create project' }).click();
     await expect(page).toHaveURL(/\/projects\/\d+$/);
     const newProjectId = page.url().split('/').at(-1);
 

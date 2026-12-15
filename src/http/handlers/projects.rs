@@ -66,7 +66,10 @@ pub(crate) async fn index(
     .list()
     .await?;
 
-    Ok(inertia::render("Projects/Index", props! { projects }))
+    Ok(inertia::render(
+        "Projects/Index",
+        props! { projects, canCreateProject => workspace.is_owner() },
+    ))
 }
 
 pub(crate) async fn store(

@@ -13,6 +13,7 @@ import {
 import { t } from '@/i18n';
 import { useWorkspaceNavigation } from '@/workspaces/navigation';
 
+const props = defineProps<{ compact?: boolean }>();
 const navigation = useWorkspaceNavigation();
 const initials = computed(() =>
     (navigation.value?.account.name.trim() || navigation.value?.account.email || '')
@@ -29,13 +30,13 @@ function logout(): void {
 </script>
 
 <template>
-    <div v-if="navigation" class="border-t pt-3">
+    <div v-if="navigation" :class="{ 'border-t pt-3': !props.compact }">
         <DropdownMenu>
             <DropdownMenuTrigger as-child>
                 <button
                     type="button"
                     :aria-label="t('nav.account')"
-                    class="flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+                    class="flex min-h-11 min-w-11 w-full items-center justify-center gap-2 rounded-lg px-2 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
                 >
                     <span
                         aria-hidden="true"
@@ -43,11 +44,21 @@ function logout(): void {
                     >
                         {{ initials }}
                     </span>
-                    <span class="min-w-0 flex-1 truncate text-sm font-medium">{{ navigation.account.name }}</span>
-                    <ChevronsUpDown aria-hidden="true" class="size-4 shrink-0 text-muted-foreground" />
+                    <span v-if="!props.compact" class="min-w-0 flex-1 truncate text-sm font-medium">{{
+                        navigation.account.name
+                    }}</span>
+                    <ChevronsUpDown
+                        v-if="!props.compact"
+                        aria-hidden="true"
+                        class="size-4 shrink-0 text-muted-foreground"
+                    />
                 </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" side="top" class="w-56">
+            <DropdownMenuContent
+                :align="props.compact ? 'end' : 'start'"
+                :side="props.compact ? 'bottom' : 'top'"
+                class="w-56"
+            >
                 <DropdownMenuLabel class="truncate">{{ navigation.account.email }}</DropdownMenuLabel>
                 <DropdownMenuLabel v-if="navigation.appVersion" class="pt-0 text-xs font-normal text-muted-foreground">
                     {{ t('nav.appVersion') }} <span class="break-all font-mono">v{{ navigation.appVersion }}</span>
