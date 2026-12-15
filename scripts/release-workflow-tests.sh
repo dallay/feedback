@@ -41,6 +41,14 @@ if [[ "$1" == api && "$2" == repos/dallay/feedback/* ]]; then
       if [[ "$MOCK_DOCKER_MODE" == failed-smoke ]]; then result=failure; fi
       published=success
       if [[ "$MOCK_DOCKER_MODE" == retry-dispatch-unpublished ]]; then published=skipped; fi
+      if [[ "$MOCK_DOCKER_MODE" == retry-dispatch-native-* ]]; then
+        arm=success
+        assembly=success
+        if [[ "$MOCK_DOCKER_MODE" == retry-dispatch-native-failed-arm ]]; then arm=failure; fi
+        if [[ "$MOCK_DOCKER_MODE" == retry-dispatch-native-missing-index ]]; then assembly=skipped; fi
+        printf '{"total_count":5,"jobs":[{"name":"Verify release tag and CI","conclusion":"success","id":1},{"name":"Build and smoke-test release image (amd64)","conclusion":"success","id":2},{"name":"Build and smoke-test release image (arm64)","conclusion":"%s","id":3},{"name":"Validate and assemble both native images","conclusion":"%s","id":4},{"name":"Publish image to GHCR and Docker Hub","conclusion":"success","id":5}]}\n' "$arm" "$assembly"
+        exit 0
+      fi
       printf '{"total_count":4,"jobs":[{"name":"Verify release tag and CI","conclusion":"success","run_attempt":1,"id":1},{"name":"Build and smoke-test release image","conclusion":"success","run_attempt":1,"id":2},{"name":"Build and smoke-test release image","conclusion":"%s","run_attempt":2,"id":3},{"name":"Publish image to GHCR and Docker Hub","conclusion":"%s","run_attempt":2,"id":4}]}\n' "$result" "$published"
       ;;
     *) exit 1 ;;
@@ -291,3 +299,7 @@ assert_failure 'retry rejects a dispatch for another tag' run_promotion_retry re
 assert_failure 'retry rejects a dispatch from a different branch' run_promotion_retry retry-dispatch-wrong-branch
 assert_failure 'retry rejects a different trigger even on main' run_promotion_retry retry-dispatch-wrong-event
 assert_failure 'retry rejects a dispatch that did not publish' run_promotion_retry retry-dispatch-unpublished
+assert_success 'retry accepts both native smoke tests and a verified index' run_promotion_retry retry-dispatch-native-success
+assert_output_contains 'version=1.1.0'
+assert_failure 'retry rejects failed native ARM64 smoke' run_promotion_retry retry-dispatch-native-failed-arm
+assert_failure 'retry rejects a missing native index' run_promotion_retry retry-dispatch-native-missing-index
