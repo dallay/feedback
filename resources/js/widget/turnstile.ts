@@ -1,7 +1,7 @@
-const scriptUrl = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+const scriptUrl =
+    'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=margindropTurnstileReady';
 
 type Turnstile = {
-    ready(callback: () => void): void;
     render(
         container: HTMLElement,
         options: {
@@ -24,37 +24,30 @@ type Turnstile = {
 let loading: Promise<Turnstile> | undefined;
 
 function loadTurnstile(): Promise<Turnstile> {
-    const currentAPI = () => (window as Window & { turnstile?: Turnstile }).turnstile;
-    const existing = currentAPI();
-    if (existing) {
-        return Promise.resolve(existing);
-    }
-
+    const browser = window as Window & { turnstile?: Turnstile; margindropTurnstileReady?: () => void };
     loading ??= new Promise<Turnstile>((resolve, reject) => {
         const script = document.createElement('script');
-        const fail = () => {
+        const cleanup = () => {
             clearTimeout(timer);
+            delete browser.margindropTurnstileReady;
+        };
+        const fail = () => {
+            cleanup();
             script.remove();
             reject(new Error('Verification unavailable.'));
         };
         const timer = setTimeout(fail, 8000);
+        browser.margindropTurnstileReady = () => {
+            const api = browser.turnstile;
+            if (api) {
+                cleanup();
+                resolve(api);
+            } else {
+                fail();
+            }
+        };
         script.src = scriptUrl;
         script.async = true;
-        script.addEventListener(
-            'load',
-            () => {
-                const api = currentAPI();
-                if (api) {
-                    api.ready(() => {
-                        clearTimeout(timer);
-                        resolve(api);
-                    });
-                } else {
-                    fail();
-                }
-            },
-            { once: true },
-        );
         script.addEventListener('error', fail, { once: true });
         document.head.append(script);
     }).catch((error: unknown) => {

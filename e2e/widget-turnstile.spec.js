@@ -12,15 +12,16 @@ test('verification runs on submit and a failed challenge keeps the draft', async
 
     let scriptLoads = 0;
     let challengePosts = 0;
-    await page.route('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit', async (route) => {
-        scriptLoads += 1;
-        await route.fulfill({
-            contentType: 'application/javascript',
-            body: `
+    await page.route(
+        'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=margindropTurnstileReady',
+        async (route) => {
+            scriptLoads += 1;
+            await route.fulfill({
+                contentType: 'application/javascript',
+                body: `
                 let options;
                 let attempts = 0;
                 window.turnstile = {
-                    ready: callback => callback(),
                     render: (_container, nextOptions) => {
                         options = nextOptions;
                         return 'fixture-widget';
@@ -32,9 +33,11 @@ test('verification runs on submit and a failed challenge keeps the draft', async
                     },
                     remove: () => {},
                 };
+                window.margindropTurnstileReady();
             `,
-        });
-    });
+            });
+        },
+    );
     await page.route(`${appUrl}/api/feedback/${projectId}`, async (route) => {
         if (route.request().method() !== 'POST') {
             await route.continue();
