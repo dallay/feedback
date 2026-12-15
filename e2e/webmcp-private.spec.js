@@ -89,7 +89,7 @@ test('private WebMCP manages only the open feedback and leaves reply sending und
     const relatedRow = page.getByRole('row').filter({ hasText: relatedMessage });
     await expect(relatedRow).toBeVisible();
     const relatedHref = await relatedRow.getByRole('link', { name: 'Open triage' }).getAttribute('href');
-    const relatedId = Number(relatedHref?.match(/\/feedback\/(\d+)$/)?.[1]);
+    const relatedId = Number(new URL(relatedHref, appUrl).pathname.split('/').at(-1));
     expect(relatedId).toBeGreaterThan(0);
 
     const anonymousContext = await browser.newContext({ storageState: { cookies: [], origins: [] } });
@@ -160,7 +160,7 @@ test('private WebMCP manages only the open feedback and leaves reply sending und
     await expect(page.getByRole('link', { name: `Report #${relatedId}` })).toHaveCount(0);
 
     const replyRequests = [];
-    const feedbackId = feedbackHref.match(/\/feedback\/(\d+)$/)?.[1];
+    const feedbackId = new URL(feedbackHref, appUrl).pathname.split('/').at(-1);
     page.on('request', (request) => {
         if (request.url().endsWith(`/projects/${projectId}/feedback/${feedbackId}/replies`)) {
             replyRequests.push(request);
