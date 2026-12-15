@@ -8,7 +8,6 @@ import type { DashboardMetrics, MetricsDays } from '@/types/dashboard-metrics';
 import FeedbackList from '@/components/FeedbackList.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
     FEEDBACK_CATEGORY_VALUES,
     FEEDBACK_STATUS,
@@ -108,39 +107,31 @@ function isFeedbackFilter(value: unknown): value is FeedbackFilter {
                     <Button type="submit" variant="outline" class="min-h-11">{{ t('dashboard.search') }}</Button>
                 </form>
                 <div class="grid grid-cols-2 gap-2 xl:flex">
-                    <Select :model-value="selectedStatus" @update:model-value="filterMessages">
-                        <SelectTrigger class="h-11 w-full min-w-0 xl:w-36" :aria-label="t('dashboard.filterStatus')">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectGroup>
-                                <SelectItem value="all">{{ t('status.all') }}</SelectItem>
-                                <SelectItem :value="FEEDBACK_STATUS.New">{{ t('status.new') }}</SelectItem>
-                                <SelectItem :value="FEEDBACK_STATUS.InProgress">{{
-                                    t('status.inProgress')
-                                }}</SelectItem>
-                                <SelectItem :value="FEEDBACK_STATUS.Resolved">{{ t('status.resolved') }}</SelectItem>
-                            </SelectGroup>
-                        </SelectContent>
-                    </Select>
-                    <Select :model-value="selectedCategory" @update:model-value="filterCategory">
-                        <SelectTrigger class="h-11 w-full min-w-0 xl:w-48" :aria-label="t('dashboard.filterCategory')">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectGroup>
-                                <SelectItem value="all">{{ t('category.all') }}</SelectItem>
-                                <SelectItem
-                                    v-for="category in FEEDBACK_CATEGORY_VALUES"
-                                    :key="category"
-                                    :value="category"
-                                >
-                                    {{ t(`category.${category}`) }}
-                                </SelectItem>
-                                <SelectItem value="uncategorized">{{ t('category.uncategorized') }}</SelectItem>
-                            </SelectGroup>
-                        </SelectContent>
-                    </Select>
+                    <label class="sr-only" for="dashboard-status">{{ t('dashboard.filterStatus') }}</label>
+                    <select
+                        id="dashboard-status"
+                        :value="selectedStatus"
+                        class="border-input focus-visible:ring-ring h-11 w-full min-w-0 rounded-md border bg-background px-3 text-sm focus-visible:ring-2 xl:w-36"
+                        @change="filterMessages(($event.target as HTMLSelectElement).value)"
+                    >
+                        <option value="all">{{ t('status.all') }}</option>
+                        <option :value="FEEDBACK_STATUS.New">{{ t('status.new') }}</option>
+                        <option :value="FEEDBACK_STATUS.InProgress">{{ t('status.inProgress') }}</option>
+                        <option :value="FEEDBACK_STATUS.Resolved">{{ t('status.resolved') }}</option>
+                    </select>
+                    <label class="sr-only" for="dashboard-category">{{ t('dashboard.filterCategory') }}</label>
+                    <select
+                        id="dashboard-category"
+                        :value="selectedCategory"
+                        class="border-input focus-visible:ring-ring h-11 w-full min-w-0 rounded-md border bg-background px-3 text-sm focus-visible:ring-2 xl:w-48"
+                        @change="filterCategory(($event.target as HTMLSelectElement).value)"
+                    >
+                        <option value="all">{{ t('category.all') }}</option>
+                        <option v-for="category in FEEDBACK_CATEGORY_VALUES" :key="category" :value="category">
+                            {{ t(`category.${category}`) }}
+                        </option>
+                        <option value="uncategorized">{{ t('category.uncategorized') }}</option>
+                    </select>
                 </div>
             </div>
             <details class="group rounded-xl border bg-card">
