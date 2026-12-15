@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import LanguageMenu from '@/components/LanguageMenu.vue';
 import ThemeSwitcher from '@/components/ThemeSwitcher.vue';
 import { t, type TranslationKey } from '@/i18n';
+import { projectTabHref } from '@/lib/project-tabs';
 import {
     createOwnerTourCoordinator,
     getAvailableOwnerTourStepsForPath,
@@ -146,7 +147,11 @@ function nextDestination(stepId: OwnerTourStepId): {
     if (stepId === 'projects-list') {
         const href = findHrefForStep('[data-tour="projects-list"]', 'project-setup');
 
-        return href ? { stepId: 'project-setup', href } : null;
+        return href ? { stepId: 'project-setup', href: projectTabHref(href, 'installation') } : null;
+    }
+
+    if (stepId === 'project-setup' && document.querySelector('[data-project-feedback-available]')) {
+        return { stepId: 'project-feedback', href: projectTabHref(page.url, 'feedback') };
     }
 
     if (stepId === 'project-feedback') {
@@ -168,6 +173,10 @@ function previousDestination(stepId: OwnerTourStepId): {
 
     if (stepId === 'project-setup') {
         return { stepId: 'projects-list', href: workspacePath('/projects') };
+    }
+
+    if (stepId === 'project-feedback') {
+        return { stepId: 'project-setup', href: projectTabHref(page.url, 'installation') };
     }
 
     if (stepId === 'feedback-detail') {
@@ -272,6 +281,14 @@ function startTour(step: OwnerTourStep): void {
         overlayClickBehavior: 'close',
         skipMissingElement: true,
         focus: 'popover',
+        onPopoverRender: (popover) => {
+            const active = steps[instance.getActiveIndex() ?? startIndex];
+            if (active && !instance.hasPreviousStep() && previousDestination(active.id)) {
+                popover.previousButton.disabled = false;
+                popover.previousButton.removeAttribute('aria-disabled');
+                popover.previousButton.classList.remove('driver-popover-btn-disabled');
+            }
+        },
         onPopoverPositioned: constrainTourPopover,
         onNextClick: (_element, _step, { driver: activeDriver }) => advanceTour(activeDriver, steps),
         onDoneClick: (_element, _step, { driver: activeDriver }) => advanceTour(activeDriver, steps),

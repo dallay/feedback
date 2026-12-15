@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui';
 import AppLayout from '@/layouts/AppLayout.vue';
 import FeedbackList from '@/components/FeedbackList.vue';
 import WidgetAppearanceEditor from '@/components/WidgetAppearanceEditor.vue';
@@ -26,6 +27,7 @@ import {
 import { formatDate, t, translateFieldError, type TranslationKey } from '@/i18n';
 import { isFeedbackCategoryFilter } from '@/widget/category';
 import { projectEmbedSnippet } from './embed-snippet';
+import { isProjectTab, projectTabForUrl, projectTabHref } from '@/lib/project-tabs';
 import { useWorkspacePath } from '@/workspaces/paths';
 
 const workspacePath = useWorkspacePath();
@@ -46,6 +48,27 @@ const props = defineProps<{
 }>();
 
 const page = usePage();
+const tabClass =
+    'min-h-11 rounded-md px-1.5 text-xs font-medium sm:px-2.5 sm:text-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm';
+const activeTab = computed(() => projectTabForUrl(page.url, props.canManageWebhooks));
+
+onMounted(() => {
+    // The server does not receive URL fragments; normalize old bookmarks on first load.
+    if (window.location.hash === '#project-origins' && !new URLSearchParams(window.location.search).has('tab')) {
+        router.replace({
+            url: projectTabHref(window.location.href, 'installation'),
+            preserveScroll: true,
+            preserveState: true,
+        });
+    }
+});
+
+function changeTab(value: unknown): void {
+    if (!isProjectTab(value) || value === activeTab.value || (value === 'webhooks' && !props.canManageWebhooks)) {
+        return;
+    }
+    router.get(projectTabHref(page.url, value), {}, { preserveState: true, preserveScroll: true });
+}
 const webhookSecret = ref<string | null>(null);
 watch(
     () => page.flash.webhookSecret,
@@ -240,428 +263,472 @@ function refreshStatus(): void {
                 <Link :href="workspacePath('/projects')">{{ t('projectShow.back') }}</Link>
             </Button>
 
-            <Card data-tour="project-setup" class="project-setup-card">
-                <CardHeader>
-                    <h2 class="text-base leading-snug font-medium cn-font-heading">
-                        {{ t('projectShow.setupTitle') }}
-                    </h2>
-                    <CardDescription>{{ t('projectShow.setupDescription') }}</CardDescription>
-                </CardHeader>
-                <CardContent class="flex flex-col gap-8">
-                    <section id="project-origins" aria-labelledby="origin-step-title" class="flex flex-col gap-4">
-                        <div class="flex flex-col gap-1">
-                            <h3 id="origin-step-title" class="text-base font-semibold">
-                                {{ t('projectShow.stepAuthorize') }}
-                            </h3>
-                            <p class="text-sm text-muted-foreground">{{ t('projectShow.originDescription') }}</p>
-                        </div>
-                        <div v-if="props.origins.length" class="flex flex-col gap-3">
-                            <div
-                                v-for="origin in props.origins"
-                                :key="origin.id"
-                                class="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between"
+            <TabsRoot
+                :model-value="activeTab"
+                activation-mode="manual"
+                class="flex min-w-0 flex-col gap-4"
+                :data-project-feedback-available="props.messages.length ? '' : undefined"
+                @update:model-value="changeTab"
+            >
+                <TabsList
+                    :aria-label="t('projectShow.tabsLabel')"
+                    class="flex w-fit max-w-full flex-wrap gap-1 self-start rounded-lg bg-muted p-1"
+                >
+                    <TabsTrigger
+                        v-for="tab in ['feedback', 'installation', 'appearance'] as const"
+                        :key="tab"
+                        :value="tab"
+                        :class="tabClass"
+                        >{{ t(`projectShow.tab.${tab}`) }}</TabsTrigger
+                    >
+                    <TabsTrigger v-if="props.canManageWebhooks" value="webhooks" :class="tabClass">{{
+                        t('projectShow.tab.webhooks')
+                    }}</TabsTrigger>
+                </TabsList>
+                <TabsContent value="installation" class="min-w-0">
+                    <Card data-tour="project-setup" class="project-setup-card">
+                        <CardHeader>
+                            <h2 class="text-base leading-snug font-medium cn-font-heading">
+                                {{ t('projectShow.setupTitle') }}
+                            </h2>
+                            <CardDescription>{{ t('projectShow.setupDescription') }}</CardDescription>
+                        </CardHeader>
+                        <CardContent class="flex flex-col gap-8">
+                            <section
+                                id="project-origins"
+                                aria-labelledby="origin-step-title"
+                                class="flex flex-col gap-4"
                             >
-                                <div class="flex min-w-0 flex-col items-start gap-2">
-                                    <Badge variant="outline" class="break-all">{{ origin.origin }}</Badge>
-                                    <span class="text-sm text-muted-foreground">{{
-                                        t('projectShow.originAuthorized')
-                                    }}</span>
-                                </div>
-                                <Button
-                                    variant="destructive"
-                                    size="sm"
-                                    :aria-label="`${t('projectShow.removeOrigin')}: ${origin.origin}`"
-                                    @click="removeOrigin(origin.id)"
-                                >
-                                    {{ t('projectShow.removeOrigin') }}
-                                </Button>
-                            </div>
-                        </div>
-                        <p v-else class="text-sm text-muted-foreground">{{ t('projectShow.noOrigins') }}</p>
-                        <form class="flex flex-col gap-4" @submit.prevent="addOrigin">
-                            <FieldGroup>
-                                <Field :data-invalid="originError ? 'true' : undefined">
-                                    <FieldLabel for="website-origin">{{ t('projects.originLabel') }}</FieldLabel>
-                                    <Input
-                                        id="website-origin"
-                                        name="origin"
-                                        type="url"
-                                        inputmode="url"
-                                        autocomplete="url"
-                                        autocapitalize="none"
-                                        autocorrect="off"
-                                        spellcheck="false"
-                                        required
-                                        maxlength="512"
-                                        :placeholder="t('projects.originPlaceholder')"
-                                        :model-value="originValue"
-                                        :aria-invalid="Boolean(originError)"
-                                        :aria-describedby="
-                                            originError
-                                                ? 'website-origin-help website-origin-error'
-                                                : 'website-origin-help'
-                                        "
-                                        @update:model-value="updateOrigin"
-                                    />
-                                    <p id="website-origin-help" class="text-sm text-muted-foreground">
+                                <div class="flex flex-col gap-1">
+                                    <h3 id="origin-step-title" class="text-base font-semibold">
+                                        {{ t('projectShow.stepAuthorize') }}
+                                    </h3>
+                                    <p class="text-sm text-muted-foreground">
                                         {{ t('projectShow.originDescription') }}
                                     </p>
-                                    <FieldError v-if="originError" id="website-origin-error">
-                                        {{ translateFieldError('origin') }}
-                                    </FieldError>
-                                </Field>
-                            </FieldGroup>
-                            <Button type="submit" variant="outline" :disabled="originProcessing">
-                                {{ originProcessing ? t('projectShow.adding') : t('projectShow.addOrigin') }}
-                            </Button>
-                        </form>
-                    </section>
-
-                    <section aria-labelledby="install-step-title" class="flex flex-col gap-4">
-                        <div class="flex flex-col gap-1">
-                            <h3 id="install-step-title" class="text-base font-semibold">
-                                {{ t('projectShow.stepInstall') }}
-                            </h3>
-                            <p class="text-sm text-muted-foreground">{{ t('projectShow.installInstructions') }}</p>
-                        </div>
-                        <pre
-                            class="overflow-x-auto rounded-lg bg-muted p-4 text-sm"
-                        ><code>{{ loaderSnippet }}</code></pre>
-                        <div class="flex flex-wrap items-center gap-3">
-                            <Button variant="outline" @click="copySnippet">{{ t('projectShow.copySnippet') }}</Button>
-                            <output class="text-sm text-muted-foreground">{{
-                                copyMessageKey ? t(copyMessageKey) : ''
-                            }}</output>
-                        </div>
-                        <p class="text-sm text-muted-foreground">{{ t('projectShow.embedDescription') }}</p>
-                    </section>
-
-                    <section aria-labelledby="verify-step-title" class="flex flex-col gap-4">
-                        <div class="flex flex-col gap-1">
-                            <h3 id="verify-step-title" class="text-base font-semibold">
-                                {{ t('projectShow.stepVerify') }}
-                            </h3>
-                            <p class="text-sm text-muted-foreground">{{ t('projectShow.verifyInstructions') }}</p>
-                        </div>
-                        <div v-if="props.origins.length" class="flex flex-col gap-3">
-                            <div
-                                v-for="origin in props.origins"
-                                :key="origin.id"
-                                class="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between"
-                            >
-                                <div class="flex min-w-0 flex-col gap-2">
-                                    <Badge variant="outline" class="w-fit break-all">{{ origin.origin }}</Badge>
-                                    <p v-if="origin.last_seen_at" class="text-sm text-muted-foreground">
-                                        {{ t('projectShow.lastDetected') }}
-                                        <time :datetime="origin.last_seen_at">{{
-                                            formatDate(origin.last_seen_at)
-                                        }}</time>
-                                    </p>
-                                    <p v-else class="text-sm text-muted-foreground">
-                                        {{ t('projectShow.widgetNotDetected') }}
-                                    </p>
                                 </div>
-                                <Button as-child variant="outline">
-                                    <a :href="origin.origin" target="_blank" rel="noopener noreferrer">
-                                        {{ t('projectShow.openWebsite') }}
-                                    </a>
-                                </Button>
-                            </div>
-                        </div>
-                        <div class="flex flex-wrap items-center gap-3">
-                            <Button
-                                variant="outline"
-                                :disabled="checkingStatus || props.origins.length === 0"
-                                @click="refreshStatus"
-                            >
-                                {{
-                                    checkingStatus ? t('projectShow.refreshingStatus') : t('projectShow.refreshStatus')
-                                }}
-                            </Button>
-                            <output class="text-sm text-muted-foreground">{{
-                                statusMessageKey ? t(statusMessageKey) : ''
-                            }}</output>
-                        </div>
-                        <p class="text-sm font-medium">
-                            {{
-                                props.hasFeedback
-                                    ? t('projectShow.firstFeedbackReceived')
-                                    : t('projectShow.firstFeedbackPending')
-                            }}
-                        </p>
-                    </section>
-                </CardContent>
-            </Card>
-
-            <WidgetAppearanceEditor :project="props.project" />
-
-            <Card v-if="props.canManageWebhooks">
-                <CardHeader>
-                    <h2 class="text-base leading-snug font-medium cn-font-heading">
-                        {{ t('projectShow.webhooksTitle') }}
-                    </h2>
-                    <CardDescription>{{ t('projectShow.webhooksDescription') }}</CardDescription>
-                </CardHeader>
-                <CardContent class="flex flex-col gap-6">
-                    <section
-                        v-if="webhookSecret"
-                        aria-labelledby="webhook-secret-title"
-                        class="flex flex-col gap-3 rounded-lg border p-4"
-                    >
-                        <div class="flex flex-col gap-1">
-                            <h3 id="webhook-secret-title" class="font-semibold" aria-live="polite">
-                                {{ t('projectShow.webhookSecretTitle') }}
-                            </h3>
-                            <p class="text-sm text-muted-foreground">{{ t('projectShow.webhookSecretHelp') }}</p>
-                        </div>
-                        <code class="break-all rounded bg-muted p-3 text-sm">{{ webhookSecret }}</code>
-                        <div class="flex flex-wrap items-center gap-3">
-                            <Button variant="outline" @click="copyWebhookSecret">{{
-                                t('projectShow.webhookCopySecret')
-                            }}</Button>
-                            <output class="text-sm text-muted-foreground" aria-live="polite">
-                                {{ copyMessageKey ? t(copyMessageKey) : '' }}
-                            </output>
-                        </div>
-                    </section>
-
-                    <div v-if="props.webhook" class="flex flex-col gap-3 rounded-lg border p-4">
-                        <div class="flex flex-wrap items-center justify-between gap-3">
-                            <Badge :variant="props.webhook.active ? 'default' : 'outline'">
-                                {{
-                                    props.webhook.active
-                                        ? t('projectShow.webhookActive')
-                                        : t('projectShow.webhookInactive')
-                                }}
-                            </Badge>
-                            <span class="break-all text-sm text-muted-foreground">{{
-                                props.webhook.endpoint_url
-                            }}</span>
-                        </div>
-                        <div class="flex flex-wrap gap-2">
-                            <Button variant="outline" @click="rotateWebhookSecret">
-                                {{ t('projectShow.webhookRotate') }}
-                            </Button>
-                            <Button v-if="props.webhook.active" variant="destructive" @click="disableWebhook">
-                                {{ t('projectShow.webhookDisable') }}
-                            </Button>
-                        </div>
-                    </div>
-
-                    <form class="flex flex-col gap-4" @submit.prevent="saveWebhook">
-                        <FieldGroup>
-                            <Field :data-invalid="webhookError ? 'true' : undefined">
-                                <label
-                                    for="webhook-endpoint-url"
-                                    class="flex w-fit items-center gap-2 leading-snug text-sm font-medium select-none"
-                                >
-                                    {{ t('projectShow.webhookEndpoint') }}
-                                </label>
-                                <Input
-                                    id="webhook-endpoint-url"
-                                    v-model="webhookForm.endpoint_url"
-                                    name="endpoint_url"
-                                    type="url"
-                                    inputmode="url"
-                                    autocomplete="url"
-                                    autocapitalize="none"
-                                    autocorrect="off"
-                                    spellcheck="false"
-                                    required
-                                    maxlength="2048"
-                                    :placeholder="t('projectShow.webhookEndpointPlaceholder')"
-                                    :aria-invalid="Boolean(webhookError)"
-                                    :aria-describedby="
-                                        webhookError
-                                            ? 'webhook-endpoint-help webhook-endpoint-error'
-                                            : 'webhook-endpoint-help'
-                                    "
-                                />
-                                <p id="webhook-endpoint-help" class="text-sm text-muted-foreground">
-                                    {{ t('projectShow.webhookEndpointHelp') }}
-                                </p>
-                                <FieldError v-if="webhookError" id="webhook-endpoint-error">
-                                    {{ translateFieldError('webhookEndpoint') }}
-                                </FieldError>
-                            </Field>
-                        </FieldGroup>
-                        <Button type="submit" :disabled="webhookForm.processing">
-                            {{
-                                webhookForm.processing
-                                    ? t('projectShow.webhookSaving')
-                                    : props.webhook
-                                      ? t('projectShow.webhookUpdate')
-                                      : t('projectShow.webhookSave')
-                            }}
-                        </Button>
-                    </form>
-
-                    <section aria-labelledby="webhook-deliveries-title" class="flex flex-col gap-3">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <h3 id="webhook-deliveries-title" class="font-semibold">
-                                {{
-                                    t(
-                                        props.webhookHistory
-                                            ? 'projectShow.webhookFailedTitle'
-                                            : 'projectShow.webhookDeliveriesTitle',
-                                    )
-                                }}
-                            </h3>
-                            <Link
-                                class="text-sm underline"
-                                :href="
-                                    workspacePath(
-                                        `/projects/${props.project.id}${props.webhookHistory ? '' : '?deliveries=failed'}`,
-                                    )
-                                "
-                                preserve-scroll
-                            >
-                                {{
-                                    t(
-                                        props.webhookHistory
-                                            ? 'projectShow.webhookDeliveriesTitle'
-                                            : 'projectShow.webhookFailedTitle',
-                                    )
-                                }}
-                            </Link>
-                        </div>
-                        <p v-if="props.webhookDeliveries.length === 0" class="text-sm text-muted-foreground">
-                            {{
-                                t(
-                                    props.webhookHistory
-                                        ? 'projectShow.webhookFailedEmpty'
-                                        : 'projectShow.webhookDeliveriesEmpty',
-                                )
-                            }}
-                        </p>
-                        <ul v-else class="flex flex-col gap-3">
-                            <li
-                                v-for="delivery in props.webhookDeliveries"
-                                :key="delivery.id"
-                                class="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between"
-                            >
-                                <div class="flex min-w-0 flex-col gap-2">
-                                    <div class="flex flex-wrap items-center gap-2">
-                                        <Badge variant="outline">{{ webhookEventLabel(delivery.event_type) }}</Badge>
-                                        <Badge>{{ webhookStatusLabel(delivery.delivery_status) }}</Badge>
-                                    </div>
-                                    <time class="text-sm text-muted-foreground" :datetime="delivery.created_at">
-                                        {{ formatDate(delivery.created_at) }}
-                                    </time>
-                                    <p class="text-sm text-muted-foreground">
-                                        {{ t('projectShow.webhookAttempts') }}: {{ delivery.attempts }}
-                                    </p>
-                                    <p v-if="delivery.failure_detail" class="text-sm text-destructive">
-                                        {{ t('projectShow.webhookFailure') }}
-                                    </p>
-                                </div>
-                                <div
-                                    v-if="delivery.delivery_status === 'failed'"
-                                    class="flex flex-col items-start gap-2"
-                                >
-                                    <p
-                                        v-if="props.webhook?.active !== true"
-                                        :id="`webhook-retry-help-${delivery.id}`"
-                                        class="text-sm text-muted-foreground"
+                                <div v-if="props.origins.length" class="flex flex-col gap-3">
+                                    <div
+                                        v-for="origin in props.origins"
+                                        :key="origin.id"
+                                        class="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between"
                                     >
-                                        {{ t('projectShow.webhookRetryRequiresActive') }}
+                                        <div class="flex min-w-0 flex-col items-start gap-2">
+                                            <Badge variant="outline" class="break-all">{{ origin.origin }}</Badge>
+                                            <span class="text-sm text-muted-foreground">{{
+                                                t('projectShow.originAuthorized')
+                                            }}</span>
+                                            <p v-if="origin.last_seen_at" class="text-sm text-muted-foreground">
+                                                {{ t('projectShow.lastDetected') }}
+                                                <time :datetime="origin.last_seen_at">{{
+                                                    formatDate(origin.last_seen_at)
+                                                }}</time>
+                                            </p>
+                                            <p v-else class="text-sm text-muted-foreground">
+                                                {{ t('projectShow.widgetNotDetected') }}
+                                            </p>
+                                        </div>
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <Button as-child variant="outline">
+                                                <a :href="origin.origin" target="_blank" rel="noopener noreferrer">
+                                                    {{ t('projectShow.openWebsite') }}
+                                                </a>
+                                            </Button>
+                                            <Button
+                                                variant="destructive"
+                                                size="sm"
+                                                :aria-label="`${t('projectShow.removeOrigin')}: ${origin.origin}`"
+                                                @click="removeOrigin(origin.id)"
+                                            >
+                                                {{ t('projectShow.removeOrigin') }}
+                                            </Button>
+                                        </div>
+                                    </div>
+                                </div>
+                                <p v-else class="text-sm text-muted-foreground">{{ t('projectShow.noOrigins') }}</p>
+                                <form class="flex flex-col gap-4" @submit.prevent="addOrigin">
+                                    <FieldGroup>
+                                        <Field :data-invalid="originError ? 'true' : undefined">
+                                            <FieldLabel for="website-origin">{{
+                                                t('projects.originLabel')
+                                            }}</FieldLabel>
+                                            <Input
+                                                id="website-origin"
+                                                name="origin"
+                                                type="url"
+                                                inputmode="url"
+                                                autocomplete="url"
+                                                autocapitalize="none"
+                                                autocorrect="off"
+                                                spellcheck="false"
+                                                required
+                                                maxlength="512"
+                                                :placeholder="t('projects.originPlaceholder')"
+                                                :model-value="originValue"
+                                                :aria-invalid="Boolean(originError)"
+                                                :aria-describedby="
+                                                    originError
+                                                        ? 'website-origin-help website-origin-error'
+                                                        : 'website-origin-help'
+                                                "
+                                                @update:model-value="updateOrigin"
+                                            />
+                                            <p id="website-origin-help" class="text-sm text-muted-foreground">
+                                                {{ t('projectShow.originDescription') }}
+                                            </p>
+                                            <FieldError v-if="originError" id="website-origin-error">
+                                                {{ translateFieldError('origin') }}
+                                            </FieldError>
+                                        </Field>
+                                    </FieldGroup>
+                                    <Button type="submit" variant="outline" :disabled="originProcessing">
+                                        {{ originProcessing ? t('projectShow.adding') : t('projectShow.addOrigin') }}
+                                    </Button>
+                                </form>
+                            </section>
+
+                            <section aria-labelledby="install-step-title" class="flex flex-col gap-4">
+                                <div class="flex flex-col gap-1">
+                                    <h3 id="install-step-title" class="text-base font-semibold">
+                                        {{ t('projectShow.stepInstall') }}
+                                    </h3>
+                                    <p class="text-sm text-muted-foreground">
+                                        {{ t('projectShow.installInstructions') }}
                                     </p>
+                                </div>
+                                <pre
+                                    class="overflow-x-auto rounded-lg bg-muted p-4 text-sm"
+                                ><code>{{ loaderSnippet }}</code></pre>
+                                <div class="flex flex-wrap items-center gap-3">
+                                    <Button variant="outline" @click="copySnippet">{{
+                                        t('projectShow.copySnippet')
+                                    }}</Button>
+                                    <output class="text-sm text-muted-foreground">{{
+                                        copyMessageKey ? t(copyMessageKey) : ''
+                                    }}</output>
+                                </div>
+                                <p class="text-sm text-muted-foreground">{{ t('projectShow.embedDescription') }}</p>
+                            </section>
+
+                            <section aria-labelledby="verify-step-title" class="flex flex-col gap-4">
+                                <div class="flex flex-col gap-1">
+                                    <h3 id="verify-step-title" class="text-base font-semibold">
+                                        {{ t('projectShow.stepVerify') }}
+                                    </h3>
+                                    <p class="text-sm text-muted-foreground">
+                                        {{ t('projectShow.verifyInstructions') }}
+                                    </p>
+                                </div>
+                                <div class="flex flex-wrap items-center gap-3">
                                     <Button
                                         variant="outline"
-                                        :aria-describedby="
-                                            props.webhook?.active !== true
-                                                ? `webhook-retry-help-${delivery.id}`
-                                                : undefined
-                                        "
-                                        :disabled="
-                                            retryingWebhookDeliveryId === delivery.id || props.webhook?.active !== true
-                                        "
-                                        @click="retryWebhookDelivery(delivery.id)"
+                                        :disabled="checkingStatus || props.origins.length === 0"
+                                        @click="refreshStatus"
                                     >
                                         {{
-                                            retryingWebhookDeliveryId === delivery.id
-                                                ? t('projectShow.webhookRetrying')
-                                                : t('projectShow.webhookRetry')
+                                            checkingStatus
+                                                ? t('projectShow.refreshingStatus')
+                                                : t('projectShow.refreshStatus')
                                         }}
                                     </Button>
+                                    <output class="text-sm text-muted-foreground">{{
+                                        statusMessageKey ? t(statusMessageKey) : ''
+                                    }}</output>
                                 </div>
-                            </li>
-                        </ul>
-                        <div v-if="props.webhookHistory" class="flex gap-4 text-sm">
-                            <Link
-                                v-if="props.webhookHistory.previousUrl"
-                                :href="props.webhookHistory.previousUrl"
-                                class="underline"
-                                preserve-scroll
+                                <p class="text-sm font-medium">
+                                    {{
+                                        props.hasFeedback
+                                            ? t('projectShow.firstFeedbackReceived')
+                                            : t('projectShow.firstFeedbackPending')
+                                    }}
+                                </p>
+                            </section>
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+                <TabsContent value="appearance" class="min-w-0">
+                    <WidgetAppearanceEditor :project="props.project" />
+                </TabsContent>
+                <TabsContent v-if="props.canManageWebhooks" value="webhooks" class="min-w-0">
+                    <Card>
+                        <CardHeader>
+                            <h2 class="text-base leading-snug font-medium cn-font-heading">
+                                {{ t('projectShow.webhooksTitle') }}
+                            </h2>
+                            <CardDescription>{{ t('projectShow.webhooksDescription') }}</CardDescription>
+                        </CardHeader>
+                        <CardContent class="flex flex-col gap-6">
+                            <section
+                                v-if="webhookSecret"
+                                aria-labelledby="webhook-secret-title"
+                                class="flex flex-col gap-3 rounded-lg border p-4"
                             >
-                                {{ t('projectShow.webhookPrevious') }}
-                            </Link>
-                            <Link
-                                v-if="props.webhookHistory.nextUrl"
-                                :href="props.webhookHistory.nextUrl"
-                                class="underline"
-                                preserve-scroll
-                            >
-                                {{ t('projectShow.webhookNext') }}
-                            </Link>
-                        </div>
-                    </section>
-                </CardContent>
-            </Card>
+                                <div class="flex flex-col gap-1">
+                                    <h3 id="webhook-secret-title" class="font-semibold" aria-live="polite">
+                                        {{ t('projectShow.webhookSecretTitle') }}
+                                    </h3>
+                                    <p class="text-sm text-muted-foreground">
+                                        {{ t('projectShow.webhookSecretHelp') }}
+                                    </p>
+                                </div>
+                                <code class="break-all rounded bg-muted p-3 text-sm">{{ webhookSecret }}</code>
+                                <div class="flex flex-wrap items-center gap-3">
+                                    <Button variant="outline" @click="copyWebhookSecret">{{
+                                        t('projectShow.webhookCopySecret')
+                                    }}</Button>
+                                    <output class="text-sm text-muted-foreground" aria-live="polite">
+                                        {{ copyMessageKey ? t(copyMessageKey) : '' }}
+                                    </output>
+                                </div>
+                            </section>
 
-            <section class="flex flex-col gap-4">
-                <div class="flex flex-col gap-3">
-                    <h2 class="text-lg font-medium">{{ t('projectShow.feedback') }}</h2>
-                    <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-                        <ToggleGroup
-                            type="single"
-                            variant="outline"
-                            size="sm"
-                            :model-value="selectedStatus"
-                            :aria-label="t('dashboard.filterStatus')"
-                            @update:model-value="filterStatus"
-                        >
-                            <ToggleGroupItem value="all">{{ t('status.all') }}</ToggleGroupItem>
-                            <ToggleGroupItem :value="FEEDBACK_STATUS.New">{{ t('status.new') }}</ToggleGroupItem>
-                            <ToggleGroupItem :value="FEEDBACK_STATUS.InProgress">{{
-                                t('status.inProgress')
-                            }}</ToggleGroupItem>
-                            <ToggleGroupItem :value="FEEDBACK_STATUS.Resolved">{{
-                                t('status.resolved')
-                            }}</ToggleGroupItem>
-                        </ToggleGroup>
-                        <Select :model-value="selectedCategory" @update:model-value="filterCategory">
-                            <SelectTrigger class="w-full sm:w-48" :aria-label="t('dashboard.filterCategory')">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectGroup>
-                                    <SelectItem value="all">{{ t('category.all') }}</SelectItem>
-                                    <SelectItem
-                                        v-for="category in FEEDBACK_CATEGORY_VALUES"
-                                        :key="category"
-                                        :value="category"
+                            <div v-if="props.webhook" class="flex flex-col gap-3 rounded-lg border p-4">
+                                <div class="flex flex-wrap items-center justify-between gap-3">
+                                    <Badge :variant="props.webhook.active ? 'default' : 'outline'">
+                                        {{
+                                            props.webhook.active
+                                                ? t('projectShow.webhookActive')
+                                                : t('projectShow.webhookInactive')
+                                        }}
+                                    </Badge>
+                                    <span class="break-all text-sm text-muted-foreground">{{
+                                        props.webhook.endpoint_url
+                                    }}</span>
+                                </div>
+                                <div class="flex flex-wrap gap-2">
+                                    <Button variant="outline" @click="rotateWebhookSecret">
+                                        {{ t('projectShow.webhookRotate') }}
+                                    </Button>
+                                    <Button v-if="props.webhook.active" variant="destructive" @click="disableWebhook">
+                                        {{ t('projectShow.webhookDisable') }}
+                                    </Button>
+                                </div>
+                            </div>
+
+                            <form class="flex flex-col gap-4" @submit.prevent="saveWebhook">
+                                <FieldGroup>
+                                    <Field :data-invalid="webhookError ? 'true' : undefined">
+                                        <label
+                                            for="webhook-endpoint-url"
+                                            class="flex w-fit items-center gap-2 leading-snug text-sm font-medium select-none"
+                                        >
+                                            {{ t('projectShow.webhookEndpoint') }}
+                                        </label>
+                                        <Input
+                                            id="webhook-endpoint-url"
+                                            v-model="webhookForm.endpoint_url"
+                                            name="endpoint_url"
+                                            type="url"
+                                            inputmode="url"
+                                            autocomplete="url"
+                                            autocapitalize="none"
+                                            autocorrect="off"
+                                            spellcheck="false"
+                                            required
+                                            maxlength="2048"
+                                            :placeholder="t('projectShow.webhookEndpointPlaceholder')"
+                                            :aria-invalid="Boolean(webhookError)"
+                                            :aria-describedby="
+                                                webhookError
+                                                    ? 'webhook-endpoint-help webhook-endpoint-error'
+                                                    : 'webhook-endpoint-help'
+                                            "
+                                        />
+                                        <p id="webhook-endpoint-help" class="text-sm text-muted-foreground">
+                                            {{ t('projectShow.webhookEndpointHelp') }}
+                                        </p>
+                                        <FieldError v-if="webhookError" id="webhook-endpoint-error">
+                                            {{ translateFieldError('webhookEndpoint') }}
+                                        </FieldError>
+                                    </Field>
+                                </FieldGroup>
+                                <Button type="submit" :disabled="webhookForm.processing">
+                                    {{
+                                        webhookForm.processing
+                                            ? t('projectShow.webhookSaving')
+                                            : props.webhook
+                                              ? t('projectShow.webhookUpdate')
+                                              : t('projectShow.webhookSave')
+                                    }}
+                                </Button>
+                            </form>
+
+                            <section aria-labelledby="webhook-deliveries-title" class="flex flex-col gap-3">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <h3 id="webhook-deliveries-title" class="font-semibold">
+                                        {{
+                                            t(
+                                                props.webhookHistory
+                                                    ? 'projectShow.webhookFailedTitle'
+                                                    : 'projectShow.webhookDeliveriesTitle',
+                                            )
+                                        }}
+                                    </h3>
+                                    <Link
+                                        class="text-sm underline"
+                                        :href="
+                                            workspacePath(
+                                                `/projects/${props.project.id}${props.webhookHistory ? '?tab=webhooks' : '?tab=webhooks&deliveries=failed'}`,
+                                            )
+                                        "
+                                        preserve-scroll
                                     >
-                                        {{ t(`category.${category}`) }}
-                                    </SelectItem>
-                                    <SelectItem value="uncategorized">{{ t('category.uncategorized') }}</SelectItem>
-                                </SelectGroup>
-                            </SelectContent>
-                        </Select>
-                    </div>
-                    <form class="flex gap-2" @submit.prevent="searchFeedback">
-                        <Input
-                            v-model="search"
-                            type="search"
-                            maxlength="200"
-                            :aria-label="t('dashboard.searchLabel')"
-                            :placeholder="t('dashboard.searchPlaceholder')"
-                        />
-                        <Button type="submit" variant="outline">{{ t('dashboard.search') }}</Button>
-                    </form>
-                </div>
-                <FeedbackList :messages="props.messages" :pagination="props.pagination" />
-            </section>
+                                        {{
+                                            t(
+                                                props.webhookHistory
+                                                    ? 'projectShow.webhookDeliveriesTitle'
+                                                    : 'projectShow.webhookFailedTitle',
+                                            )
+                                        }}
+                                    </Link>
+                                </div>
+                                <p v-if="props.webhookDeliveries.length === 0" class="text-sm text-muted-foreground">
+                                    {{
+                                        t(
+                                            props.webhookHistory
+                                                ? 'projectShow.webhookFailedEmpty'
+                                                : 'projectShow.webhookDeliveriesEmpty',
+                                        )
+                                    }}
+                                </p>
+                                <ul v-else class="flex flex-col gap-3">
+                                    <li
+                                        v-for="delivery in props.webhookDeliveries"
+                                        :key="delivery.id"
+                                        class="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between"
+                                    >
+                                        <div class="flex min-w-0 flex-col gap-2">
+                                            <div class="flex flex-wrap items-center gap-2">
+                                                <Badge variant="outline">{{
+                                                    webhookEventLabel(delivery.event_type)
+                                                }}</Badge>
+                                                <Badge>{{ webhookStatusLabel(delivery.delivery_status) }}</Badge>
+                                            </div>
+                                            <time class="text-sm text-muted-foreground" :datetime="delivery.created_at">
+                                                {{ formatDate(delivery.created_at) }}
+                                            </time>
+                                            <p class="text-sm text-muted-foreground">
+                                                {{ t('projectShow.webhookAttempts') }}: {{ delivery.attempts }}
+                                            </p>
+                                            <p v-if="delivery.failure_detail" class="text-sm text-destructive">
+                                                {{ t('projectShow.webhookFailure') }}
+                                            </p>
+                                        </div>
+                                        <div
+                                            v-if="delivery.delivery_status === 'failed'"
+                                            class="flex flex-col items-start gap-2"
+                                        >
+                                            <p
+                                                v-if="props.webhook?.active !== true"
+                                                :id="`webhook-retry-help-${delivery.id}`"
+                                                class="text-sm text-muted-foreground"
+                                            >
+                                                {{ t('projectShow.webhookRetryRequiresActive') }}
+                                            </p>
+                                            <Button
+                                                variant="outline"
+                                                :aria-describedby="
+                                                    props.webhook?.active !== true
+                                                        ? `webhook-retry-help-${delivery.id}`
+                                                        : undefined
+                                                "
+                                                :disabled="
+                                                    retryingWebhookDeliveryId === delivery.id ||
+                                                    props.webhook?.active !== true
+                                                "
+                                                @click="retryWebhookDelivery(delivery.id)"
+                                            >
+                                                {{
+                                                    retryingWebhookDeliveryId === delivery.id
+                                                        ? t('projectShow.webhookRetrying')
+                                                        : t('projectShow.webhookRetry')
+                                                }}
+                                            </Button>
+                                        </div>
+                                    </li>
+                                </ul>
+                                <div v-if="props.webhookHistory" class="flex gap-4 text-sm">
+                                    <Link
+                                        v-if="props.webhookHistory.previousUrl"
+                                        :href="props.webhookHistory.previousUrl"
+                                        class="underline"
+                                        preserve-scroll
+                                    >
+                                        {{ t('projectShow.webhookPrevious') }}
+                                    </Link>
+                                    <Link
+                                        v-if="props.webhookHistory.nextUrl"
+                                        :href="props.webhookHistory.nextUrl"
+                                        class="underline"
+                                        preserve-scroll
+                                    >
+                                        {{ t('projectShow.webhookNext') }}
+                                    </Link>
+                                </div>
+                            </section>
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+                <TabsContent value="feedback" class="min-w-0">
+                    <section class="flex flex-col gap-4">
+                        <div class="flex flex-col gap-3">
+                            <h2 class="text-lg font-medium">{{ t('projectShow.feedback') }}</h2>
+                            <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+                                <ToggleGroup
+                                    type="single"
+                                    variant="outline"
+                                    size="sm"
+                                    :model-value="selectedStatus"
+                                    :aria-label="t('dashboard.filterStatus')"
+                                    @update:model-value="filterStatus"
+                                >
+                                    <ToggleGroupItem value="all">{{ t('status.all') }}</ToggleGroupItem>
+                                    <ToggleGroupItem :value="FEEDBACK_STATUS.New">{{
+                                        t('status.new')
+                                    }}</ToggleGroupItem>
+                                    <ToggleGroupItem :value="FEEDBACK_STATUS.InProgress">{{
+                                        t('status.inProgress')
+                                    }}</ToggleGroupItem>
+                                    <ToggleGroupItem :value="FEEDBACK_STATUS.Resolved">{{
+                                        t('status.resolved')
+                                    }}</ToggleGroupItem>
+                                </ToggleGroup>
+                                <Select :model-value="selectedCategory" @update:model-value="filterCategory">
+                                    <SelectTrigger class="w-full sm:w-48" :aria-label="t('dashboard.filterCategory')">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectGroup>
+                                            <SelectItem value="all">{{ t('category.all') }}</SelectItem>
+                                            <SelectItem
+                                                v-for="category in FEEDBACK_CATEGORY_VALUES"
+                                                :key="category"
+                                                :value="category"
+                                            >
+                                                {{ t(`category.${category}`) }}
+                                            </SelectItem>
+                                            <SelectItem value="uncategorized">{{
+                                                t('category.uncategorized')
+                                            }}</SelectItem>
+                                        </SelectGroup>
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                            <form class="flex gap-2" @submit.prevent="searchFeedback">
+                                <Input
+                                    v-model="search"
+                                    type="search"
+                                    maxlength="200"
+                                    :aria-label="t('dashboard.searchLabel')"
+                                    :placeholder="t('dashboard.searchPlaceholder')"
+                                />
+                                <Button type="submit" variant="outline">{{ t('dashboard.search') }}</Button>
+                            </form>
+                        </div>
+                        <FeedbackList :messages="props.messages" :pagination="props.pagination" />
+                    </section>
+                </TabsContent>
+            </TabsRoot>
         </div>
     </AppLayout>
 </template>

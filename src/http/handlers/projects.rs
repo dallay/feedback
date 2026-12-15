@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use super::webhooks::WebhookSecretFlash;
-use super::workspace::{OriginParams, PrivateWorkspace, ProjectParams, WorkspaceParams};
+use super::workspace::{OriginParams, PrivateWorkspace, ProjectParams, ProjectTab, WorkspaceParams};
 use crate::feedback::application::load_dashboard::InboxFilters;
 use crate::models::User;
 use crate::projects::application::change_appearance::{AppearanceWrite, save_widget_appearance};
@@ -83,9 +83,11 @@ pub(crate) async fn store(
     };
     let project_id = origin_write_id(create_project(&store, &form.name, &form.origin).await?)?;
 
-    Ok(Redirect::to(
-        workspace.project_url(params.workspace.as_deref(), project_id),
-    ))
+    Ok(Redirect::to(workspace.project_tab_url(
+        params.workspace.as_deref(),
+        project_id,
+        ProjectTab::Installation,
+    )))
 }
 
 pub(crate) async fn update_appearance(
@@ -127,9 +129,11 @@ pub(crate) async fn update_appearance(
         }
     };
 
-    Ok(Redirect::to(
-        workspace.project_url(params.workspace.as_deref(), project_id),
-    ))
+    Ok(Redirect::to(workspace.project_tab_url(
+        params.workspace.as_deref(),
+        project_id,
+        ProjectTab::Appearance,
+    )))
 }
 
 pub(crate) async fn show(
@@ -214,9 +218,11 @@ pub(crate) async fn store_origin(
     };
     let project_id = origin_write_id(allow_origin(&store, params.project_id, &form.origin).await?)?;
 
-    Ok(Redirect::to(
-        workspace.project_url(params.workspace.as_deref(), project_id),
-    ))
+    Ok(Redirect::to(workspace.project_tab_url(
+        params.workspace.as_deref(),
+        project_id,
+        ProjectTab::Installation,
+    )))
 }
 
 pub(crate) async fn destroy_origin(
@@ -229,9 +235,11 @@ pub(crate) async fn destroy_origin(
     };
     let project_id = revoke_origin(&store, params.project_id, params.origin_id).await?;
 
-    Ok(Redirect::to(
-        workspace.project_url(params.workspace.as_deref(), project_id),
-    ))
+    Ok(Redirect::to(workspace.project_tab_url(
+        params.workspace.as_deref(),
+        project_id,
+        ProjectTab::Installation,
+    )))
 }
 
 fn origin_write_id(outcome: OriginWrite) -> laravel::Result<u64> {

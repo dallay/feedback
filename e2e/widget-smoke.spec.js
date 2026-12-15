@@ -320,7 +320,7 @@ test('owner guided tour keeps its popover within a mobile viewport', async ({ pa
     await page.locator('.driver-popover-next-btn').click();
     await expect(page).toHaveURL(/\/projects$/);
     await page.locator('.driver-popover-next-btn').click();
-    await expect(page).toHaveURL(/\/projects\/\d+$/);
+    await expect(page).toHaveURL(/\/projects\/\d+\?tab=installation$/);
     await expect(popover).toContainText('Set up the widget');
     await page.setViewportSize({ width: 390, height: 844 });
     await expect
@@ -389,8 +389,8 @@ test('owner can create a project, install the widget, and verify first feedback'
 
     await originField.fill(allowedOrigin);
     await dialog.getByRole('button', { name: 'Create project' }).click();
-    await expect(page).toHaveURL(/\/projects\/\d+$/);
-    const newProjectId = page.url().split('/').at(-1);
+    await expect(page).toHaveURL(/\/projects\/\d+\?tab=installation$/);
+    const newProjectId = new URL(page.url()).pathname.split('/').at(-1);
 
     await expect(page.getByRole('heading', { name: 'Set up the feedback widget', level: 2 })).toBeVisible();
     await expect(page.getByRole('heading', { name: '1. Authorize your website', level: 3 })).toBeVisible();

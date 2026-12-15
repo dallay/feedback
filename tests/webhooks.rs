@@ -136,7 +136,7 @@ async fn webhook_signing_key_is_not_flashed_to_a_different_project(app: Applicat
         .acting_as(&owner)
         .form([("endpoint_url", WEBHOOK_URL)])
         .await;
-    response.assert_redirect_to(format!("/projects/{}", project.id));
+    response.assert_redirect_to(format!("/projects/{}?tab=webhooks", project.id));
 
     for id in [other.id, project.id] {
         let page = app
@@ -226,17 +226,20 @@ async fn workspace_members_do_not_receive_webhook_configuration_props(app: Appli
         active: true,
     })
     .await?;
-    app.get(format!("/projects/{}?deliveries=failed&delivery_page=2", project.id))
-        .acting_as(&member)
-        .await
-        .assert_inertia()
-        .component("Projects/Show")
-        .equals("canManageWebhooks", false)
-        .equals("webhook", serde_json::Value::Null)
-        .equals("webhookDeliveries", json!([]))
-        .equals("webhookHistory", serde_json::Value::Null)
-        .missing("webhookSecret")
-        .missing_flash("webhookSecret");
+    app.get(format!(
+        "/projects/{}?tab=webhooks&deliveries=failed&delivery_page=2",
+        project.id
+    ))
+    .acting_as(&member)
+    .await
+    .assert_inertia()
+    .component("Projects/Show")
+    .equals("canManageWebhooks", false)
+    .equals("webhook", serde_json::Value::Null)
+    .equals("webhookDeliveries", json!([]))
+    .equals("webhookHistory", serde_json::Value::Null)
+    .missing("webhookSecret")
+    .missing_flash("webhookSecret");
 
     Ok(())
 }
@@ -526,7 +529,7 @@ async fn webhook_retries_stop_after_three_failed_attempts(app: Application) -> l
     ))
     .acting_as(&owner)
     .await
-    .assert_redirect_to(format!("/projects/{}", project.id));
+    .assert_redirect_to(format!("/projects/{}?tab=webhooks", project.id));
     app.assert_database_has(
         "webhook_deliveries",
         json!({

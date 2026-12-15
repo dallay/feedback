@@ -112,7 +112,9 @@ async function copyWidget(id: number): Promise<void> {
                                                 </Link>
                                             </DropdownMenuItem>
                                             <DropdownMenuItem v-if="props.canCreateProject" as-child class="min-h-10">
-                                                <Link :href="projectUrl(project.id) + '#project-origins'">
+                                                <Link
+                                                    :href="projectUrl(project.id) + '?tab=installation#project-origins'"
+                                                >
                                                     <Globe aria-hidden="true" />
                                                     {{ t('projects.manageOrigins') }}
                                                 </Link>

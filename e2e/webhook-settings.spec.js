@@ -15,9 +15,10 @@ test('owner can configure a signed webhook and view its signing key only once', 
     await dialog.getByLabel('Project name').fill('Webhook settings test');
     await dialog.getByLabel('Website origin').fill('https://customer.example');
     await dialog.getByRole('button', { name: 'Create project' }).click();
-    await expect(page).toHaveURL(/\/projects\/\d+$/);
+    await expect(page).toHaveURL(/\/projects\/\d+\?tab=installation$/);
     const projectId = new URL(page.url()).pathname.split('/').at(-1);
 
+    await page.getByRole('tab', { name: 'Webhooks' }).click();
     await expect(page.getByRole('heading', { name: 'Signed webhook' })).toBeVisible();
     await page.getByLabel('HTTPS endpoint URL').fill('https://hooks.example.test/events');
     await page.getByRole('button', { name: 'Save endpoint' }).click();
@@ -27,6 +28,8 @@ test('owner can configure a signed webhook and view its signing key only once', 
     const firstKey = (await signingKey.textContent())?.trim();
     expect(firstKey).toMatch(/^whsec_[0-9a-f]{64}$/);
 
+    await page.getByRole('tab', { name: 'Feedback' }).click();
+    await expect(signingKey).toBeHidden();
     const statusFilters = page.getByRole('group', { name: 'Filter feedback by status' });
     const filterResponse = page.waitForResponse((response) => {
         const responseUrl = new URL(response.url());
@@ -43,6 +46,7 @@ test('owner can configure a signed webhook and view its signing key only once', 
     expect(filteredProps.props.selectedStatus).toBe('resolved');
     await expect(statusFilters.getByRole('button', { name: 'Resolved' })).toHaveAttribute('aria-pressed', 'true');
 
+    await page.getByRole('tab', { name: 'Webhooks' }).click();
     const projectResponse = page.waitForResponse((response) => {
         const responseUrl = new URL(response.url());
         return (
@@ -56,7 +60,6 @@ test('owner can configure a signed webhook and view its signing key only once', 
     const updatedProject = await projectResponse;
     const updatedProps = await updatedProject.json();
     expect(updatedProps.props.selectedStatus).toBe('all');
-    await expect(statusFilters.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
     await expect(signingKey).not.toHaveText(firstKey);
     const rotatedKey = (await signingKey.textContent())?.trim();
     expect(rotatedKey).not.toBe(firstKey);
@@ -66,12 +69,12 @@ test('owner can configure a signed webhook and view its signing key only once', 
     await expect(signingKey).toBeHidden();
     let projectRequests = 0;
     page.on('request', (request) => {
-        if (/\/projects\/\d+$/.test(request.url())) {
+        if (/\/projects\/\d+\?tab=webhooks$/.test(request.url())) {
             projectRequests++;
         }
     });
     await page.goBack();
-    await expect(page).toHaveURL(/\/projects\/\d+$/);
+    await expect(page).toHaveURL(/\/projects\/\d+\?tab=webhooks$/);
     await expect(signingKey).toBeHidden();
 
     expect(projectRequests).toBe(0);
@@ -91,9 +94,10 @@ test('owner sees failed delivery states and cannot retry with an inactive webhoo
     await dialog.getByLabel('Project name').fill('Empty failed deliveries test');
     await dialog.getByLabel('Website origin').fill('https://failed-deliveries.example');
     await dialog.getByRole('button', { name: 'Create project' }).click();
-    await expect(page).toHaveURL(/\/projects\/\d+$/);
+    await expect(page).toHaveURL(/\/projects\/\d+\?tab=installation$/);
     const projectId = Number(new URL(page.url()).pathname.split('/').at(-1));
 
+    await page.getByRole('tab', { name: 'Webhooks' }).click();
     await page.getByLabel('HTTPS endpoint URL').fill('https://hooks.example.test/events');
     await page.getByRole('button', { name: 'Save endpoint' }).click();
     // Inertia cancels a pending save when the next navigation starts.
@@ -103,7 +107,7 @@ test('owner sees failed delivery states and cannot retry with an inactive webhoo
     await expect(page.getByText('No failed deliveries.', { exact: true })).toBeVisible();
 
     await page.getByRole('link', { name: 'Recent deliveries' }).click();
-    await expect(page).toHaveURL(/\/projects\/\d+$/);
+    await expect(page).toHaveURL(/\/projects\/\d+\?tab=webhooks$/);
     await page.getByRole('button', { name: 'Disable endpoint' }).click();
     await expect(page.getByText('Disabled', { exact: true })).toBeVisible();
     await page.route('**/projects/**', async (route) => {

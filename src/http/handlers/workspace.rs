@@ -28,6 +28,22 @@ pub(crate) struct ProjectParams {
     pub(super) project_id: u64,
 }
 
+pub(super) enum ProjectTab {
+    Installation,
+    Appearance,
+    Webhooks,
+}
+
+impl ProjectTab {
+    const fn query_value(self) -> &'static str {
+        match self {
+            Self::Installation => "installation",
+            Self::Appearance => "appearance",
+            Self::Webhooks => "webhooks",
+        }
+    }
+}
+
 #[derive(Deserialize)]
 pub(crate) struct OriginParams {
     pub(super) workspace: Option<String>,
@@ -140,8 +156,8 @@ impl PrivateWorkspace {
         share_navigation(user, Some(self), &Self::listed(user.id).await?)
     }
 
-    pub(super) fn project_url(&self, slug: Option<&str>, project_id: u64) -> String {
-        format!("{}/projects/{project_id}", self.base(slug))
+    pub(super) fn project_tab_url(&self, slug: Option<&str>, project_id: u64, tab: ProjectTab) -> String {
+        format!("{}/projects/{project_id}?tab={}", self.base(slug), tab.query_value())
     }
 
     pub(super) fn owner_workspace_id(&self) -> laravel::Result<u64> {
