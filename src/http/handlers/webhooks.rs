@@ -1,5 +1,4 @@
 use laravel::auth::Authenticated;
-use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::session::Session;
 use serde::{Deserialize, Serialize};
@@ -11,9 +10,10 @@ pub(super) struct WebhookSecretFlash {
 }
 
 use super::workspace::{PrivateWorkspace, ProjectParams};
-use crate::jobs::SendWebhookDelivery;
-use crate::models::{ProjectWebhook, User, WebhookDelivery};
+use crate::models::User;
+use crate::webhooks::administration::{disable_webhook, retry_webhook, rotate_webhook, store_webhook};
 use crate::webhooks::domain::EndpointUrl;
+use crate::webhooks::laravel_administration::LaravelWebhookAdmin;
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -43,35 +43,11 @@ pub(crate) async fn store(
         );
     };
 
-    let secret = workspace
-        .transaction(async || {
-            let project = workspace.project(params.project_id).await?;
-            if let Some(mut webhook) = ProjectWebhook::first_where(
-                ProjectWebhook::project_id.eq(project.id) & ProjectWebhook::workspace_id.eq(Some(workspace_id)),
-            )
-            .await?
-            {
-                update!(webhook {
-                    endpoint_url: endpoint_url.as_str(),
-                    active: true,
-                })
-                .await?;
-                Ok(None)
-            } else {
-                let secret = generate_secret()?;
-                let secret_ciphertext = laravel::crypt::encrypt_string(&secret)?;
-                create!(ProjectWebhook {
-                    workspace_id: Some(workspace_id),
-                    project_id: project.id,
-                    endpoint_url: endpoint_url.as_str(),
-                    secret_ciphertext: &secret_ciphertext,
-                    active: true,
-                })
-                .await?;
-                Ok(Some(secret))
-            }
-        })
-        .await?;
+    let admin = LaravelWebhookAdmin {
+        workspace_id,
+        project_id: params.project_id,
+    };
+    let secret = store_webhook(&admin, endpoint_url).await?;
 
     let redirect = Redirect::to(workspace.project_url(params.workspace.as_deref(), params.project_id));
     if let Some(secret) = secret {
@@ -95,26 +71,11 @@ pub(crate) async fn rotate_secret(
 ) -> laravel::Result<Redirect> {
     let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
     let workspace_id = workspace.owner_workspace_id()?;
-    let secret = generate_secret()?;
-    let secret_ciphertext = laravel::crypt::encrypt_string(&secret)?;
-
-    workspace
-        .transaction(async || {
-            workspace.project(params.project_id).await?;
-            let Some(mut webhook) = ProjectWebhook::first_where(
-                ProjectWebhook::project_id.eq(params.project_id) & ProjectWebhook::workspace_id.eq(Some(workspace_id)),
-            )
-            .await?
-            else {
-                return Err(laravel::abort(404));
-            };
-            update!(webhook {
-                secret_ciphertext: &secret_ciphertext
-            })
-            .await?;
-            Ok(())
-        })
-        .await?;
+    let admin = LaravelWebhookAdmin {
+        workspace_id,
+        project_id: params.project_id,
+    };
+    let secret = rotate_webhook(&admin).await?;
 
     session.flash(
         "webhook_secret",
@@ -135,19 +96,11 @@ pub(crate) async fn disable(
     let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
     let workspace_id = workspace.owner_workspace_id()?;
 
-    workspace
-        .transaction(async || {
-            workspace.project(params.project_id).await?;
-            if let Some(mut webhook) = ProjectWebhook::first_where(
-                ProjectWebhook::project_id.eq(params.project_id) & ProjectWebhook::workspace_id.eq(Some(workspace_id)),
-            )
-            .await?
-            {
-                update!(webhook { active: false }).await?;
-            }
-            Ok(())
-        })
-        .await?;
+    let admin = LaravelWebhookAdmin {
+        workspace_id,
+        project_id: params.project_id,
+    };
+    disable_webhook(&admin).await?;
 
     Ok(Redirect::to(
         workspace.project_url(params.workspace.as_deref(), params.project_id),
@@ -160,58 +113,12 @@ pub(crate) async fn retry_delivery(
 ) -> laravel::Result<Redirect> {
     let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
     let workspace_id = workspace.owner_workspace_id()?;
-    let delivery_id = workspace
-        .transaction(async || {
-            workspace.project(params.project_id).await?;
-            let Some(mut delivery) = WebhookDelivery::query()
-                .filter(
-                    WebhookDelivery::id.eq(params.delivery_id)
-                        & WebhookDelivery::project_id.eq(params.project_id)
-                        & WebhookDelivery::workspace_id.eq(Some(workspace_id)),
-                )
-                .lock_for_update()
-                .first()
-                .await?
-            else {
-                return Err(laravel::abort(404));
-            };
-            if delivery.delivery_status != "failed" {
-                return Err(laravel::abort(409));
-            }
-            ProjectWebhook::first_where(
-                ProjectWebhook::id.eq(delivery.project_webhook_id)
-                    & ProjectWebhook::project_id.eq(params.project_id)
-                    & ProjectWebhook::workspace_id.eq(Some(workspace_id))
-                    & ProjectWebhook::active.eq(true),
-            )
-            .await?
-            .filter(|webhook| webhook.active)
-            .ok_or_else(|| laravel::abort(409))?;
-
-            update!(delivery {
-                delivery_status: "queued",
-                attempts: 0,
-                // Invalidate the prior job before reserving a new dispatch after commit.
-                dispatch_generation: -delivery.dispatch_generation.max(1),
-                failure_detail: None,
-                delivery_started_at: None,
-                delivered_at: None,
-            })
-            .await?;
-            Ok(delivery.id)
-        })
-        .await?;
-
-    SendWebhookDelivery::new(delivery_id, workspace_id)
-        .dispatch_recoverably()
-        .await;
+    let admin = LaravelWebhookAdmin {
+        workspace_id,
+        project_id: params.project_id,
+    };
+    retry_webhook(&admin, params.delivery_id).await?;
     Ok(Redirect::to(
         workspace.project_url(params.workspace.as_deref(), params.project_id),
     ))
-}
-
-fn generate_secret() -> laravel::Result<String> {
-    let mut bytes = [0; 32];
-    getrandom::fill(&mut bytes).map_err(|_| laravel::abort(500))?;
-    Ok(format!("whsec_{}", hex::encode(bytes)))
 }

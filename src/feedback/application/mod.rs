@@ -6,3 +6,4 @@ pub(crate) mod group_duplicates;
 pub(crate) mod load_dashboard;
 pub(crate) mod schedule_reply;
 pub(crate) mod submit_feedback;
+pub(crate) mod widget_configuration;
