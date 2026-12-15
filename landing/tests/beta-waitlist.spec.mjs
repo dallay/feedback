@@ -2,20 +2,56 @@ import { expect, test } from "@playwright/test";
 
 const canonicalOrigin = "https://feedback.profiletailors.com";
 
-test("static previews never request a production-only waitlist endpoint", async ({
+test("static previews show the form but never send a production request", async ({
   page,
 }) => {
-  let checks = 0;
+  let requests = 0;
   await page.route("**/api/beta-waitlist", async (route) => {
-    checks += 1;
+    requests += 1;
     await route.fulfill({ status: 404 });
   });
   await page.goto("/");
   await page.waitForLoadState("networkidle");
   await expect(
-    page.getByRole("heading", { name: "Want to try Margindrop?" }),
-  ).toBeHidden();
-  expect(checks).toBe(0);
+    page.getByRole("heading", {
+      name: "Build better products by listening.",
+    }),
+  ).toBeVisible();
+  await page.getByLabel("Email address").fill("preview@example.test");
+  await page.getByRole("button", { name: "Request beta access" }).click();
+  await expect(page.locator("#beta-status")).toContainText(
+    /no request was sent/i,
+  );
+  expect(requests).toBe(0);
+});
+
+test("development preview shows beta access without sending a request", async ({
+  page,
+  baseURL,
+}) => {
+  test.skip(
+    new URL(baseURL).port !== "4322",
+    "The local form preview is available only in the Astro development server.",
+  );
+
+  let requests = 0;
+  await page.route("**/api/beta-waitlist", async (route) => {
+    requests += 1;
+    await route.fulfill({ status: 204 });
+  });
+  await page.goto("/");
+
+  await expect(
+    page.getByRole("heading", {
+      name: "Build better products by listening.",
+    }),
+  ).toBeVisible();
+  await page.getByLabel("Email address").fill("preview@example.test");
+  await page.getByRole("button", { name: "Request beta access" }).click();
+  await expect(page.locator("#beta-status")).toContainText(
+    /no request was sent/i,
+  );
+  expect(requests).toBe(0);
 });
 
 test("private beta stays hidden until configured, then accepts an email without navigating", async ({
@@ -45,7 +81,9 @@ test("private beta stays hidden until configured, then accepts an email without 
   await page.goto(canonicalOrigin);
   await firstCheck;
   await expect(
-    page.getByRole("heading", { name: "Want to try Margindrop?" }),
+    page.getByRole("heading", {
+      name: "Build better products by listening.",
+    }),
   ).toBeHidden();
   await testInfo.attach("Before: beta unavailable", {
     body: await page.screenshot(),

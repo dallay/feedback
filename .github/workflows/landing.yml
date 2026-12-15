@@ -97,7 +97,7 @@ jobs:
           AHREFS_VERIFICATION: synthetic-test-ownership
         run: |
           pnpm run build
-          pnpm run test:a11y -- --grep 'sample is keyboard-operable'
+          pnpm exec playwright test --grep='sample is keyboard-operable|configured analytics waits|automated WCAG'
 
   deploy:
     name: Cloudflare Pages production
