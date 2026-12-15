@@ -212,6 +212,13 @@ const faqSchema = {
               </div>
             </div>
           </div>
+          <section id="live-feedback" class="live-feedback" aria-labelledby="live-feedback-title" hidden>
+            <div>
+              <h3 id="live-feedback-title">Feedback about this website</h3>
+              <p id="live-feedback-note">Unlike the sample above, this sends a real message to the Margindrop team. It does not request beta access.</p>
+            </div>
+            <div id="live-feedback-mount"></div>
+          </section>
         </div>
       </section>
       <section class="product-features" id="features" aria-labelledby="features-heading">
@@ -360,22 +367,28 @@ const faqSchema = {
       }
 
       function primeLauncher(script: HTMLScriptElement) {
+        const section = document.querySelector<HTMLElement>("#live-feedback");
+        const mount = document.querySelector("#live-feedback-mount");
+        if (!section || !mount) return;
         const embedUrl = new URL(`/embed/${script.dataset.projectId}`, script.src);
         const observer = new MutationObserver(() => {
           const frame = document.querySelector(
             `body > * > iframe[src^="${embedUrl.href}?"]`,
           );
-          const launcher = frame?.parentElement?.querySelector<HTMLButtonElement>(
-            ":scope > button[aria-expanded]",
-          );
-          if (!launcher) return;
+          const wrapper = frame?.parentElement;
+          const launcher = wrapper?.querySelector<HTMLButtonElement>(":scope > button[aria-expanded]");
+          if (!launcher || !wrapper) return;
 
           // Paint the landing palette before the iframe replies. Later dashboard styles
           // can still replace these inline values as usual.
           launcher.style.background = "var(--lime)";
           launcher.style.color = "var(--ink)";
           launcher.style.borderRadius = "8px";
+          launcher.setAttribute("aria-describedby", "live-feedback-note");
           observer.disconnect();
+          wrapper.style.position = "static";
+          mount.append(wrapper);
+          section.hidden = false;
         });
         observer.observe(document.body, { childList: true });
         const stop = () => observer.disconnect();

@@ -917,6 +917,11 @@ test("the launcher matches the landing before the iframe can send its saved styl
   try {
     await page.goto(landing, { waitUntil: "domcontentloaded" });
     await expect(button).toBeVisible();
+    await expect(page.locator("#live-feedback")).toBeVisible();
+    await expect(
+      page.locator("#try #live-feedback").locator(button),
+    ).toHaveCount(1);
+    await expect(button.locator("..")).toHaveCSS("position", "static");
     await expect(button).toHaveCSS("background-color", "rgb(219, 244, 118)");
     await expect(button).toHaveCSS("color", "rgb(27, 44, 37)");
     await expect(button).toHaveCSS("border-radius", "8px");
