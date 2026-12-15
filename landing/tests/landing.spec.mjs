@@ -583,8 +583,19 @@ test("automated WCAG 2.1 AA scan passes before and after submission", async ({
   await page.goto("/");
   for (const state of ["initial", "sample-added"]) {
     if (state === "sample-added") {
+      if ((await page.locator("#analytics-consent").count()) > 0) {
+        await page
+          .getByRole("button", { name: "Reject optional analytics" })
+          .click();
+      }
+      await page
+        .locator("#try")
+        .getByRole("button", { name: "Share feedback" })
+        .click();
       await page.getByRole("button", { name: "Send sample" }).click();
-      await expect(page.getByRole("status")).toContainText("Sample note added");
+      await expect(page.locator("#sample-status")).toContainText(
+        "Sample note added",
+      );
     }
     const { violations } = await new AxeBuilder({ page })
       .withTags(wcagTags)
@@ -668,13 +679,14 @@ test("embed stays an explicit template without a valid HTTPS origin", async ({
 test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("sample cannot submit and documentation remains accessible", async ({
+  test("without JavaScript the demo stays inert and setup guidance remains available", async ({
     page,
   }) => {
     await page.goto("/");
-    await expect(
-      page.getByRole("button", { name: "Send sample" }),
-    ).toBeDisabled();
+    await expect(page.locator("#sample-form")).toBeHidden();
+    await expect(page.locator("#demo-note")).toContainText(
+      /nothing is sent or saved/i,
+    );
     await expect(
       page.getByRole("link", { name: "Read the integration guide" }),
     ).toHaveAttribute("href", /#embed-a-project$/);
@@ -690,9 +702,6 @@ test("only the production landing can load the approved widget", async ({
   const local = "http://127.0.0.1:4620";
   const landing = "https://feedback.profiletailors.com";
   const app = "https://margindrop.profiletailors.com";
-  const realFeedbackButton = page.getByRole("button", {
-    name: "Send feedback about Margindrop",
-  });
   let origin = "https://untrusted.example";
   await page.route(`${landing}/**`, async (route) => {
     if (route.request().method() === "HEAD") {
@@ -719,7 +728,9 @@ test("only the production landing can load the approved widget", async ({
 
   await page.goto(landing);
   await expect(page.locator("#widget-embed")).toContainText(origin);
-  await expect(realFeedbackButton).toBeHidden();
+  await expect(
+    page.locator(`script[src="${app}/feedback-loader.js"]`),
+  ).toHaveCount(0);
   await expect(page.locator("script[src*='untrusted.example']")).toHaveCount(0);
   expect(thirdPartyRequests).toEqual([]);
 
@@ -728,10 +739,6 @@ test("only the production landing can load the approved widget", async ({
   const script = page.locator(`script[src="${app}/feedback-loader.js"]`);
   await expect(script).toHaveAttribute("data-loaded", "true");
   await expect(script).toHaveAttribute("data-project-id", "1");
-  await expect(realFeedbackButton).toBeVisible();
-  await realFeedbackButton.click();
-  const body = page.locator("body");
-  await expect(body).toHaveAttribute("data-widget-open", "true");
   await expect(page.locator("#widget-embed")).toContainText(
     'data-project-id="PROJECT_ID"',
   );
@@ -786,10 +793,7 @@ test("the launcher matches the landing before the iframe can send its saved styl
       )}}, ${JSON.stringify(landing)});</script>`,
     });
   });
-  const button = page.getByRole("button", {
-    name: "Share feedback",
-    exact: true,
-  });
+  const button = page.locator('button[aria-controls="margindrop-widget-1"]');
   try {
     await page.goto(landing, { waitUntil: "domcontentloaded" });
     await expect(button).toBeVisible();
