@@ -701,7 +701,8 @@ a:hover {
 a:focus-visible,
 button:focus-visible,
 select:focus-visible,
-textarea:focus-visible {
+textarea:focus-visible,
+#analytics-consent-title:focus-visible {
   outline: 3px solid #477631;
   outline-offset: 4px;
 }
@@ -868,6 +869,228 @@ footer .footer-inner {
 @media (max-width: 440px) {
   /* Do not let fallback font widths add or remove a navigation row. */
   .home-nav {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(2, max-content);
+    row-gap: 0.2rem;
   }
+}
+
+.faq-list {
+  margin-top: 2rem;
+  max-width: 850px;
+}
+
+#analytics-consent p {
+  line-height: 1.45;
+  margin: 0;
+  max-width: 70ch;
+}
+
+#analytics-consent .analytics-consent-copy p {
+  font-size: 0.9rem;
+  line-height: 1.4;
+  max-width: none;
+}
+
+#analytics-consent a {
+  color: #1b583c;
+}
+
+#faq .faq-list p {
+  color: var(--muted);
+  line-height: 1.55;
+  margin: 0.75rem 0 0;
+  max-width: 70ch;
+}
+
+.legal-main {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.legal-page {
+  max-width: 900px;
+  padding-block: clamp(3rem, 7vw, 6rem);
+}
+
+.legal-page h1 {
+  font-family: var(--serif);
+  margin-bottom: 0.5rem;
+  font-weight: 400;
+  line-height: 0.96;
+}
+
+.legal-page .eyebrow {
+  color: var(--muted);
+}
+
+.legal-updated {
+  color: var(--muted);
+  margin: 0 0 2.5rem;
+}
+
+.legal-page section {
+  margin-top: 2.5rem;
+}
+
+.legal-page h2 {
+  font-size: clamp(1.7rem, 3vw, 2.2rem);
+  margin-bottom: 0.8rem;
+}
+
+#main.legal-main .legal-page p,
+#main.legal-main .legal-page address {
+  font-size: 1.05rem;
+  line-height: 1.65;
+  max-width: 75ch;
+}
+
+#main.legal-main .legal-page address {
+  font-style: normal;
+}
+
+#main.legal-main .legal-page a {
+  color: #1b583c;
+  overflow-wrap: anywhere;
+}
+
+.analytics-consent {
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-inline: 0;
+  bottom: 0;
+  box-shadow: 0 -10px 24px #101e1930;
+  color: var(--ink);
+  display: grid;
+  gap: 0.75rem 1.5rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  inset-inline: 0;
+  max-width: none;
+  padding: 0.55rem max(1rem, calc((100vw - 1200px) / 2))
+    max(0.55rem, env(safe-area-inset-bottom, 0px));
+  position: fixed;
+  width: 100%;
+  z-index: 20;
+}
+
+.analytics-consent[hidden],
+.privacy-settings[hidden] {
+  display: none;
+}
+
+.analytics-consent h2 {
+  flex: 0 0 auto;
+  font-size: 1rem;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.analytics-consent-copy {
+  align-items: baseline;
+  display: flex;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.analytics-consent-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.analytics-consent .button-ghost {
+  border-color: #52695c;
+  color: var(--ink);
+}
+
+.privacy-settings {
+  background: var(--sheet);
+  border: 1px solid #9aab96;
+  border-radius: 0.45rem;
+  bottom: 1rem;
+  color: var(--ink);
+  cursor: pointer;
+  font: 650 0.95rem / 1 var(--sans);
+  min-height: 48px;
+  padding: 0.75rem 1rem;
+  position: fixed;
+  right: 1rem;
+  z-index: 10;
+}
+
+@media (max-width: 850px) {
+  .analytics-consent {
+    grid-template-columns: minmax(0, 1fr);
+    position: static;
+  }
+
+  .analytics-consent-copy {
+    display: block;
+  }
+
+  .analytics-consent h2 {
+    margin-bottom: 0.25rem;
+  }
+
+  .analytics-consent-actions {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 620px) {
+  footer .footer-inner nav {
+    flex: 1 1 100%;
+    display: grid;
+    gap: 0.35rem clamp(0.85rem, 3.2vw, 1.25rem);
+    grid-template-columns: repeat(3, max-content);
+    min-inline-size: 0;
+  }
+
+  footer .footer-inner nav a {
+    white-space: normal;
+  }
+
+  .analytics-consent {
+    flex: 1 0 100%;
+    max-width: none;
+    width: 100%;
+  }
+
+  .privacy-settings {
+    margin-inline-start: 0;
+    position: static;
+  }
+
+  .analytics-consent-actions {
+    align-items: center;
+    flex-direction: row;
+  }
+
+  .analytics-consent-actions .button {
+    flex: 1 1 0;
+    width: auto;
+  }
+}
+
+@media (max-width: 440px) {
+  footer .footer-inner nav {
+    grid-template-columns: repeat(2, max-content);
+    justify-content: space-evenly;
+  }
+
+  footer .footer-inner nav a:last-child {
+    grid-column: 1 / -1;
+    justify-self: center;
+  }
+}
+
+body {
+  line-height: 1.55;
+  scrollbar-color: #69806f var(--field-deep);
+}
+
+::selection {
+  background: var(--lime);
+  color: var(--ink);
 }
