@@ -1,7 +1,19 @@
+---
+interface Props {
+  embedded?: boolean;
+}
+
+const { embedded = false } = Astro.props;
+const landing = embedded ? "https://feedback.profiletailors.com/" : "";
+---
 <section class="beta-section" id="private-beta" aria-labelledby="beta-title">
   <div class="wrap beta-panel">
     <div class="beta-copy">
-      <h2 id="beta-title">Build better products by listening.</h2>
+      {embedded ? (
+        <h1 id="beta-title">Join the Margindrop beta</h1>
+      ) : (
+        <h2 id="beta-title">Build better products by listening.</h2>
+      )}
       <p class="beta-label">Private beta · Invitation only</p>
       <p class="beta-description">Request early access to Margindrop and help shape the future of website feedback.</p>
       <p class="beta-preview-note" id="beta-preview-note" hidden>Local preview only. Submitting here does not send an access request.</p>
@@ -9,8 +21,8 @@
     <div class="beta-signup">
       <div id="beta-unavailable" class="beta-unavailable">
         <p>Beta requests are temporarily unavailable.</p>
-        <a class="beta-fallback-link" href="#try">Try the demo</a>
-        <a class="beta-fallback-link" href="#self-hosted">Self-host Margindrop</a>
+        <a class="beta-fallback-link" href={`${landing}#try`} target={embedded ? "_blank" : undefined} rel={embedded ? "noopener noreferrer" : undefined}>Try the demo</a>
+        <a class="beta-fallback-link" href={`${landing}#self-hosted`} target={embedded ? "_blank" : undefined} rel={embedded ? "noopener noreferrer" : undefined}>Self-host Margindrop</a>
       </div>
       <form hidden method="post" action="/api/beta-waitlist" class="beta-form" id="beta-waitlist-form" aria-describedby="beta-privacy beta-status">
         <div class="beta-field">
