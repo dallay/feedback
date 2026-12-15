@@ -14,10 +14,12 @@ test('beta operator can find a request and confirm the workspace before inviting
 
     let queued = false;
     await page.route('**/beta-waitlist/search', async (route) => {
-        const { query } = route.request().postDataJSON();
-        const rows = email.includes(query)
-            ? [{ email, requestedAt, state: queued ? 'queued' : 'pending', workspace: null }]
-            : [];
+        const { query, state } = route.request().postDataJSON();
+        const entryState = queued ? 'queued' : 'pending';
+        const rows =
+            (!state || state === entryState) && email.includes(query)
+                ? [{ email, requestedAt, state: queued ? 'queued' : 'pending', workspace: null }]
+                : [];
         await route.fulfill({
             json: {
                 rows,
@@ -50,7 +52,11 @@ test('beta operator can find a request and confirm the workspace before inviting
     await search.fill('');
     await search.press('Enter');
     await expect(page.getByText(email, { exact: true }).filter({ visible: true })).toBeVisible();
-    await page.screenshot({ path: '.tmp/waitlist-admin-evidence/after-desktop.png', fullPage: true });
+    await page.screenshot({
+        path: '.tmp/waitlist-admin-evidence/after-desktop.png',
+        fullPage: true,
+        animations: 'disabled',
+    });
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole('button', { name: 'Invite', exact: true }).click();
@@ -61,9 +67,22 @@ test('beta operator can find a request and confirm the workspace before inviting
     await confirm.click();
     await expect(page.getByText('Invitation queued.')).toBeVisible();
     expect(requests).toBe(1);
+    await expect(page.getByText('No requests in this state.')).toBeVisible();
+    const statuses = page.getByRole('group', { name: 'Filter requests by status' });
+    const queuedSearch = page.waitForRequest(
+        (request) => request.url().endsWith('/beta-waitlist/search') && request.postDataJSON()?.state === 'queued',
+    );
+    await statuses.getByRole('button', { name: /Queued 1/ }).click();
+    expect((await queuedSearch).postDataJSON()).toEqual({ query: '', state: 'queued' });
+    await expect(statuses.getByRole('button', { name: /Queued 1/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText(email, { exact: true }).filter({ visible: true })).toBeVisible();
 
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-    await page.screenshot({ path: '.tmp/waitlist-admin-evidence/after-mobile.png', fullPage: true });
+    await page.screenshot({
+        path: '.tmp/waitlist-admin-evidence/after-mobile.png',
+        fullPage: true,
+        animations: 'disabled',
+    });
 });
 
 test('discard refresh preserves a newer search and dates follow the app language', async ({ page }) => {

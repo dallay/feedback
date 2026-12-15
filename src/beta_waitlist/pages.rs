@@ -75,8 +75,8 @@ async fn send(body: Value) -> Result<client::Response, Failure> {
         .map_err(|_| Failure::Unavailable)
 }
 
-pub(crate) async fn list(query: &str) -> Result<Inbox, Failure> {
-    let response = send(json!({ "action": "list", "query": query })).await?;
+pub(crate) async fn list(query: &str, state: Option<&str>) -> Result<Inbox, Failure> {
+    let response = send(json!({ "action": "list", "query": query, "state": state })).await?;
     if response.status() != StatusCode::OK {
         return Err(Failure::Unavailable);
     }

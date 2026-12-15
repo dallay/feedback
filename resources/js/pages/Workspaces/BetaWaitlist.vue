@@ -3,7 +3,6 @@ import { Link } from '@inertiajs/vue3';
 import { computed, nextTick, onMounted, ref } from 'vue';
 import BetaWaitlistActions from '@/components/BetaWaitlistActions.vue';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { currentLocale, t } from '@/i18n';
@@ -11,6 +10,7 @@ import { invitationRequest } from '@/invitations/client';
 import AppLayout from '@/layouts/AppLayout.vue';
 
 type State = 'pending' | 'inviting' | 'queued' | 'discarded';
+type Filter = State | 'all';
 type Entry = { email: string; requestedAt: number; state: State; workspace: string | null };
 type Inbox = { rows: Entry[]; counts: Record<State, number>; truncated: boolean };
 
@@ -25,6 +25,9 @@ const metricLabels = {
     queued: 'waitlist.queued',
     discarded: 'waitlist.discarded',
 } as const;
+const filterLabels = { all: 'waitlist.allStates', ...metricLabels } as const;
+const selectedState = ref<Filter>('pending');
+const appliedState = ref<Filter>('pending');
 const columns = computed(() => [
     { label: t('waitlist.email') },
     { label: t('waitlist.requested') },
@@ -35,6 +38,16 @@ const inbox = ref<Inbox>();
 const query = ref('');
 const appliedQuery = ref('');
 let submittedQuery = '';
+const rows = computed(() => {
+    const source = inbox.value?.rows ?? [];
+    // An older Pages deployment may ignore the additive state argument.
+    return appliedState.value === 'all' ? source : source.filter((entry) => entry.state === appliedState.value);
+});
+function countFor(filter: Filter): number | undefined {
+    const counts = inbox.value?.counts;
+    if (!counts) return undefined;
+    return filter === 'all' ? Object.values(counts).reduce((total, count) => total + count, 0) : counts[filter];
+}
 const pending = ref(false);
 const busy = ref(false);
 const loadError = ref(false);
@@ -60,15 +73,20 @@ function canInvite(entry: Entry): boolean {
 
 async function refresh(term = submittedQuery): Promise<void> {
     submittedQuery = term;
+    const filter = selectedState.value;
     const version = ++loadVersion;
     pending.value = true;
     loadError.value = false;
     try {
-        const response = await invitationRequest('/beta-waitlist/search', 'POST', props.csrfToken, { query: term });
+        const response = await invitationRequest('/beta-waitlist/search', 'POST', props.csrfToken, {
+            query: term,
+            ...(filter === 'all' ? {} : { state: filter }),
+        });
         if (!response.ok) throw new Error('Search failed');
         const result = (await response.json()) as Inbox;
         if (version === loadVersion) {
             appliedQuery.value = term;
+            appliedState.value = filter;
             inbox.value = result;
         }
     } catch {
@@ -76,6 +94,13 @@ async function refresh(term = submittedQuery): Promise<void> {
     } finally {
         if (version === loadVersion) pending.value = false;
     }
+}
+
+function filterRequests(filter: Filter): void {
+    if (filter === selectedState.value) return;
+    selectedState.value = filter;
+    if (!busy.value) selected.value = undefined;
+    void refresh();
 }
 
 async function start(entry: Entry, action: 'invite' | 'discard'): Promise<void> {
@@ -134,13 +159,6 @@ onMounted(() => refresh(''));
     <AppLayout :title="t('waitlist.title')" :description="t('waitlist.description')">
         <div class="mx-auto grid min-w-0 w-full max-w-6xl gap-5">
             <Link href="/workspaces" class="w-fit text-sm font-medium underline">{{ t('workspaces.title') }}</Link>
-            <div v-if="inbox" class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <Card v-for="(label, state) in metricLabels" :key="state" class="min-w-0">
-                    <CardHeader><CardTitle class="text-sm">{{ t(label) }}</CardTitle></CardHeader>
-                    <CardContent class="text-2xl font-semibold tabular-nums">{{ inbox.counts[state] }}</CardContent>
-                </Card>
-            </div>
-
             <section
                 aria-labelledby="waitlist-requests"
                 class="grid min-w-0 gap-4 rounded-xl border bg-card p-4 sm:p-6"
@@ -148,16 +166,30 @@ onMounted(() => refresh(''));
                 <h2 id="waitlist-requests" ref="heading" tabindex="-1" class="text-lg font-semibold">
                     {{ t('waitlist.requests') }}
                 </h2>
-                <form role="search" class="flex flex-wrap gap-2" @submit.prevent="refresh(query.trim())">
+                <div role="group" :aria-label="t('waitlist.filterByState')" class="flex flex-wrap gap-1">
+                    <Button
+                        v-for="(label, state) in filterLabels"
+                        :key="state"
+                        type="button"
+                        :variant="selectedState === state ? 'default' : 'outline'"
+                        :aria-pressed="selectedState === state"
+                        class="min-h-11"
+                        @click="filterRequests(state)"
+                    >
+                        {{ t(label) }}
+                        <span v-if="countFor(state) !== undefined" class="tabular-nums">{{ countFor(state) }}</span>
+                    </Button>
+                </div>
+                <form role="search" class="flex min-w-0 gap-2" @submit.prevent="refresh(query.trim())">
                     <Input
                         v-model="query"
                         type="search"
                         maxlength="254"
-                        class="max-w-sm"
+                        class="h-11 min-w-0 flex-1 sm:max-w-sm"
                         :aria-label="t('waitlist.search')"
                         :placeholder="t('waitlist.search')"
                     />
-                    <Button type="submit" variant="outline">{{ t('waitlist.searchButton') }}</Button>
+                    <Button type="submit" variant="outline" class="min-h-11">{{ t('waitlist.searchButton') }}</Button>
                 </form>
 
                 <div aria-live="polite">
@@ -193,11 +225,22 @@ onMounted(() => refresh(''));
                 <p v-if="!invitesEnabled || !workspaces.length" class="text-sm text-muted-foreground">
                     {{ t('waitlist.noDestination') }}
                 </p>
-                <p v-if="!pending && !loadError && inbox && !inbox.rows.length" class="text-sm text-muted-foreground">
-                    {{ t(appliedQuery ? 'waitlist.noMatches' : 'waitlist.noRequests') }}
+                <p
+                    v-if="!pending && !loadError && inbox && !inbox.truncated && !rows.length"
+                    class="text-sm text-muted-foreground"
+                >
+                    {{
+                        t(
+                            appliedQuery
+                                ? 'waitlist.noMatches'
+                                : appliedState === 'all'
+                                  ? 'waitlist.noRequests'
+                                  : 'waitlist.noStateMatches',
+                        )
+                    }}
                 </p>
-                <ul v-if="inbox?.rows.length" class="grid gap-3 md:hidden">
-                    <li v-for="entry in inbox.rows" :key="entry.email" class="grid gap-2 rounded-lg border p-3">
+                <ul v-if="rows.length" class="grid gap-3 md:hidden">
+                    <li v-for="entry in rows" :key="entry.email" class="grid gap-2 rounded-lg border p-3">
                         <p class="break-all font-medium">{{ entry.email }}</p>
                         <div class="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
                             <span>{{ date.format(new Date(entry.requestedAt * 1000)) }}</span>
@@ -213,10 +256,10 @@ onMounted(() => refresh(''));
                         />
                     </li>
                 </ul>
-                <div v-if="inbox?.rows.length" class="hidden min-w-0 md:block">
+                <div v-if="rows.length" class="hidden min-w-0 md:block">
                     <Table :caption="t('waitlist.title')" :columns="columns" class="min-w-[34rem]">
                         <TableBody>
-                            <TableRow v-for="entry in inbox.rows" :key="entry.email">
+                            <TableRow v-for="entry in rows" :key="entry.email">
                                 <TableCell class="max-w-56 whitespace-normal break-all font-medium">{{
                                     entry.email
                                 }}</TableCell>
