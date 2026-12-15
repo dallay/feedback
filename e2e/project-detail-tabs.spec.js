@@ -9,18 +9,29 @@ test('project messages are visible at entry and installation remains a deep link
         localStorage.setItem('feedback.owner-tour.auto-started', '1');
     });
 
-    const projectPath = '/projects/' + process.env.E2E_PROJECT_ID;
-    const message = 'Could the sidebar remember my last project? ' + randomUUID();
-    const response = await request.post('/api/feedback/' + process.env.E2E_PROJECT_ID, {
-        headers: { origin: 'http://127.0.0.1:4173' },
-        data: { message },
-    });
-    expect(response.ok()).toBe(true);
     await page.goto('/login');
     await page.getByLabel('Email').fill('ci-owner@example.com');
     await page.getByLabel('Password').fill('ci-e2e-password');
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page).toHaveURL(/\/dashboard$/);
+    await page.goto('/projects');
+    await page.getByRole('button', { name: 'New project' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Create a project' });
+    const origin = 'http://127.0.0.1:4173';
+    await dialog.getByLabel('Project name').fill('Project detail ' + randomUUID());
+    await dialog.getByLabel('Website origin').fill(origin);
+    await dialog.getByRole('button', { name: 'Create project' }).click();
+    await expect(page).toHaveURL(/\/projects\/\d+\?tab=installation$/);
+
+    // Other specs write to the shared widget project in parallel. Keep this project's inbox isolated.
+    const projectPath = new URL(page.url()).pathname;
+    const projectId = projectPath.split('/').at(-1);
+    const message = 'Could the sidebar remember my last project?';
+    const response = await request.post('/api/feedback/' + projectId, {
+        headers: { origin },
+        data: { message },
+    });
+    expect(response.status()).toBe(201);
     await page.goto(projectPath);
     await expect(page.getByRole('heading', { name: 'Project feedback' })).toBeVisible();
 
@@ -42,7 +53,7 @@ test('project messages are visible at entry and installation remains a deep link
     await page.goto(projectPath + '#project-origins');
     await expect(page.getByRole('tab', { name: 'Installation' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByLabel('Website origin')).toBeVisible();
-    await expect(page.getByText('http://127.0.0.1:4173', { exact: true })).toHaveCount(1);
+    await expect(page.getByText(origin, { exact: true })).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 
     const installation = page.getByRole('tab', { name: 'Installation' });
