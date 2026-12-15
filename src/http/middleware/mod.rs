@@ -2,6 +2,7 @@ pub(crate) mod observability;
 
 mod handle_inertia_requests;
 
+use laravel::config::Section;
 use laravel::http::{
     IntoResponse, Json, Method, Middleware, Next, NoContent, Request, Response, StatusCode, middleware,
 };
@@ -83,12 +84,38 @@ impl Middleware for FeedbackOrigin {
     }
 }
 
-pub struct FeedbackSecurityHeaders;
+#[derive(Clone, Section)]
+pub(crate) struct FeedbackSecurityConfig {
+    #[env("WEBMCP_ORIGIN_TRIAL_TOKEN", default = "")]
+    origin_trial_token: String,
+}
+
+#[derive(Clone)]
+pub struct FeedbackSecurityHeaders {
+    origin_trial_token: Option<String>,
+}
+
+impl FeedbackSecurityHeaders {
+    pub(crate) fn configured(config: &FeedbackSecurityConfig) -> Self {
+        let origin_trial_token = (!config.origin_trial_token.is_empty()).then(|| config.origin_trial_token.clone());
+
+        Self { origin_trial_token }
+    }
+}
 
 impl Middleware for FeedbackSecurityHeaders {
     async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
         let is_embed = request.path().starts_with("/embed/");
         let response = next.run(request).await.with_header("x-content-type-options", "nosniff");
+        let is_html = response
+            .headers()
+            .get("content-type")
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|content_type| content_type.starts_with("text/html"));
+        let response = match (self.origin_trial_token.as_deref(), is_html) {
+            (Some(token), true) => response.with_header("origin-trial", token),
+            _ => response,
+        };
 
         if is_embed {
             Ok(response)
