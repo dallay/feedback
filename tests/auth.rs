@@ -238,3 +238,43 @@ async fn app_install_metadata_preserves_the_login_gate(app: Application) {
     }
     app.get("/dashboard").await.assert_redirect_to("/login");
 }
+
+#[laravel::test]
+async fn impeccable_live_script_is_not_injected_outside_local_environment() {
+    let app = app::testing::configure()
+        .with_env("IMPECCABLE_LIVE_TOKEN", "test-live-token")
+        .create();
+    app.scope(async || {
+        app.get("/login")
+            .await
+            .assert_ok()
+            .assert_dont_see_html("impeccable-live-start")
+            .assert_dont_see_html("localhost:8400/live.js")
+            .assert_dont_see_html("test-live-token");
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn impeccable_live_script_is_injected_in_local_environment() {
+    let app = app::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_envs([
+            ("APP_ENV", "local"),
+            ("APP_DEBUG", "true"),
+            ("SESSION_DRIVER", "memory"),
+            ("CACHE_STORE", "memory"),
+            ("FEATURE_STORE", "memory"),
+            ("INERTIA_SSR", "false"),
+            ("IMPECCABLE_LIVE_TOKEN", "test-live-token"),
+        ])
+        .create();
+    app.scope(async || {
+        app.get("/login")
+            .await
+            .assert_ok()
+            .assert_see_html("impeccable-live-start")
+            .assert_see_html("localhost:8400/live.js?token=test-live-token");
+    })
+    .await;
+}

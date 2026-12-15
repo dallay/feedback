@@ -240,7 +240,7 @@ function refreshStatus(): void {
                 <Link :href="workspacePath('/projects')">{{ t('projectShow.back') }}</Link>
             </Button>
 
-            <Card data-tour="project-setup">
+            <Card data-tour="project-setup" class="project-setup-card">
                 <CardHeader>
                     <h2 class="text-base leading-snug font-medium cn-font-heading">
                         {{ t('projectShow.setupTitle') }}
@@ -665,3 +665,18 @@ function refreshStatus(): void {
         </div>
     </AppLayout>
 </template>
+
+<style scoped>
+.project-setup-card {
+    gap: 0.75rem;
+    padding-block: 0.75rem;
+}
+
+.project-setup-card :deep([data-slot='card-content']) {
+    gap: 1.5rem;
+}
+
+.project-setup-card :deep(section[aria-labelledby]) {
+    gap: 0.75rem;
+}
+</style>

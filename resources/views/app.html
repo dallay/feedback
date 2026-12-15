@@ -80,5 +80,12 @@
 </head>
 <body class="antialiased">
 {{ inertia }}
+{% if page.props.isLocalDevelopment %}
+{% if page.props.impeccableLiveToken %}
+<!-- impeccable-live-start -->
+<script src="http://localhost:8400/live.js?token={{ page.props.impeccableLiveToken }}"></script>
+<!-- impeccable-live-end -->
+{% endif %}
+{% endif %}
 </body>
 </html>
