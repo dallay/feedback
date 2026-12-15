@@ -5,7 +5,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { t } from '@/i18n';
+import { Badge } from '@/components/ui/badge';
+import { useWorkspaceNavigation } from '@/workspaces/navigation';
+
 import { invitationRequest } from '@/invitations/client';
+
+const navigation = useWorkspaceNavigation();
 
 const props = defineProps<{
     invitations: {
@@ -88,16 +93,21 @@ async function revoke(id: number): Promise<void> {
     <AppLayout :title="t('invitations.manage')" :description="t('invitations.manageDescription')">
         <div class="mx-auto grid w-full max-w-3xl gap-6">
             <Link href="/workspaces" class="w-fit text-sm font-medium underline">{{ t('workspaces.title') }} </Link>
-            <form
-                class="grid gap-4 rounded-lg border bg-card p-5 sm:grid-cols-[1fr_auto] sm:items-end"
-                @submit.prevent="issue"
-            >
-                <label class="grid gap-2 text-sm font-medium">
-                    {{ t('auth.email') }}
-                    <Input v-model="email" name="email" type="email" maxlength="254" required />
-                </label>
-                <Button type="submit" :disabled="busy">{{ t('invitations.send') }}</Button>
-            </form>
+            <section aria-labelledby="invitation-destination" class="grid gap-3 rounded-xl border bg-card p-4">
+                <div>
+                    <p class="text-xs font-medium text-muted-foreground">{{ t('invitations.destination') }}</p>
+                    <h2 id="invitation-destination" class="wrap-anywhere text-base font-semibold">
+                        {{ navigation?.active?.name }}
+                    </h2>
+                </div>
+                <form class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end" @submit.prevent="issue">
+                    <label class="grid gap-2 text-sm font-medium">
+                        {{ t('auth.email') }}
+                        <Input v-model="email" name="email" type="email" maxlength="254" required />
+                    </label>
+                    <Button type="submit" :disabled="busy" class="min-h-11">{{ t('invitations.send') }}</Button>
+                </form>
+            </section>
             <output v-if="status" class="block text-sm text-muted-foreground">{{ status }}</output>
             <p v-if="failed" role="alert" class="text-sm text-destructive">{{ t('invitations.managementFailed') }}</p>
             <p v-if="rows.length === 0" class="rounded-lg border bg-card p-5 text-sm text-muted-foreground">
@@ -110,7 +120,9 @@ async function revoke(id: number): Promise<void> {
                     class="flex flex-wrap items-center justify-between gap-3 p-4"
                 >
                     <span class="min-w-0 break-all text-sm font-medium">{{ invite.email }}</span>
-                    <span class="text-sm text-muted-foreground">{{ t(states[invite.state]) }}</span>
+                    <Badge :variant="['failed', 'unconfirmed'].includes(invite.state) ? 'destructive' : 'outline'">
+                        {{ t(states[invite.state]) }}
+                    </Badge>
                     <Button
                         v-if="['pending', 'queued', 'sending'].includes(invite.state)"
                         type="button"

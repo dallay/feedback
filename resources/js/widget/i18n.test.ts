@@ -190,6 +190,14 @@ test('keeps invitation titles and states localized in both supported languages',
     assert.equal(translate('invitations.stateRevoked', 'es'), 'Revocada');
 });
 
+test('localizes the invitation destination and waitlist filters', () => {
+    assert.equal(translate('invitations.destination', 'en'), 'Destination workspace');
+    assert.equal(translate('invitations.destination', 'es'), 'Espacio de destino');
+    assert.equal(translate('waitlist.filterByState', 'en'), 'Filter requests by status');
+    assert.equal(translate('waitlist.allStates', 'es'), 'Todos');
+    assert.equal(translate('waitlist.noStateMatches', 'en'), 'No requests in this state.');
+});
+
 test('keeps waitlist actions and queued notices localized', () => {
     assert.equal(translate('waitlist.workspace', 'en'), 'Destination workspace');
     assert.equal(translate('waitlist.workspace', 'es'), 'Espacio de destino');
