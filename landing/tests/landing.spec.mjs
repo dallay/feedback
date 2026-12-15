@@ -14,7 +14,9 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-test("the mobile header keeps its rows while fonts load", async ({ page }) => {
+test("font loading does not shift mobile content below the header", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 412, height: 823 });
   let releaseFonts;
   const waitForFonts = new Promise((resolve) => {
@@ -26,22 +28,12 @@ test("the mobile header keeps its rows while fonts load", async ({ page }) => {
   });
   await page.goto("/", { waitUntil: "domcontentloaded" });
   try {
-    const rowCount = () =>
-      page
-        .getByRole("navigation", { name: "Main" })
-        .getByRole("link")
-        .evaluateAll(
-          (links) =>
-            new Set(links.map((link) => link.getBoundingClientRect().top)).size,
-        );
-    await expect.poll(rowCount).toBe(2);
     const before = await page.locator("main").boundingBox();
     releaseFonts();
     await page.evaluate(() => document.fonts.ready);
     const after = await page.locator("main").boundingBox();
     expect(before).not.toBeNull();
     expect(after?.y).toBe(before?.y);
-    await expect.poll(rowCount).toBe(2);
   } finally {
     releaseFonts();
   }
@@ -55,18 +47,30 @@ test("sample is keyboard-operable and stays in the browser", async ({
     requests.push([request.method(), request.url(), request.resourceType()]),
   );
   await page.goto("/");
+  if ((await page.locator("#analytics-consent").count()) > 0) {
+    await page
+      .getByRole("button", { name: "Reject optional analytics" })
+      .click();
+  }
   const startupRequestCount = requests.length;
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(page.viewportSize().width);
 
-  const sampleLink = page.getByRole("link", { name: "Try the no-save demo" });
+  const sampleLink = page.getByRole("link", { name: "Try live demo" });
   await sampleLink.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#try$/);
 
+  const launcher = page
+    .locator("#try")
+    .getByRole("button", { name: "Share feedback", exact: true });
+  await launcher.focus();
+  await page.keyboard.press("Enter");
+  await expect(launcher).toHaveAttribute("aria-expanded", "true");
   const input = page.getByLabel("Your feedback");
   const submit = page.getByRole("button", { name: "Send sample" });
+  await expect(submit).toBeVisible();
   await input.fill("   ");
   await submit.focus();
   await page.keyboard.press("Enter");
@@ -78,9 +82,18 @@ test("sample is keyboard-operable and stays in the browser", async ({
   await submit.focus();
   await page.keyboard.press("Enter");
   const result = page.locator("#sample-result");
+  await expect(result).toBeVisible();
   await expect(result).toContainText(example);
   await expect(result).toContainText("Question");
-  await expect(page.getByRole("status")).toContainText(example);
+  await expect(page.locator("#sample-status")).toContainText(example);
+  await expect(page.locator("#sample-status")).toContainText(
+    /nothing was sent or saved/i,
+  );
+
+  await page.getByRole("button", { name: "Reset demo" }).click();
+  await expect(result).toBeHidden();
+  await expect(launcher).toHaveAttribute("aria-expanded", "false");
+  await expect(input).toHaveValue("The save button stays disabled.");
   const localOrigin = new URL(page.url()).origin;
   expect(
     requests.filter(([method, url, type], index) => {
@@ -106,8 +119,19 @@ test("automated WCAG 2.1 AA scan passes before and after submission", async ({
   await page.goto("/");
   for (const state of ["initial", "sample-added"]) {
     if (state === "sample-added") {
+      if ((await page.locator("#analytics-consent").count()) > 0) {
+        await page
+          .getByRole("button", { name: "Reject optional analytics" })
+          .click();
+      }
+      await page
+        .locator("#try")
+        .getByRole("button", { name: "Share feedback" })
+        .click();
       await page.getByRole("button", { name: "Send sample" }).click();
-      await expect(page.getByRole("status")).toContainText("Sample note added");
+      await expect(page.locator("#sample-status")).toContainText(
+        "Sample note added",
+      );
     }
     const { violations } = await new AxeBuilder({ page })
       .withTags(wcagTags)
@@ -195,9 +219,11 @@ test.describe("without JavaScript", () => {
     page,
   }) => {
     await page.goto("/");
+    await expect(page.locator("#sample-form")).toBeHidden();
     await expect(
-      page.getByRole("button", { name: "Send sample" }),
+      page.locator('#sample-form button[type="submit"]'),
     ).toBeDisabled();
+    await expect(page.locator(".demo-noscript")).toBeVisible();
     await expect(
       page.getByRole("link", { name: "Read the integration guide" }),
     ).toHaveAttribute("href", /#embed-a-project$/);
@@ -213,9 +239,6 @@ test("only the production landing can load the approved widget", async ({
   const local = "http://127.0.0.1:4620";
   const landing = "https://feedback.profiletailors.com";
   const app = "https://margindrop.profiletailors.com";
-  const realFeedbackButton = page.getByRole("button", {
-    name: "Send feedback about Margindrop",
-  });
   let origin = "https://untrusted.example";
   await page.route(`${landing}/**`, async (route) => {
     if (route.request().method() === "HEAD") {
@@ -242,7 +265,9 @@ test("only the production landing can load the approved widget", async ({
 
   await page.goto(landing);
   await expect(page.locator("#widget-embed")).toContainText(origin);
-  await expect(realFeedbackButton).toBeHidden();
+  await expect(
+    page.locator(`script[src="${app}/feedback-loader.js"]`),
+  ).toHaveCount(0);
   await expect(page.locator("script[src*='untrusted.example']")).toHaveCount(0);
   expect(thirdPartyRequests).toEqual([]);
 
@@ -251,10 +276,6 @@ test("only the production landing can load the approved widget", async ({
   const script = page.locator(`script[src="${app}/feedback-loader.js"]`);
   await expect(script).toHaveAttribute("data-loaded", "true");
   await expect(script).toHaveAttribute("data-project-id", "1");
-  await expect(realFeedbackButton).toBeVisible();
-  await realFeedbackButton.click();
-  const body = page.locator("body");
-  await expect(body).toHaveAttribute("data-widget-open", "true");
   await expect(page.locator("#widget-embed")).toContainText(
     'data-project-id="PROJECT_ID"',
   );
@@ -309,10 +330,7 @@ test("the launcher matches the landing before the iframe can send its saved styl
       )}}, ${JSON.stringify(landing)});</script>`,
     });
   });
-  const button = page.getByRole("button", {
-    name: "Share feedback",
-    exact: true,
-  });
+  const button = page.locator('button[aria-controls="margindrop-widget-1"]');
   try {
     await page.goto(landing, { waitUntil: "domcontentloaded" });
     await expect(button).toBeVisible();

@@ -1440,3 +1440,28 @@ body {
   margin-block: 1rem 2rem;
   max-width: 66ch;
 }
+#main:not(.legal-main) .reset-demo {
+  border-color: #687b6b;
+  color: var(--ink);
+  flex: 0 0 auto;
+  min-height: 44px;
+}
+
+#main:not(.legal-main) .reset-demo:hover {
+  background: #e8eddf;
+}
+
+@media (max-width: 760px) {
+  #footer .footer-nav {
+    display: grid;
+    flex: 1 1 auto;
+    gap: 0.2rem 0.8rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-content: start;
+    width: 100%;
+  }
+
+  #footer .footer-nav a {
+    white-space: normal;
+  }
+}
