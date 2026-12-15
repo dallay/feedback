@@ -1,7 +1,7 @@
 # Deploy with Fly.io
 
 `fly.toml` uses the pinned Margindrop `0.6.0` image. It defines separate web, queue-worker and
-scheduler process groups, and runs `migrate` once as a release command before deploying the new
+scheduler process groups, and runs `migrate --force` once as a release command before deploying the new
 Machines. Fly passes process-group commands to the image `ENTRYPOINT`, which is why the commands
 are `queue:work` and `schedule:work` rather than shell commands.
 

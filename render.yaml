@@ -27,7 +27,7 @@ services:
     region: frankfurt
     plan: 0.5c-512mb
     healthCheckPath: /up
-    preDeployCommand: /usr/local/bin/feedback migrate
+    preDeployCommand: /usr/local/bin/feedback migrate --force
     envVarGroups:
       - margindrop-runtime
     envVars:

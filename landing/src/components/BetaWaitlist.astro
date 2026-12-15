@@ -1,4 +1,4 @@
-<section class="beta-section" id="private-beta" aria-labelledby="beta-title" hidden>
+<section class="beta-section" id="private-beta" aria-labelledby="beta-title">
   <div class="wrap beta-panel">
     <div class="beta-copy">
       <h2 id="beta-title">Build better products by listening.</h2>
@@ -7,21 +7,27 @@
       <p class="beta-preview-note" id="beta-preview-note" hidden>Local preview only. Submitting here does not send an access request.</p>
     </div>
     <div class="beta-signup">
-      <form method="post" action="/api/beta-waitlist" class="beta-form" id="beta-waitlist-form" aria-describedby="beta-privacy beta-status">
+      <div id="beta-unavailable" class="beta-unavailable">
+        <p>Beta requests are temporarily unavailable.</p>
+        <a class="beta-fallback-link" href="#try">Try the demo</a>
+        <a class="beta-fallback-link" href="#self-hosted">Self-host Margindrop</a>
+      </div>
+      <form hidden method="post" action="/api/beta-waitlist" class="beta-form" id="beta-waitlist-form" aria-describedby="beta-privacy beta-status">
         <div class="beta-field">
           <label for="beta-email">Email address</label>
           <input id="beta-email" name="email" type="email" maxlength="254" autocomplete="email" placeholder="you@company.com" required aria-describedby="beta-privacy" />
         </div>
         <button class="button button-primary" type="submit">Request beta access</button>
       </form>
-      <p id="beta-privacy">The form stores your email to review this request. It does not create an account or send an invitation.</p>
+      <p id="beta-privacy" hidden>The form stores your email to review this request. It does not create an account or send an invitation.</p>
       <p id="beta-status" class="beta-status" role="status" aria-live="polite"></p>
     </div>
   </div>
 </section>
 
 <script>
-  const betaSection = document.querySelector<HTMLElement>("#private-beta");
+  const betaUnavailable = document.querySelector<HTMLElement>("#beta-unavailable");
+  const betaPrivacy = document.querySelector<HTMLElement>("#beta-privacy");
   const betaForm = document.querySelector<HTMLFormElement>("#beta-waitlist-form");
   const betaStatus = document.querySelector<HTMLElement>("#beta-status");
   const betaPreviewNote = document.querySelector<HTMLElement>("#beta-preview-note");
@@ -29,14 +35,20 @@
   const betaEndpoint = "/api/beta-waitlist";
   const publicLandingOrigin = "https://feedback.profiletailors.com";
 
-  if (betaSection && betaForm && betaStatus && betaPreviewNote && betaButton) {
+  if (betaUnavailable && betaPrivacy && betaForm && betaStatus && betaPreviewNote && betaButton) {
+    const showForm = (isPreview: boolean) => {
+      betaForm.hidden = false;
+      betaPrivacy.hidden = isPreview;
+      betaPreviewNote.hidden = !isPreview;
+      betaUnavailable.hidden = true;
+    };
     if (window.location.origin === publicLandingOrigin) {
-      fetch(betaEndpoint, { cache: "no-store" })
+      fetch(betaEndpoint, { cache: "no-store", signal: AbortSignal.timeout(3000) })
         .then((response) => {
-          if (response.status === 204) betaSection.hidden = false;
+          if (response.status === 204) showForm(false);
         })
         .catch(() => {
-          betaSection.hidden = true;
+          // Keep the alternatives visible when readiness cannot be verified.
         });
 
       betaForm.addEventListener("submit", async (event) => {
@@ -66,8 +78,7 @@
         }
       });
     } else {
-      betaSection.hidden = false;
-      betaPreviewNote.hidden = false;
+      showForm(true);
       betaForm.addEventListener("submit", (event) => {
         event.preventDefault();
         betaStatus.textContent = "This is a local preview. No request was sent.";

@@ -536,7 +536,45 @@ test("privacy notice explains beta requests and feedback data", async ({
   ).toBeVisible();
   await expect(
     page.getByRole("link", { name: /Ahrefs Web Analytics/ }),
-  ).toHaveAttribute("href", /help\.ahrefs\.com/);
+  ).toHaveAttribute(
+    "href",
+    "https://help.ahrefs.com/en/articles/10247870-about-ahrefs-web-analytics",
+  );
+});
+
+test("Pages policy blocks an injected Cloudflare analytics beacon", async ({
+  page,
+}) => {
+  const headers = await readFile(
+    new URL("../dist/_headers", import.meta.url),
+    "utf8",
+  );
+  const policy = headers.match(/^ {2}Content-Security-Policy: (.+)$/m)?.[1];
+  expect(policy).toBeTruthy();
+  let requests = 0;
+  await page.route(
+    "https://static.cloudflareinsights.com/beacon.min.js",
+    (route) => {
+      requests += 1;
+      return route.fulfill({
+        contentType: "application/javascript",
+        body: "document.body.dataset.beaconRan = 'yes';",
+      });
+    },
+  );
+  await page.route("**/csp-probe", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      headers: { "content-security-policy": policy },
+      body: '<body><script src="https://static.cloudflareinsights.com/beacon.min.js"></script></body>',
+    }),
+  );
+  await page.goto("/csp-probe", { waitUntil: "load" });
+  await expect(page.locator("body")).not.toHaveAttribute(
+    "data-beacon-ran",
+    "yes",
+  );
+  expect(requests).toBe(0);
 });
 
 test("configured analytics waits for consent and respects rejection", async ({

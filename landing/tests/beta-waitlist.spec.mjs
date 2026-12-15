@@ -54,7 +54,7 @@ test("development preview shows beta access without sending a request", async ({
   expect(requests).toBe(0);
 });
 
-test("private beta stays hidden until configured, then accepts an email without navigating", async ({
+test("private beta offers alternatives when unavailable and accepts email when ready", async ({
   page,
   baseURL,
 }, testInfo) => {
@@ -75,17 +75,25 @@ test("private beta stays hidden until configured, then accepts an email without 
       await route.fulfill({ status: 204 });
       return;
     }
-    await route.fulfill({ status: available ? 204 : 200 });
+    await route.fulfill({ status: available ? 204 : 503 });
   });
   const firstCheck = page.waitForResponse("**/api/beta-waitlist");
   await page.goto(canonicalOrigin);
   await firstCheck;
+  await page.locator(".hero a[href='#private-beta']").click();
+  const fallback = page.locator("#beta-unavailable");
+  await expect(fallback).toBeVisible();
+  await expect(fallback).toContainText(
+    "Beta requests are temporarily unavailable",
+  );
   await expect(
-    page.getByRole("heading", {
-      name: "Build better products by listening.",
-    }),
-  ).toBeHidden();
-  await testInfo.attach("Before: beta unavailable", {
+    fallback.getByRole("link", { name: "Try the demo" }),
+  ).toHaveAttribute("href", "#try");
+  await expect(
+    fallback.getByRole("link", { name: "Self-host Margindrop" }),
+  ).toHaveAttribute("href", "#self-hosted");
+  await expect(page.getByLabel("Email address")).toBeHidden();
+  await testInfo.attach("Unavailable: demo and self-hosting", {
     body: await page.screenshot(),
     contentType: "image/png",
   });
@@ -94,11 +102,13 @@ test("private beta stays hidden until configured, then accepts an email without 
   await page.reload();
   const email = page.getByLabel("Email address");
   await expect(email).toBeVisible();
+  await expect(fallback).toBeHidden();
+  const urlBeforeSubmission = page.url();
   await email.fill("tester@example.test");
   await page.getByRole("button", { name: "Request beta access" }).click();
   await expect(page.locator("#beta-status")).toContainText("Request received");
   expect(registered).toBe("tester@example.test");
-  await expect(page).toHaveURL(`${canonicalOrigin}/`);
+  await expect(page).toHaveURL(urlBeforeSubmission);
   await expect(email).toHaveValue("");
   await testInfo.attach("After: request confirmation", {
     body: await page.screenshot(),

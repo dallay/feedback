@@ -37,7 +37,7 @@ services:
 
   migrate:
     <<: *application
-    command: [migrate]
+    command: [migrate, --force]
     restart: "no"
 
   web:

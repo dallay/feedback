@@ -123,3 +123,12 @@ come from the same collection. The JSON contract exposes stable IDs, plain-text
 summaries, and anchored URLs for future use in the app. Preview and release
 rollouts are separate; don't describe a feature as available on the hosted
 instance until that deployment is verified.
+
+### Managed analytics
+
+The static Pages response sets a script allowlist in `public/_headers`.
+The allowlist blocks Cloudflare's auto-injected Analytics beacon while allowing
+the first-party bundles, the Margindrop widget, and the Ahrefs script that the
+landing loads only after consent. Keep Pages Web Analytics disabled for this
+project when possible. After deployment, verify the CSP header and check network
+requests on the canonical domain before and after consent.

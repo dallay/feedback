@@ -3,7 +3,8 @@
 The canonical homepage reveals the form only after the same-origin Pages
 Function confirms both tables exist in its production binding. Noncanonical
 preview URLs show a local-only form whose submit is intercepted; no request is
-sent. Missing production configuration keeps the form hidden. The function has
+sent. Missing production configuration keeps the form hidden and the demo and
+self-hosting alternatives visible. The function has
 no public list/export endpoint and does not create accounts, workspaces or send
 emails.
 

@@ -1032,6 +1032,7 @@ footer .footer-inner {
 
 .legal-page {
   max-width: 900px;
+  overflow-wrap: anywhere;
   padding-block: clamp(3rem, 7vw, 6rem);
 }
 
@@ -2107,6 +2108,18 @@ body {
   width: 100%;
 }
 
+#main .beta-signup [hidden] {
+  display: none;
+}
+
+.beta-fallback-link {
+  color: inherit;
+  display: inline-block;
+  margin-inline-end: 1rem;
+  padding-block: 0.5rem;
+  text-decoration: underline;
+}
+
 #main:not(.legal-main) .beta-form input::placeholder {
   color: #536457;
   opacity: 1;
@@ -2387,7 +2400,9 @@ body {
     width: 100%;
   }
 
-  #footer .footer-nav a {
+  #footer .footer-inner .footer-nav a[href]:any-link {
+    min-width: 0;
+    overflow-wrap: anywhere;
     white-space: normal;
   }
 

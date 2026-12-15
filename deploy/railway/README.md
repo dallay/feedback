@@ -13,7 +13,7 @@ Railway template has been published for this repository.
 3. Name the services `Margindrop`, `Worker` and `Scheduler`.
 4. Enable public HTTP networking only for `Margindrop`, route port `8000`, and set its healthcheck
    path to `/up`.
-5. Set the web service's pre-deploy command to `/usr/local/bin/feedback migrate`. This command
+5. Set the web service's pre-deploy command to `/usr/local/bin/feedback migrate --force`. This command
    runs in a separate container before the app starts.
 6. Set the `Worker` start command to `/usr/local/bin/feedback queue:work --concurrency 1` and the
    `Scheduler` start command to `/usr/local/bin/feedback schedule:work`. Railway's image start

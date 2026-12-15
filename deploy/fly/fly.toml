@@ -25,7 +25,7 @@ kill_timeout = 30
   scheduler = "schedule:work"
 
 [deploy]
-  release_command = "migrate"
+  release_command = "migrate --force"
 
 [http_service]
   internal_port = 8000
