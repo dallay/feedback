@@ -197,6 +197,15 @@ void test('initializes the iframe only at the application origin', () => {
     assert.equal(iframe.contentWindow.messages[0]?.targetOrigin, applicationOrigin);
 });
 
+void test('delegates WebMCP tools to the iframe without changing its sandbox', () => {
+    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
+    const iframe = loader.iframe;
+    assert.ok(iframe);
+
+    assert.equal(iframe.attributes.get('allow'), 'tools');
+    assert.equal(iframe.attributes.get('sandbox'), 'allow-forms allow-scripts allow-same-origin');
+});
+
 void test('records widget presence only after the iframe is ready', async () => {
     const requests: unknown[][] = [];
     const loader = startLoader(async (...args) => {

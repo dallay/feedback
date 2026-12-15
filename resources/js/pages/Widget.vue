@@ -13,6 +13,7 @@ import { normalizeLocale, setLocale, t, translateFieldError } from '@/i18n';
 import { createWidgetAppearanceMessage, panelThemeStyles, resolveWidgetAppearance } from '@/widget/appearance';
 import { isFeedbackCategory } from '@/widget/category';
 import { verifyWidgetVisitor } from '@/widget/turnstile';
+import { registerTools, type ToolRegistration, type WebMCPTool } from '@/webmcp/register-tools';
 
 const props = defineProps<{
     projectId: number;
@@ -58,6 +59,7 @@ const successMessage = ref('');
 const isSubmitting = ref(false);
 let responseTimeout: ReturnType<typeof setTimeout> | undefined;
 let reproductionContextTimeout: ReturnType<typeof setTimeout> | undefined;
+let webMcpRegistration: ToolRegistration | undefined;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null;
@@ -221,6 +223,88 @@ function updateCategory(value: unknown): void {
         resetReproductionContext();
     }
 }
+
+function fillFeedbackForm(input: unknown): string {
+    if (!isRecord(input) || Array.isArray(input)) {
+        return 'Input must be an object with category, message, and optional email.';
+    }
+
+    if (Object.keys(input).some((key) => !['category', 'message', 'email'].includes(key))) {
+        return 'Only category, message, and email are supported.';
+    }
+
+    if (!isFeedbackCategory(input.category)) {
+        categoryError.value = t('error.feedbackCategory');
+        return 'Invalid category. Choose bug, feature, question, or praise.';
+    }
+
+    if (typeof input.message !== 'string' || !input.message.trim()) {
+        messageError.value = t('widget.messageRequired');
+        return 'Message is required.';
+    }
+
+    if (input.message.length > 2000) {
+        messageError.value = t('widget.messageTooLong');
+        return 'Message must contain no more than 2,000 characters.';
+    }
+
+    if (Object.hasOwn(input, 'email') && typeof input.email !== 'string') {
+        emailError.value = translateFieldError('feedbackEmail');
+        return 'Email must be a string.';
+    }
+
+    if (typeof input.email === 'string' && input.email.length > 254) {
+        emailError.value = t('widget.emailTooLong');
+        return 'Email must contain no more than 254 characters.';
+    }
+
+    if (isSubmitting.value) {
+        return 'The form cannot be filled while feedback is being submitted.';
+    }
+
+    selectedCategory.value = input.category;
+    message.value = input.message;
+    if (typeof input.email === 'string') {
+        email.value = input.email;
+    }
+    messageError.value = '';
+    emailError.value = '';
+    categoryError.value = '';
+    requestError.value = '';
+    successMessage.value = '';
+
+    return 'Form filled. Feedback was not submitted.';
+}
+
+const fillFeedbackFormTool: WebMCPTool<unknown> = {
+    name: 'fill_feedback_form',
+    description:
+        'Fill the feedback category, message, and optional email. This does not submit feedback or change consent or reproduction context.',
+    inputSchema: {
+        type: 'object',
+        properties: {
+            category: {
+                type: 'string',
+                enum: ['bug', 'feature', 'question', 'praise'],
+                description: 'The feedback category.',
+            },
+            message: {
+                type: 'string',
+                minLength: 1,
+                maxLength: 2000,
+                description: 'The feedback message.',
+            },
+            email: {
+                type: 'string',
+                maxLength: 254,
+                description: 'Optional email address.',
+            },
+        },
+        required: ['category', 'message'],
+        additionalProperties: false,
+    },
+    execute: fillFeedbackForm,
+};
 
 function handleParentMessage(event: MessageEvent<unknown>): void {
     if (event.source !== window.parent || !props.allowedOrigins.includes(event.origin) || !isRecord(event.data)) {
@@ -409,6 +493,7 @@ async function submit(): Promise<void> {
 }
 
 onMounted(() => {
+    webMcpRegistration = registerTools([fillFeedbackFormTool], { exposedTo: props.allowedOrigins });
     window.addEventListener('message', handleParentMessage);
     document.addEventListener('keydown', handlePanelKeydown);
 
@@ -417,6 +502,7 @@ onMounted(() => {
     }
 });
 onUnmounted(() => {
+    webMcpRegistration?.dispose();
     window.removeEventListener('message', handleParentMessage);
     document.removeEventListener('keydown', handlePanelKeydown);
     if (responseTimeout) {
