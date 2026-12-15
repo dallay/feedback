@@ -80,7 +80,7 @@ test("sample is keyboard-operable and stays in the browser", async ({
   const result = page.locator("#sample-result");
   await expect(result).toContainText(example);
   await expect(result).toContainText("Question");
-  await expect(page.getByRole("status")).toContainText(example);
+  await expect(page.locator("#sample-status")).toContainText(example);
   const localOrigin = new URL(page.url()).origin;
   expect(
     requests.filter(([method, url, type], index) => {
@@ -107,7 +107,9 @@ test("automated WCAG 2.1 AA scan passes before and after submission", async ({
   for (const state of ["initial", "sample-added"]) {
     if (state === "sample-added") {
       await page.getByRole("button", { name: "Send sample" }).click();
-      await expect(page.getByRole("status")).toContainText("Sample note added");
+      await expect(page.locator("#sample-status")).toContainText(
+        "Sample note added",
+      );
     }
     const { violations } = await new AxeBuilder({ page })
       .withTags(wcagTags)
