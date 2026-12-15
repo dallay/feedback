@@ -62,6 +62,7 @@
     iframe.hidden = true;
     iframe.referrerPolicy = 'no-referrer';
     iframe.setAttribute('sandbox', 'allow-forms allow-scripts allow-same-origin');
+    iframe.setAttribute('allow', 'tools');
     iframe.style.width = 'min(380px, calc(100vw - 32px))';
     iframe.style.height = 'min(560px, calc(100vh - 100px))';
     iframe.style.border = '0';

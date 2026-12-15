@@ -161,6 +161,127 @@ test('allowed widget submissions reach the owner inbox and other origins are rej
     await disallowedPage.close();
 });
 
+test('WebMCP fills only public fields for the authorized origin and keeps submission human', async ({ page }) => {
+    const message = `WebMCP widget draft ${randomUUID()}`;
+    const email = 'agent-filled@example.com';
+    const submissions = [];
+
+    await page.addInitScript(() => {
+        window.localStorage.setItem('feedback.locale', 'en');
+        if (!window.location.pathname.startsWith('/embed/')) {
+            return;
+        }
+
+        const registrations = [];
+        Object.defineProperty(window, '__webMcpRegistrations', { configurable: true, value: registrations });
+        Object.defineProperty(document, 'modelContext', {
+            configurable: true,
+            value: {
+                async registerTool(tool, options) {
+                    registrations.push({ tool, options });
+                },
+            },
+        });
+    });
+    await page.route(`${appUrl}/api/feedback/${projectId}`, async (route) => {
+        if (route.request().method() === 'POST') {
+            await route.fulfill({
+                status: 201,
+                contentType: 'application/json',
+                body: JSON.stringify({ message: 'Feedback received.' }),
+            });
+        } else {
+            await route.continue();
+        }
+    });
+    page.on('request', (request) => {
+        if (request.url() === `${appUrl}/api/feedback/${projectId}` && request.method() === 'POST') {
+            submissions.push(request);
+        }
+    });
+
+    await page.goto(hostUrl(allowedOrigin));
+    await page.getByRole('button', { name: 'Share feedback' }).click();
+    const widget = page.frameLocator('iframe[title="Share feedback"]');
+    await expect(widget.getByRole('combobox')).toBeVisible();
+
+    await expect
+        .poll(() => {
+            const frame = page.frames().find((candidate) => candidate.url().startsWith(`${appUrl}/embed/${projectId}`));
+            return frame?.evaluate(() => window.__webMcpRegistrations?.length ?? 0) ?? 0;
+        })
+        .toBe(1);
+
+    const widgetFrame = page.frames().find((candidate) => candidate.url().startsWith(`${appUrl}/embed/${projectId}`));
+    expect(widgetFrame).toBeDefined();
+    const toolDetails = await widgetFrame.evaluate(() => {
+        const registration = window.__webMcpRegistrations.find(({ tool }) => tool.name === 'fill_feedback_form');
+        return registration
+            ? {
+                  exposedTo: registration.options.exposedTo,
+                  categories: registration.tool.inputSchema.properties.category.enum,
+              }
+            : null;
+    });
+    expect(toolDetails).toEqual({
+        exposedTo: [allowedOrigin],
+        categories: ['bug', 'feature', 'question', 'praise'],
+    });
+
+    const invalidResult = await widgetFrame.evaluate(async () => {
+        const registration = window.__webMcpRegistrations.find(({ tool }) => tool.name === 'fill_feedback_form');
+        return registration?.tool.execute({ category: 'unsupported', message: 'Invalid category test.' });
+    });
+    expect(invalidResult).toContain('Invalid category');
+    await expect(widget.getByText('Choose a valid feedback category.')).toBeVisible();
+
+    const result = await widgetFrame.evaluate(
+        async ({ message, email }) => {
+            const registration = window.__webMcpRegistrations.find(({ tool }) => tool.name === 'fill_feedback_form');
+            return registration?.tool.execute({ category: 'bug', message, email });
+        },
+        { message, email },
+    );
+    expect(result).toContain('not submitted');
+    await expect(widget.getByRole('combobox')).toHaveText('Bug');
+    await expect(widget.getByLabel('Message')).toHaveValue(message);
+    await expect(widget.getByRole('textbox', { name: 'Email (optional)' })).toHaveValue(email);
+    await expect(widget.getByRole('checkbox', { name: 'Include reproduction context' })).not.toBeChecked();
+    await expect(widget.getByRole('checkbox', { name: 'I would like a reply by email.' })).not.toBeChecked();
+    expect(submissions).toHaveLength(0);
+
+    const contextConsent = widget.getByRole('checkbox', { name: 'Include reproduction context' });
+    await contextConsent.check();
+    await expect(widget.locator('fieldset[aria-label]')).toBeVisible();
+    await widgetFrame.evaluate(
+        async ({ message, email }) => {
+            const registration = window.__webMcpRegistrations.find(({ tool }) => tool.name === 'fill_feedback_form');
+            return registration?.tool.execute({ category: 'feature', message, email });
+        },
+        { message, email },
+    );
+    await expect(widget.getByRole('combobox')).toHaveText('Feature request');
+    await expect(widget.locator('fieldset[aria-label]')).toHaveCount(0);
+    await widgetFrame.evaluate(
+        async ({ message, email }) => {
+            const registration = window.__webMcpRegistrations.find(({ tool }) => tool.name === 'fill_feedback_form');
+            return registration?.tool.execute({ category: 'bug', message, email });
+        },
+        { message, email },
+    );
+    await expect(contextConsent).toBeChecked();
+    await expect(widget.locator('fieldset[aria-label]')).toBeVisible();
+    await expect(widget.getByRole('checkbox', { name: 'I would like a reply by email.' })).not.toBeChecked();
+
+    const submission = page.waitForResponse(
+        (response) =>
+            response.url() === `${appUrl}/api/feedback/${projectId}` && response.request().method() === 'POST',
+    );
+    await widget.getByRole('button', { name: 'Send feedback' }).click();
+    expect((await submission).status()).toBe(201);
+    expect(submissions).toHaveLength(1);
+});
+
 test('legacy embeds can omit optional reproduction context and still submit text', async ({ page }) => {
     const message = `Text-only widget submission ${randomUUID()}`;
 
