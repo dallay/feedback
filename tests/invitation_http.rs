@@ -163,12 +163,23 @@ async fn owner_sends_only_to_the_invited_mailbox_and_recipient_enrolls_once(app:
     );
 
     let payload = json!({ "token": token, "name": "Invited visitor", "password": "synthetic-password-for-test", "email": "ignored@example.test" });
-    app.post("/invitations/accept")
-        .json(payload.clone())
-        .await
-        .assert_ok()
-        .assert_json_path("next", "/login");
+    let accepted = app.post("/invitations/accept").json(payload.clone()).await;
+    accepted.assert_ok().assert_json_path("next", "/login");
     app.post("/invitations/accept").json(payload).await.assert_status(422);
+    let login = app
+        .post("/login")
+        .with_cookies_from(&accepted)
+        .from("/login")
+        .form([
+            ("email", "visitor@example.test"),
+            ("password", "synthetic-password-for-test"),
+        ])
+        .await;
+    login.assert_redirect_to("/dashboard");
+    app.get("/dashboard")
+        .with_cookies_from(&login)
+        .await
+        .assert_redirect_to("/w/legacy/dashboard");
     let account = User::first_where(User::email.eq("visitor@example.test"))
         .await?
         .unwrap();
@@ -177,6 +188,38 @@ async fn owner_sends_only_to_the_invited_mailbox_and_recipient_enrolls_once(app:
         json!({ "user_id": account.id, "workspace_id": workspace_id, "role": "member" }),
     )
     .await;
+    let owned_workspaces = db::table("workspace_memberships")
+        .filter(col("user_id").eq(account.id))
+        .filter(col("role").eq("owner"))
+        .count()
+        .await?;
+    assert_eq!(
+        owned_workspaces, 1,
+        "new invitees receive exactly one personal workspace"
+    );
+    let personal_id = db::table("personal_workspaces")
+        .filter(col("user_id").eq(account.id))
+        .value::<u64>("workspace_id")
+        .await?
+        .expect("one personal workspace");
+    assert_ne!(personal_id, workspace_id);
+    let slug = db::table("workspaces")
+        .filter(col("id").eq(personal_id))
+        .value::<String>("slug")
+        .await?
+        .expect("personal workspace slug");
+    app.get(format!("/w/{slug}/dashboard"))
+        .acting_as(&account)
+        .await
+        .assert_ok();
+    app.get(format!("/w/{slug}/dashboard"))
+        .acting_as(&owner)
+        .await
+        .assert_not_found();
+    app.get(format!("/w/{slug}/invitations"))
+        .acting_as(&account)
+        .await
+        .assert_not_found();
     assert!(account.email_verified_at.is_some());
     assert!(
         User::first_where(User::email.eq("ignored@example.test"))

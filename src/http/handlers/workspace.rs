@@ -76,7 +76,7 @@ pub(crate) async fn index(Authenticated(user): Authenticated<User>) -> laravel::
     let invitation_workspaces = if crate::config::invitations::enabled() {
         workspaces
             .iter()
-            .filter(|workspace| workspace.is_owner())
+            .filter(|workspace| workspace.can_manage_invitations())
             .map(|workspace| workspace.0.slug.as_str())
             .collect::<Vec<_>>()
     } else {
@@ -96,7 +96,7 @@ pub(super) async fn listed_for_beta(user: &User) -> laravel::Result<Vec<serde_js
     share_navigation(user, None, &workspaces)?;
     Ok(workspaces
         .iter()
-        .filter(|workspace| workspace.is_owner())
+        .filter(|workspace| workspace.can_manage_invitations())
         .map(
             |workspace| json!({ "id": workspace.0.id.to_string(), "slug": workspace.0.slug, "name": workspace.0.name }),
         )
@@ -110,7 +110,7 @@ fn share_navigation(user: &User, active: Option<&PrivateWorkspace>, items: &[Pri
             "active": active,
             "items": items,
         "canCreate": workspace_provisioning::allowed(user.id),
-            "canManageInvitations": active.is_some_and(PrivateWorkspace::is_owner)
+            "canManageInvitations": active.is_some_and(PrivateWorkspace::can_manage_invitations)
                 && crate::config::invitations::enabled(),
             "account": { "name": user.name, "email": user.email },
             "appVersion": env!("CARGO_PKG_VERSION"),
@@ -160,6 +160,18 @@ impl PrivateWorkspace {
 
     pub(super) fn project_tab_url(&self, slug: Option<&str>, project_id: u64, tab: ProjectTab) -> String {
         format!("{}/projects/{project_id}?tab={}", self.base(slug), tab.query_value())
+    }
+
+    pub(super) fn can_manage_invitations(&self) -> bool {
+        self.is_owner() && !self.0.personal
+    }
+
+    pub(super) fn invitation_workspace_id(&self) -> laravel::Result<u64> {
+        if self.can_manage_invitations() {
+            Ok(self.0.id)
+        } else {
+            Err(laravel::abort(404))
+        }
     }
 
     pub(super) fn owner_workspace_id(&self) -> laravel::Result<u64> {

@@ -136,6 +136,7 @@ impl InvitationStore for LaravelInvitationStore {
             if !consume(invitation.id, now).await? {
                 return Err(laravel::abort(409));
             }
+            crate::services::workspaces::provision_personal(user_id, now).await?;
             add_member(invitation.workspace_id, user_id, now).await?;
             Ok(Some(invitation.workspace_id))
         })
@@ -188,6 +189,13 @@ impl InvitationStore for LaravelInvitationStore {
 }
 
 async fn lock_owner(user_id: u64, workspace_id: u64) -> laravel::Result<bool> {
+    if db::table("personal_workspaces")
+        .filter(col("workspace_id").eq(workspace_id))
+        .exists()
+        .await?
+    {
+        return Ok(false);
+    }
     Ok(db::table("workspace_memberships")
         .filter(col("workspace_id").eq(workspace_id))
         .filter(col("user_id").eq(user_id))

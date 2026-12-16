@@ -5,10 +5,11 @@ use laravel::http::{IntoResponse, Json, Middleware, Next, Request, Response, Sta
 use laravel::inertia::{self, props};
 use laravel::queue;
 use laravel::routing::Params;
+use laravel::session::Session;
 use laravel::time::Timestamp;
 use serde::Deserialize;
 
-use super::workspace::{PrivateWorkspace, WorkspaceParams};
+use super::workspace::{LAST_WORKSPACE, PrivateWorkspace, WorkspaceParams};
 use crate::config::invitations;
 use crate::jobs::SendWorkspaceInvitation;
 use crate::models::User;
@@ -87,7 +88,7 @@ pub(crate) async fn index(
 ) -> laravel::Result<Response> {
     let slug = params.workspace.as_deref().ok_or_else(|| laravel::abort(404))?;
     let workspace = PrivateWorkspace::for_request(owner.id, Some(slug)).await?;
-    let workspace_id = workspace.owner_workspace_id()?;
+    let workspace_id = workspace.invitation_workspace_id()?;
     workspace.share(&owner, Some(slug)).await?;
     let list = db::table("workspace_invitations")
         .select([
@@ -194,7 +195,11 @@ pub(crate) async fn show_accept(auth: Auth<User>) -> laravel::Result<Response> {
     .into_response())
 }
 
-pub(crate) async fn redeem(auth: Auth<User>, Json(form): Json<RedemptionInput>) -> laravel::Result<Response> {
+pub(crate) async fn redeem(
+    auth: Auth<User>,
+    session: Session,
+    Json(form): Json<RedemptionInput>,
+) -> laravel::Result<Response> {
     let store = laravel_adapter::LaravelInvitationStore;
     let user = auth.user().await?;
     let result = if let Some(user) = &user {
@@ -205,8 +210,17 @@ pub(crate) async fn redeem(auth: Auth<User>, Json(form): Json<RedemptionInput>) 
         };
         application::enroll(&store, form.token, &name, &password).await?
     };
-    if result.is_none() {
+    let Some(workspace_id) = result else {
         return Ok(error(StatusCode::UNPROCESSABLE_ENTITY, "invitation-unavailable"));
+    };
+    if user.is_none() {
+        let slug = db::table("workspaces")
+            .filter(col("id").eq(workspace_id))
+            .value::<String>("slug")
+            .await?;
+        if let Some(slug) = slug {
+            session.put(LAST_WORKSPACE, slug);
+        }
     }
     Ok(Json(serde_json::json!({ "next": if user.is_some() { "/workspaces" } else { "/login" } })).into_response())
 }
@@ -215,7 +229,9 @@ async fn owner_workspace(user_id: u64, slug: Option<&str>) -> laravel::Result<u6
     if slug.is_none() {
         return Err(laravel::abort(404));
     }
-    PrivateWorkspace::for_request(user_id, slug).await?.owner_workspace_id()
+    PrivateWorkspace::for_request(user_id, slug)
+        .await?
+        .invitation_workspace_id()
 }
 
 fn error(status: StatusCode, code: &'static str) -> Response {
