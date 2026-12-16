@@ -9,7 +9,7 @@ const files = vueFiles();
 const appFiles = files.filter((file) => !file.path.startsWith(UI_DIR));
 const parse = (file: SourceFile) => parseSource(file.path, file.source);
 
-const SCRIPT_TAG = /<script\b[^>]*>/g;
+const SCRIPT_TAG = /<script\b[^>]*>/gi;
 
 const scriptSetupFirst: Rule = {
     name: 'vue/script-setup-first',

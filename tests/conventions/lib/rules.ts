@@ -46,8 +46,8 @@ export function assertRule(options: {
     const detected = rule.check(red.map(parse));
     assert.ok(detected.length > 0, `${rule.name}: the rule missed its violation fixture`);
     assert.deepEqual(
-        [...new Set(detected.map((violation) => violation.path))].sort(),
-        red.map((file) => file.path).sort(),
+        [...new Set(detected.map((violation) => violation.path))].sort((a, b) => a.localeCompare(b)),
+        red.map((file) => file.path).sort((a, b) => a.localeCompare(b)),
         `${rule.name}: the rule must report every violation fixture`,
     );
 

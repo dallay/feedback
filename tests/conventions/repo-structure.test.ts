@@ -118,7 +118,7 @@ function scriptViolations(root = ROOT): string[] {
     return violations;
 }
 
-const REMOTE_FONT = /fonts\.googleapis\.com|fonts\.gstatic\.com|use\.typekit\.net|fonts\.bunny\.net/;
+const REMOTE_FONT = /\bfonts\.googleapis\.com\b|\bfonts\.gstatic\.com\b|\buse\.typekit\.net\b|\bfonts\.bunny\.net\b/;
 
 function remoteFontViolations(root = ROOT): string[] {
     const violations: string[] = [];

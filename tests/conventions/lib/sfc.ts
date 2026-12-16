@@ -129,12 +129,12 @@ export function classTokens(node: Node): string[] {
 /** Names imported from a module, e.g. the icon names imported from `@lucide/vue`. */
 export function importedNames(script: string, module: string): Set<string> {
     const names = new Set<string>();
-    const pattern = new RegExp(
-        `import\\s*\\{([^}]*)\\}\\s*from\\s*['"]${module.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"]`,
-        'g',
-    );
-    for (const match of script.matchAll(pattern)) {
-        for (const part of (match[1] ?? '').split(',')) {
+    for (const statement of script.split(/\bimport\b/).slice(1)) {
+        const match = /^\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/.exec(statement);
+        if (!match || match[2] !== module) {
+            continue;
+        }
+        for (const part of match[1].split(',')) {
             const name = part
                 .trim()
                 .split(/\s+as\s+/)
