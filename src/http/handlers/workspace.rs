@@ -103,6 +103,14 @@ pub(super) async fn listed_for_beta(user: &User) -> laravel::Result<Vec<serde_js
         .collect())
 }
 
+pub(super) async fn share_index_navigation(user: &User) -> laravel::Result<()> {
+    share_navigation(user, None, &PrivateWorkspace::listed(user.id).await?)
+}
+
+pub(super) async fn has_active_membership(user_id: u64) -> laravel::Result<bool> {
+    Ok(!PrivateWorkspace::listed(user_id).await?.is_empty())
+}
+
 fn share_navigation(user: &User, active: Option<&PrivateWorkspace>, items: &[PrivateWorkspace]) -> laravel::Result<()> {
     inertia::share(
         "workspaceNavigation",

@@ -1,3 +1,4 @@
+use laravel::db::{self, col};
 use laravel::model::update;
 
 use crate::feedback::application::widget_configuration::{
@@ -15,6 +16,16 @@ impl WidgetConfigurationReader for LaravelWidgetConfiguration {
 
     async fn read(&self, project_id: u64) -> laravel::Result<WidgetConfiguration> {
         let (project, allowed_origins) = with_public_project(project_id, async || {
+            let active = db::table("projects")
+                .join("workspaces", col("projects.workspace_id").eq(col("workspaces.id")))
+                .select([col("projects.id")])
+                .filter(col("projects.id").eq(project_id))
+                .filter(col("workspaces.archived_at").is_null())
+                .exists()
+                .await?;
+            if !active {
+                return Err(laravel::abort(404));
+            }
             let project = Project::first_where(Project::id.eq(project_id) & Project::workspace_id.is_not_null())
                 .await?
                 .ok_or_else(|| laravel::abort(404))?;

@@ -4,6 +4,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     auth, beta_waitlist, dashboard, feedback, invitations, projects, webhooks, welcome, widget, workspace,
+    workspace_lifecycle,
 };
 
 pub fn routes(route: &mut Router) {
@@ -22,6 +23,10 @@ pub fn routes(route: &mut Router) {
 
     route.middleware(Authenticate).group(|route| {
         route.get("/workspaces", workspace::index);
+        route.get("/workspaces/archived", workspace_lifecycle::archives);
+        route
+            .post("/workspaces/archived/{workspace}/restore", workspace_lifecycle::restore)
+            .middleware(Throttle::per_minute(10).bucket("workspace-restore"));
         route.middleware(workspace::WorkspaceCreatorOnly).group(|route| {
             route.get("/workspaces/new", workspace::create_form);
             route.middleware(beta_waitlist::Configured).group(|route| {
@@ -43,6 +48,14 @@ pub fn routes(route: &mut Router) {
         private_routes(route);
         route.prefix("/w/{workspace}").group(|route| {
             private_routes(route);
+            route.get("/settings", workspace_lifecycle::settings);
+            route.post("/settings/rename", workspace_lifecycle::rename);
+            route.post("/settings/leave", workspace_lifecycle::leave);
+            route.post("/settings/members/remove", workspace_lifecycle::remove);
+            route.post("/settings/members/transfer", workspace_lifecycle::transfer);
+            route
+                .post("/settings/delete", workspace_lifecycle::delete)
+                .middleware(Throttle::per_minute(5).bucket("workspace-delete"));
             route.middleware(invitations::InvitationsEnabled).group(|route| {
                 route.get("/invitations", invitations::index);
                 route

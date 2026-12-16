@@ -1,5 +1,7 @@
 # Margindrop SaaS tenancy — design draft
 
+See [workspace membership, closure and retention](workspace-lifecycle.md) for active ownership and deletion rules.
+
 Status: implementation in phases. Initial onboarding is invitation-only, with no public signup.
 
 ## Decision

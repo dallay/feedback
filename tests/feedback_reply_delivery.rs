@@ -487,3 +487,21 @@ async fn reply_queue_jobs_run_under_restricted_postgres_role(app: Application) -
     .await;
     Ok(())
 }
+
+#[laravel::test]
+async fn reply_delivery_skips_archived_workspace(app: Application) -> laravel::Result<()> {
+    let project = app::testing::legacy_project().await?;
+    let reply = create_feedback_reply(project.id, true, Some("visitor@example.com")).await?;
+    let transport = Arc::new(StubReplyTransport::new(false));
+    let mailer = app.swap(FeedbackReplyMailer::new(transport.clone()));
+    db::default_connection()?
+        .query("UPDATE workspaces SET archived_at = 100 WHERE slug = 'legacy'")
+        .statement()
+        .await?;
+
+    mailer.deliver_reply(reply.id, project.workspace_id).await?;
+    assert!(transport.sent.lock().unwrap().is_empty());
+    app.assert_database_has("feedback_replies", json!({ "id": reply.id, "delivery_attempts": 0 }))
+        .await;
+    Ok(())
+}

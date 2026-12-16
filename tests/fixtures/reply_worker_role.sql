@@ -1,11 +1,11 @@
 -- Disposable integration test only. Do not apply these grants in production.
 CREATE ROLE feedback_reply_worker_test NOLOGIN NOSUPERUSER NOBYPASSRLS;
 GRANT USAGE ON SCHEMA public TO feedback_reply_worker_test;
-GRANT SELECT (id, slug) ON public.workspaces TO feedback_reply_worker_test;
+GRANT SELECT (id, slug, archived_at) ON public.workspaces TO feedback_reply_worker_test;
 ALTER TABLE public.workspaces
     ENABLE ROW LEVEL SECURITY;
 CREATE POLICY worker_legacy_workspace ON public.workspaces FOR SELECT TO feedback_reply_worker_test
-    USING (slug = 'legacy');
+    USING (slug = 'legacy' OR id::text = current_setting('app.workspace_id', true));
 
 GRANT SELECT ON public.projects, public.feedbacks, public.feedback_replies TO feedback_reply_worker_test;
 -- Joined row locks require an UPDATE grant; neither table permits writes under these policies.

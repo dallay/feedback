@@ -362,3 +362,31 @@ async fn fails_closed_when_the_verifier_is_down(app: Application) -> laravel::Re
     http.assert_sent_count(1);
     Ok(())
 }
+
+#[laravel::test]
+async fn archived_workspace_stops_widget_embed_and_intake(app: Application) -> laravel::Result<()> {
+    let project = app::testing::legacy_project().await?;
+    create!(ProjectOrigin {
+        project_id: project.id,
+        origin: "https://customer.example",
+    })
+    .await?;
+    app.get(format!("/embed/{}", project.id)).await.assert_ok();
+
+    laravel::db::default_connection()?
+        .query("UPDATE workspaces SET archived_at = 100 WHERE slug = 'legacy'")
+        .statement()
+        .await?;
+
+    app.get(format!("/embed/{}", project.id)).await.assert_status(404);
+    app.post(format!("/api/feedback/{}", project.id))
+        .header("origin", "https://customer.example")
+        .json(serde_json::json!({ "message": "Do not store this." }))
+        .await
+        .assert_status(403);
+    app.post(format!("/api/widget-presence/{}", project.id))
+        .header("origin", "https://customer.example")
+        .await
+        .assert_status(403);
+    Ok(())
+}

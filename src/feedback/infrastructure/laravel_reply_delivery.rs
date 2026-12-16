@@ -12,6 +12,7 @@ use crate::feedback::application::deliver_reply::{
 };
 use crate::feedback::domain::reply_delivery::{ReplyEligibility, reply_authorized, reply_eligibility};
 use crate::models::{Feedback, FeedbackReply};
+use crate::services::workspace_activity;
 
 const PROVIDER_FAILURE_DETAIL: &str = "The configured email provider could not confirm delivery.";
 
@@ -58,6 +59,9 @@ impl ReplyDeliveryStore for LaravelReplyStore {
         };
         let lease_expired_before = laravel::now().minus(5.minutes()).timestamp();
         postgres_workspace::transaction_with_attempts(3, workspace_id, async || {
+            if !workspace_activity::is_active(workspace_id).await? {
+                return Ok(Claim::Complete);
+            }
             let Some(mut reply) = reply_in_workspace(reply_id, workspace_id).await? else {
                 return Ok(Claim::Complete);
             };
@@ -116,6 +120,18 @@ impl ReplyDeliveryStore for LaravelReplyStore {
                 subject: claimed.subject,
                 body: claimed.body,
             })
+        })
+        .await
+    }
+
+    async fn can_send(&self, lease: &ScopedLease) -> laravel::Result<bool> {
+        postgres_workspace::transaction(lease.workspace_id, async || {
+            Ok(workspace_activity::is_active(lease.workspace_id).await?
+                && reply_in_workspace(lease.reply_id, lease.workspace_id)
+                    .await?
+                    .is_some_and(|reply| {
+                        reply.status == "queued" && reply.delivery_started_at == Some(lease.started_at)
+                    }))
         })
         .await
     }

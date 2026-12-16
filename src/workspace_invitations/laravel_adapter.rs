@@ -93,6 +93,9 @@ impl InvitationStore for LaravelInvitationStore {
         }
         let password = laravel::hash::make(password).await?;
         db::transaction(async move |_| {
+            if !lock_invitation_workspace(token_digest).await? {
+                return Ok(None);
+            }
             let Some(invitation) = pending_invitation(token_digest)
                 .filter(col("mailbox_only").eq(true))
                 .lock_for_update()
@@ -145,6 +148,9 @@ impl InvitationStore for LaravelInvitationStore {
 
     async fn accept(&self, user_id: u64, token_digest: &str) -> laravel::Result<Option<u64>> {
         db::transaction(async move |_| {
+            if !lock_invitation_workspace(token_digest).await? {
+                return Ok(None);
+            }
             // Serialize multiple invitations accepted by the same identity and lock verification state.
             let user = db::table("users")
                 .select([col("email")])
@@ -188,11 +194,19 @@ impl InvitationStore for LaravelInvitationStore {
     }
 }
 
+async fn lock_invitation_workspace(token_digest: &str) -> laravel::Result<bool> {
+    let Some(id) = pending_invitation(token_digest).value::<u64>("workspace_id").await? else {
+        return Ok(false);
+    };
+    crate::services::workspace_activity::lock_active(id).await
+}
+
 async fn lock_owner(user_id: u64, workspace_id: u64) -> laravel::Result<bool> {
-    if db::table("personal_workspaces")
-        .filter(col("workspace_id").eq(workspace_id))
-        .exists()
-        .await?
+    if !crate::services::workspace_activity::lock_active(workspace_id).await?
+        || db::table("personal_workspaces")
+            .filter(col("workspace_id").eq(workspace_id))
+            .exists()
+            .await?
     {
         return Ok(false);
     }
