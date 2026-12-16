@@ -1,0 +1,292 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { message } from './lib/rules.ts';
+import { withTree } from './lib/tree.ts';
+
+const ROOT = process.cwd();
+const AGENTS = '.agents/AGENTS.md';
+const AGENTSYNC = '.agents/agentsync.toml';
+const LANDING = 'landing/README.md';
+const CHANGELOG = 'landing/src/content/changelog';
+
+function filesUnder(folder: string, root = ROOT): string[] {
+    const base = join(root, folder);
+    try {
+        return readdirSync(base, { recursive: true, encoding: 'utf8' })
+            .filter((name) => statSync(join(base, name)).isFile())
+            .map((name) => join(folder, name).replaceAll('\\', '/'));
+    } catch {
+        return [];
+    }
+}
+
+type Target = { source: string; destination: string; type: string };
+
+/** The `[agents.<agent>.targets.<name>]` blocks of the tracked agentsync config. */
+function agentsyncTargets(root = ROOT): Target[] {
+    const targets: Target[] = [];
+    let current: Record<string, string> | undefined;
+    for (const raw of readFileSync(join(root, AGENTSYNC), 'utf8').split(/\r?\n/)) {
+        const line = raw.trim();
+        const section = /^\[agents\.[^.\]]+\.targets\.[^\]]+\]$/.exec(line);
+        if (section) {
+            current = {};
+            targets.push(current as Target);
+            continue;
+        }
+        if (line.startsWith('[')) {
+            current = undefined;
+            continue;
+        }
+        const pair = /^(source|destination|type)\s*=\s*"([^"]*)"/.exec(line);
+        if (pair && current) {
+            current[pair[1]] = pair[2];
+        }
+    }
+    return targets.filter((target) => target.source && target.destination && target.type);
+}
+
+const INSTRUCTIONS = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.github/copilot-instructions.md'];
+const SKILL_DIRS = ['.claude/skills', '.codex/skills', '.gemini/skills', '.opencode/skills'];
+
+/** Instructions and skills reach the agents as symlinks, never as copies the next edit desynchronizes. */
+function agentsyncViolations(root = ROOT): string[] {
+    const violations: string[] = [];
+    const targets = agentsyncTargets(root);
+    const symlinked = (destination: string) =>
+        targets.some((target) => target.destination === destination && target.type === 'symlink');
+
+    for (const target of targets) {
+        if (target.destination.startsWith('.agents/')) {
+            violations.push(message(AGENTS, `${AGENTSYNC} targets ${target.destination} inside the source directory.`));
+        }
+        if (target.source === 'AGENTS.md' && INSTRUCTIONS.includes(target.destination) && target.type !== 'symlink') {
+            violations.push(
+                message(
+                    AGENTS,
+                    `${target.destination} uses type "${target.type}". Instructions reach an agent as a symlink.`,
+                ),
+            );
+        }
+        if (target.source === 'skills' && target.type !== 'symlink') {
+            violations.push(
+                message(AGENTS, `${target.destination} uses type "${target.type}". A skills directory is a symlink.`),
+            );
+        }
+    }
+
+    for (const destination of [...INSTRUCTIONS, ...SKILL_DIRS]) {
+        if (!symlinked(destination)) {
+            violations.push(message(AGENTS, `${AGENTSYNC} has no symlink target for ${destination}.`));
+        }
+    }
+    return violations;
+}
+
+function migrationViolations(root = ROOT): string[] {
+    const violations: string[] = [];
+    for (const path of filesUnder('database', root)) {
+        if (path.startsWith('database/migrations/') && !path.endsWith('.rs')) {
+            violations.push(message(AGENTS, `${path} is not a Rust migration.`));
+        }
+        if (path.endsWith('.sql')) {
+            violations.push(
+                message(AGENTS, `${path} holds SQL. Migrations are Rust files under database/migrations/.`),
+            );
+        }
+    }
+    return violations;
+}
+
+function scriptViolations(root = ROOT): string[] {
+    const violations: string[] = [];
+    const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
+        scripts?: Record<string, string>;
+    };
+    for (const [name, command] of Object.entries(manifest.scripts ?? {})) {
+        const withoutPackages = command
+            .replaceAll('vite-plus', '')
+            .replaceAll('vite.config', '')
+            .replaceAll('@tailwindcss/vite', '')
+            .replaceAll('vitest', '');
+        if (/(?:^|[\s"';&|(])vite(?=$|[\s"';&|)])/.test(withoutPackages)) {
+            violations.push(message(AGENTS, `Script "${name}" calls vite. Use the vp command instead.`));
+        }
+    }
+    return violations;
+}
+
+const REMOTE_FONT = /fonts\.googleapis\.com|fonts\.gstatic\.com|use\.typekit\.net|fonts\.bunny\.net/;
+
+function remoteFontViolations(root = ROOT): string[] {
+    const violations: string[] = [];
+    for (const folder of ['landing/src', 'landing/public']) {
+        for (const path of filesUnder(folder, root)) {
+            if (REMOTE_FONT.test(readFileSync(join(root, path), 'utf8'))) {
+                violations.push(message(LANDING, `${path} requests a remote font. Ship the font file instead.`));
+            }
+        }
+    }
+    for (const name of ['landing/astro.config.mjs', 'landing/astro.config.ts', 'landing/astro.config.js']) {
+        const config = statSync(join(root, name), { throwIfNoEntry: false });
+        if (config && REMOTE_FONT.test(readFileSync(join(root, name), 'utf8'))) {
+            violations.push(message(LANDING, `${name} requests a remote font. Ship the font file instead.`));
+        }
+    }
+    return violations;
+}
+
+const FIELDS = ['entryId', 'version', 'date', 'category'] as const;
+
+function changelogEntry(root: string, path: string): Record<string, string> {
+    const text = readFileSync(join(root, path), 'utf8');
+    const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? '';
+    const entry: Record<string, string> = {};
+    for (const line of block.split(/\r?\n/)) {
+        const match = /^([A-Za-z]+):\s*(.*)$/.exec(line);
+        if (match) {
+            entry[match[1]] = match[2].replace(/^["']|["']$/g, '');
+        }
+    }
+    return entry;
+}
+
+function changelogViolations(root = ROOT): string[] {
+    const violations: string[] = [];
+    const byLocale: Record<string, Map<string, Record<string, string>>> = { en: new Map(), es: new Map() };
+    for (const locale of ['en', 'es']) {
+        for (const path of filesUnder(`${CHANGELOG}/${locale}`, root)) {
+            const entry = changelogEntry(root, path);
+            if (!entry.entryId) {
+                violations.push(message(LANDING, `${path} has no entryId.`));
+                continue;
+            }
+            if (byLocale[locale].has(entry.entryId)) {
+                violations.push(message(LANDING, `${path} repeats the entryId "${entry.entryId}" in ${locale}.`));
+            }
+            byLocale[locale].set(entry.entryId, entry);
+        }
+    }
+
+    for (const locale of ['en', 'es']) {
+        const other = locale === 'en' ? 'es' : 'en';
+        for (const [entryId, entry] of byLocale[locale]) {
+            const counterpart = byLocale[other].get(entryId);
+            if (!counterpart) {
+                violations.push(
+                    message(LANDING, `Changelog entry "${entryId}" exists in ${locale} but not in ${other}.`),
+                );
+                continue;
+            }
+            for (const field of FIELDS) {
+                if (entry[field] !== counterpart[field]) {
+                    violations.push(
+                        message(
+                            LANDING,
+                            `Changelog entry "${entryId}" has ${field} "${entry[field]}" in ${locale} and "${counterpart[field]}" in ${other}.`,
+                        ),
+                    );
+                }
+            }
+        }
+    }
+    return violations;
+}
+
+test('agent instructions and skills reach the agents as symlinks', () => {
+    const config = [
+        '[agents.claude.targets.instructions]',
+        'source = "AGENTS.md"',
+        'destination = "CLAUDE.md"',
+        'type = "copy"',
+        '',
+        '[agents.claude.targets.skills]',
+        'source = "skills"',
+        'destination = ".claude/skills"',
+        'type = "symlink"',
+        '',
+    ].join('\n');
+
+    withTree({ [AGENTSYNC]: config }, (root) => {
+        const violations = agentsyncViolations(root);
+        assert.ok(
+            violations.some((violation) => violation.includes('CLAUDE.md') && violation.includes('"copy"')),
+            violations.join('\n'),
+        );
+        assert.ok(
+            violations.some((violation) => violation.includes('no symlink target for GEMINI.md')),
+            violations.join('\n'),
+        );
+    });
+
+    assert.deepEqual(agentsyncViolations(), []);
+});
+
+test('migrations are Rust files', () => {
+    withTree({ 'database/migrations/0001_create_users_table.sql': 'create table users;' }, (root) => {
+        assert.deepEqual(migrationViolations(root), [
+            message(AGENTS, 'database/migrations/0001_create_users_table.sql is not a Rust migration.'),
+            message(
+                AGENTS,
+                'database/migrations/0001_create_users_table.sql holds SQL. Migrations are Rust files under database/migrations/.',
+            ),
+        ]);
+    });
+
+    assert.deepEqual(migrationViolations(), []);
+});
+
+test('scripts use vp instead of vite', () => {
+    withTree({ 'package.json': JSON.stringify({ scripts: { build: 'vite build', dev: 'vp dev' } }) }, (root) => {
+        assert.deepEqual(scriptViolations(root), [
+            message(AGENTS, 'Script "build" calls vite. Use the vp command instead.'),
+        ]);
+    });
+
+    assert.deepEqual(scriptViolations(), []);
+});
+
+test('the landing site ships its own fonts', () => {
+    withTree(
+        { 'landing/src/styles/landing.css': '@import url("https://fonts.googleapis.com/css2?family=Inter");' },
+        (root) => {
+            assert.deepEqual(remoteFontViolations(root), [
+                message(LANDING, 'landing/src/styles/landing.css requests a remote font. Ship the font file instead.'),
+            ]);
+        },
+    );
+
+    assert.deepEqual(remoteFontViolations(), []);
+});
+
+test('changelog entries match across locales', () => {
+    withTree(
+        {
+            [`${CHANGELOG}/en/0-4-0.md`]:
+                '---\nlocale: en\nentryId: overview\nversion: 0.4.0\ndate: "2026-12-14"\ncategory: feature\n---\n',
+            [`${CHANGELOG}/es/0-4-0.md`]:
+                '---\nlocale: es\nentryId: overview\nversion: 0.3.0\ndate: "2026-12-14"\ncategory: fix\n---\n',
+            [`${CHANGELOG}/en/0-5-0.md`]:
+                '---\nlocale: en\nentryId: only-english\nversion: 0.5.0\ndate: "2026-12-15"\ncategory: fix\n---\n',
+        },
+        (root) => {
+            const violations = changelogViolations(root);
+            assert.ok(
+                violations.some((violation) => violation.includes('version')),
+                violations.join('\n'),
+            );
+            assert.ok(
+                violations.some((violation) => violation.includes('category')),
+                violations.join('\n'),
+            );
+            assert.ok(
+                violations.some((violation) => violation.includes('only-english')),
+                violations.join('\n'),
+            );
+        },
+    );
+
+    assert.deepEqual(changelogViolations(), []);
+});

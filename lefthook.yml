@@ -36,6 +36,19 @@ pre-commit:
             glob:
                 - '*.{astro,css,js,json,ts}'
                 - '**/*.{astro,css,js,json,ts}'
+        conventions:
+            run: node --test tests/conventions/
+            glob:
+                - 'resources/js/**/*.vue'
+                - 'tests/conventions/**/*.ts'
+                - 'scripts/check-feedback-boundaries.py'
+                - 'src/**/*.rs'
+                - 'database/migrations/*'
+                - 'landing/src/content/changelog/**/*.md'
+                - '.agents/**/*.md'
+                - 'package.json'
+                - 'Cargo.toml'
+                - 'clippy.toml'
 
 pre-push:
     parallel: false

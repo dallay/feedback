@@ -14,6 +14,8 @@
 
 ## Forms use FieldGroup + Field
 
+Enforced by: node --test · `forms/form-uses-fieldgroup-and-field`.
+
 Always use `FieldGroup` + `Field` — never raw `div` with `space-y-*`:
 
 ```vue
@@ -197,6 +199,8 @@ heading:
 
 ## Field validation and disabled states
 
+Enforced by: node --test · `forms/field-invalid-and-disabled-controls`.
+
 Both attributes are needed — `data-invalid`/`data-disabled` styles the field (label, description),
 while `aria-invalid`/`disabled` styles the control. Show the message with `FieldError` (not
 `FieldDescription`), right after the control.
@@ -228,6 +232,7 @@ a schema validator). It dedupes them and renders a list when there is more than 
 
 Build forms with the `Field` components plus a form library. The old `Form` / `FormField` /
 `FormItem` components are **no longer actively developed** — don't use them for new forms.
+Enforced by: node --test · `forms/no-legacy-form-components` (the repository keeps no legacy form).
 
 The pattern is the same for every library: the library owns state and validation, shadcn-vue `Field`
 owns layout, and errors flow into `data-invalid`, `aria-invalid` and `FieldError`.
