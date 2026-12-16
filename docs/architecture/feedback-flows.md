@@ -2,7 +2,7 @@
 
 Estos diagramas complementan la [guía de arquitectura hexagonal](hexagonal-feedback.md) con los recorridos de ingreso de feedback y entrega de respuestas.
 
-Los SVG son vistas estáticas de previsualización. GitHub no ejecuta los archivos HTML. Para explorar los diagramas interactivos, descarga [`feedback-intake.html`](feedback-intake.html) o [`feedback-reply-delivery.html`](feedback-reply-delivery.html) y abre el archivo descargado en un navegador.
+Los diagramas se incluyen como SVG estáticos; esta documentación no ofrece versiones HTML interactivas.
 
 ## Ingreso desde el widget
 
