@@ -134,6 +134,14 @@ jobs:
             - name: Run Rust tests and collect coverage on PostgreSQL
               run: cargo llvm-cov --all-targets --lcov --output-path coverage/rust.lcov
 
+            - name: Run local demo seeder tests on isolated SQLite
+              run: |
+                  mkdir -p storage/app
+                  DB_CONNECTION=sqlite \
+                    DATABASE_URL='sqlite://storage/app/test.sqlite?mode=rwc' \
+                    DB_WRITE_URL='sqlite://storage/app/test.sqlite?mode=rwc' \
+                    cargo test --features local-demo-seeder-sqlite-tests --test local_demo_seeder
+
             - name: Rehearse PostgreSQL workspace isolation
               env:
                   # Unusable endpoints prove the launcher ignores inherited split-database settings.

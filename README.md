@@ -97,6 +97,14 @@ The Compose file starts only PostgreSQL and binds it to `127.0.0.1:5432`. Its na
    pnpm dev
    ```
 
+After provisioning the owner, you can add two sample projects and six synthetic feedback entries:
+
+```sh
+cargo run -- db:seed local_demo
+```
+
+The seeder is safe to run more than once. It does not create an owner account. For manual use, it requires `APP_ENV=local` and a loopback PostgreSQL database; automated tests can use the documented isolated SQLite database. The sample origins use the reserved `.test` domain.
+
 ## Install the widget
 
 1. Sign in and create a project.

@@ -4,9 +4,13 @@
 from project context: `lucide` → `@lucide/vue`, `tabler` → `@tabler/icons-vue`, etc. Never assume
 `@lucide/vue`.
 
+Enforced by: node --test · `icons/configured-icon-library` (known icon packages).
+
 ---
 
 ## Icons in Button use data-icon attribute
+
+Enforced by: node --test · `icons/button-icon-data-icon`.
 
 Add `data-icon="inline-start"` (prefix) or `data-icon="inline-end"` (suffix) to the icon. No sizing
 classes on the icon.
@@ -41,6 +45,8 @@ the attribute is harmless there but has no effect.
 ---
 
 ## No sizing classes on icons inside components
+
+Enforced by: node --test · `icons/no-sizing-classes`.
 
 Components handle icon sizing via CSS. Don't add `size-4`, `w-4 h-4`, or other sizing classes to
 icons inside `Button`, `DropdownMenuItem`, `Alert`, `Sidebar*`, or other shadcn components. Unless
@@ -77,6 +83,8 @@ the user explicitly asks for custom icon sizes.
 ---
 
 ## Pass icons as component objects, not string keys
+
+Enforced by: node --test · `icons/icon-prop-as-object`.
 
 Use `:icon="CheckIcon"`, not a string key to a lookup map.
 
