@@ -118,20 +118,25 @@ function scriptViolations(root = ROOT): string[] {
     return violations;
 }
 
-const REMOTE_FONT = /\bfonts\.googleapis\.com\b|\bfonts\.gstatic\.com\b|\buse\.typekit\.net\b|\bfonts\.bunny\.net\b/;
+/** Hosts the landing site must never request a font from. */
+const REMOTE_FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'use.typekit.net', 'fonts.bunny.net'];
+
+function requestsRemoteFont(text: string): boolean {
+    return REMOTE_FONT_HOSTS.some((host) => text.includes(host));
+}
 
 function remoteFontViolations(root = ROOT): string[] {
     const violations: string[] = [];
     for (const folder of ['landing/src', 'landing/public']) {
         for (const path of filesUnder(folder, root)) {
-            if (REMOTE_FONT.test(readFileSync(join(root, path), 'utf8'))) {
+            if (requestsRemoteFont(readFileSync(join(root, path), 'utf8'))) {
                 violations.push(message(LANDING, `${path} requests a remote font. Ship the font file instead.`));
             }
         }
     }
     for (const name of ['landing/astro.config.mjs', 'landing/astro.config.ts', 'landing/astro.config.js']) {
         const config = statSync(join(root, name), { throwIfNoEntry: false });
-        if (config && REMOTE_FONT.test(readFileSync(join(root, name), 'utf8'))) {
+        if (config && requestsRemoteFont(readFileSync(join(root, name), 'utf8'))) {
             violations.push(message(LANDING, `${name} requests a remote font. Ship the font file instead.`));
         }
     }
