@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
+import { Link, router } from '@inertiajs/vue3';
 import { CodeXml, Ellipsis, ExternalLink, Globe, Search } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import { Button } from '@/components/ui/button';
@@ -44,6 +44,15 @@ function projectUrl(id: number): string {
     return workspacePath('/projects/' + id);
 }
 
+function openProject(event: MouseEvent, id: number): void {
+    const target = event.target;
+    if (target instanceof Element && target.closest('a, button')) {
+        return;
+    }
+
+    router.visit(projectUrl(id));
+}
+
 async function copyWidget(id: number): Promise<void> {
     copyMessage.value = undefined;
     try {
@@ -78,7 +87,12 @@ async function copyWidget(id: number): Promise<void> {
             <div v-if="props.projects.length" class="min-w-0 overflow-hidden rounded-xl border bg-card">
                 <Table :caption="t('projects.title')" :columns="columns" class="table-fixed sm:table-auto">
                     <TableBody>
-                        <TableRow v-for="project in projects" :key="project.id" class="last:border-b-0">
+                        <TableRow
+                            v-for="project in projects"
+                            :key="project.id"
+                            class="cursor-pointer last:border-b-0"
+                            @click="openProject($event, project.id)"
+                        >
                             <TableCell class="pl-3 whitespace-normal sm:pl-4">
                                 <Link
                                     :href="projectUrl(project.id)"
