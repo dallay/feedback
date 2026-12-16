@@ -69,9 +69,17 @@ async function erase() {
             >
                 <FieldGroup>
                     <Field orientation="responsive" :data-disabled="busy">
-                        <FieldLabel for="workspace-name">{{ t('workspaceLifecycle.name') }}</FieldLabel>
+                        <FieldLabel id="workspace-name-label" for="workspace-name">{{
+                            t('workspaceLifecycle.name')
+                        }}</FieldLabel>
                         <FieldContent>
-                            <Input id="workspace-name" v-model="name" required :disabled="busy" />
+                            <Input
+                                id="workspace-name"
+                                aria-labelledby="workspace-name-label"
+                                v-model="name"
+                                required
+                                :disabled="busy"
+                            />
                         </FieldContent>
                     </Field>
                     <Button
@@ -138,12 +146,13 @@ async function erase() {
                             :data-disabled="busy"
                             :data-invalid="error === 'workspaceLifecycle.invalidPassword'"
                         >
-                            <FieldLabel for="workspace-delete-password">{{
+                            <FieldLabel id="workspace-delete-password-label" for="workspace-delete-password">{{
                                 t('workspaceLifecycle.password')
                             }}</FieldLabel>
                             <FieldContent>
                                 <Input
                                     id="workspace-delete-password"
+                                    aria-labelledby="workspace-delete-password-label"
                                     v-model="password"
                                     type="password"
                                     autocomplete="current-password"
