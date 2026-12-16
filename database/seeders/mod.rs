@@ -203,10 +203,7 @@ fn database_url_uses_loopback_host(database_url: &str) -> bool {
         return false;
     }
 
-    let authority = location
-        .split(|character| matches!(character, '/' | '?' | '#'))
-        .next()
-        .unwrap_or_default();
+    let authority = location.split(['/', '?', '#']).next().unwrap_or_default();
     let host_and_port = authority.rsplit('@').next().unwrap_or_default();
     let host = if let Some(bracketed_host) = host_and_port.strip_prefix('[') {
         bracketed_host.split_once(']').map(|(host, _)| host)
