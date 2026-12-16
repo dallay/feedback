@@ -1,9 +1,10 @@
 """Guard feedback entry points and the framework-free core.
 
 Run with no arguments to check this repository, with a directory to check another tree, or with
-`--self-test` to prove the lexical check itself:
+`--self-test` to prove the lexical check itself. Use `--strict` with a directory to require all
+application handlers and core modules:
 
-    python3 scripts/check-feedback-boundaries.py [root]
+    python3 scripts/check-feedback-boundaries.py [root] [--strict]
     python3 scripts/check-feedback-boundaries.py --self-test
 """
 
@@ -42,6 +43,13 @@ CORE_PATHS = (
     "workspace_invitations/domain.rs",
     "workspace_provisioning/application.rs",
     "workspace_provisioning/domain.rs",
+)
+
+HANDLER_PATHS = (
+    "http/handlers/widget.rs",
+    "http/handlers/feedback.rs",
+    "http/handlers/dashboard.rs",
+    "http/handlers/projects.rs",
 )
 
 
@@ -228,14 +236,24 @@ def main():
         self_test()
         return
 
-    root = Path(arguments[0]).resolve() if arguments else Path(__file__).resolve().parents[1]
+    require_complete_tree = not arguments or "--strict" in arguments
+    root_arguments = [argument for argument in arguments if argument != "--strict"]
+    if len(root_arguments) > 1:
+        sys.exit("usage: check-feedback-boundaries.py [root] [--strict]")
+    root = Path(root_arguments[0]).resolve() if root_arguments else Path(__file__).resolve().parents[1]
     src = root / "src"
+    missing_handlers = (
+        [f"missing architecture boundary: {path}" for path in HANDLER_PATHS if not (src / path).is_file()]
+        if require_complete_tree
+        else []
+    )
     violations = [
+        *missing_handlers,
         *widget_intake_violations(src),
         *feedback_handler_violations(src),
         *dashboard_violations(src),
         *project_violations(src),
-        *core_violations(root, src, require_every_module=not arguments),
+        *core_violations(root, src, require_every_module=require_complete_tree),
     ]
 
     if violations:
