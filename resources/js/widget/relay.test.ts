@@ -77,6 +77,7 @@ function createElement(tagName: string): FakeElement {
 
 interface LoaderOptions {
     locale?: string;
+    composer?: string;
     languages?: string[];
     language?: string;
     pagePath?: string;
@@ -95,6 +96,7 @@ function startLoader(fetcher: (...args: unknown[]) => Promise<unknown>, options:
             dataset: {
                 projectId: '42',
                 locale: options.locale,
+                composer: options.composer,
                 routeTemplate: options.routeTemplate,
                 appVersion: options.appVersion,
             },
@@ -195,6 +197,28 @@ void test('initializes the iframe only at the application origin', () => {
     assert.equal(iframe.contentWindow.messages.length, 1);
     assert.equal(JSON.stringify(iframe.contentWindow.messages[0]?.data), JSON.stringify({ type: 'feedback:init' }));
     assert.equal(iframe.contentWindow.messages[0]?.targetOrigin, applicationOrigin);
+});
+
+void test('forwards only the exact roomy composer opt-in at load and ready', async () => {
+    for (const composer of ['roomy', 'invalid']) {
+        const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }), { composer });
+        const iframe = loader.iframe;
+        assert.ok(iframe);
+        iframe.listeners.get('load')?.(undefined);
+        await loader.onMessage?.({
+            source: iframe.contentWindow,
+            origin: applicationOrigin,
+            data: { type: 'feedback:ready' },
+        });
+
+        const expected =
+            composer === 'roomy' ? { type: 'feedback:init', composer: 'roomy' } : { type: 'feedback:init' };
+        assert.equal(iframe.contentWindow.messages.length, 2);
+        for (const message of iframe.contentWindow.messages) {
+            assert.equal(JSON.stringify(message.data), JSON.stringify(expected));
+            assert.equal(message.targetOrigin, applicationOrigin);
+        }
+    }
 });
 
 void test('delegates WebMCP tools to the iframe without changing its sandbox', () => {

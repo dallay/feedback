@@ -117,6 +117,8 @@ The seeder is safe to run more than once. It does not create an owner account. F
 
 To pin the language, add `data-locale="es"` or `data-locale="en"`. Without a valid preference, the widget uses the browser's first supported language and falls back to English when it finds none.
 
+To opt into a taller message field, add `data-composer="roomy"` to the same script. The default field size is unchanged when this attribute is omitted, and the form remains scrollable on short screens.
+
 ## Try the demo
 
 Complete the [quick start](#quick-start) and keep the application running. Then:

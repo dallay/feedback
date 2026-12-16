@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { expect, test } from './owner-auth.js';
 
 const appUrl = process.env.APP_URL ?? 'http://127.0.0.1:8000';
@@ -23,7 +24,54 @@ function hostUrl(origin, widgetProjectId = projectId, options = {}) {
     if (options.appVersion) {
         url.searchParams.set('appVersion', options.appVersion);
     }
+    if (options.composer) {
+        url.searchParams.set('composer', options.composer);
+    }
     return url.toString();
+}
+
+for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 560 },
+]) {
+    test(`roomy composer stays keyboard reachable at ${viewport.width}px`, async ({ page }) => {
+        await page.setViewportSize(viewport);
+        await page.route(
+            (url) => url.origin === allowedOrigin,
+            (route) => route.fulfill({ path: fileURLToPath(new URL('./host/index.html', import.meta.url)) }),
+        );
+        let defaultHeight;
+        for (const composer of [undefined, 'roomy']) {
+            await page.goto(hostUrl(allowedOrigin, projectId, { composer }));
+            await page.getByRole('button', { name: 'Share feedback' }).click();
+            const widget = page.frameLocator('iframe[title="Share feedback"]');
+            const textarea = widget.getByLabel('Message');
+            await expect(textarea).toBeVisible();
+
+            const minHeight = await textarea.evaluate((element) => parseFloat(getComputedStyle(element).minHeight));
+            if (!composer) {
+                defaultHeight = minHeight;
+                continue;
+            }
+
+            expect(minHeight).toBeGreaterThan(defaultHeight);
+            expect(minHeight).toBeGreaterThanOrEqual(96);
+            await textarea.focus();
+            await page.keyboard.type('Roomier composer, no submission.');
+            await expect(textarea).toHaveValue('Roomier composer, no submission.');
+
+            const send = widget.getByRole('button', { name: 'Send feedback' });
+            for (let tab = 0; tab < 8; tab += 1) {
+                await page.keyboard.press('Tab');
+                if (await send.evaluate((button) => button === button.ownerDocument.activeElement)) break;
+            }
+            await expect(send).toBeFocused();
+            await expect(send).toBeInViewport();
+
+            await page.keyboard.press('Escape');
+            await expect(page.getByRole('button', { name: 'Share feedback' })).toBeFocused();
+        }
+    });
 }
 
 test('allowed widget submissions reach the owner inbox and other origins are rejected', async ({ page }) => {
