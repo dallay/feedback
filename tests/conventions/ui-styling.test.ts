@@ -2,9 +2,12 @@ import test from 'node:test';
 import { assertRule, message, type Rule, type Violation } from './lib/rules.ts';
 import {
     boundValue,
+    classGroups,
     classTokens,
+    isConditionalExpression,
     lineOf,
     parseSource,
+    splitVariant,
     tagOf,
     vueFiles,
     walk,
@@ -45,7 +48,7 @@ const spaceUtilities: Rule = {
         for (const file of parsed) {
             eachElement(file, (node) => {
                 for (const token of classTokens(node)) {
-                    if (/^space-[xy]-/.test(token)) {
+                    if (/^space-[xy]-/.test(splitVariant(token).utility)) {
                         violations.push({
                             path: file.path,
                             line: lineOf(node),
@@ -70,21 +73,28 @@ const sizeOverWidthHeight: Rule = {
         const violations: Violation[] = [];
         for (const file of parsed) {
             eachElement(file, (node) => {
-                const sides = new Map<string, number>();
-                for (const token of classTokens(node)) {
-                    const match = /^([wh])-(\d+(?:\.\d+)?)$/.exec(token);
-                    if (match) {
-                        sides.set(match[2], (sides.get(match[2]) ?? 0) | (match[1] === 'w' ? 1 : 2));
+                const sides = new Map<string, { variant: string; size: string; mask: number }>();
+                for (const group of classGroups(node)) {
+                    for (const token of group) {
+                        const { variant, utility } = splitVariant(token);
+                        const match = /^([wh])-(\d+(?:\.\d+)?)$/.exec(utility);
+                        if (!match) {
+                            continue;
+                        }
+                        const key = `${variant} ${match[2]}`;
+                        const side = sides.get(key) ?? { variant, size: match[2], mask: 0 };
+                        side.mask |= match[1] === 'w' ? 1 : 2;
+                        sides.set(key, side);
                     }
                 }
-                for (const [size, mask] of sides) {
+                for (const { variant, size, mask } of sides.values()) {
                     if (mask === 3) {
                         violations.push({
                             path: file.path,
                             line: lineOf(node),
                             message: message(
                                 STYLING,
-                                `Use \`size-${size}\` instead of \`w-${size} h-${size}\` on <${tagOf(node)}>.`,
+                                `Use \`${variant}size-${size}\` instead of \`${variant}w-${size} ${variant}h-${size}\` on <${tagOf(node)}>.`,
                             ),
                         });
                     }
@@ -103,12 +113,15 @@ const truncateShorthand: Rule = {
         const violations: Violation[] = [];
         for (const file of parsed) {
             eachElement(file, (node) => {
-                const tokens = classTokens(node);
-                if (
-                    tokens.includes('overflow-hidden') &&
-                    tokens.includes('text-ellipsis') &&
-                    tokens.includes('whitespace-nowrap')
-                ) {
+                const grouped = classGroups(node).some((group) => {
+                    const utilities = new Set(group.map((token) => splitVariant(token).utility));
+                    return (
+                        utilities.has('overflow-hidden') &&
+                        utilities.has('text-ellipsis') &&
+                        utilities.has('whitespace-nowrap')
+                    );
+                });
+                if (grouped) {
                     violations.push({
                         path: file.path,
                         line: lineOf(node),
@@ -124,6 +137,38 @@ const truncateShorthand: Rule = {
     },
 };
 
+/** Utilities that carry a color, so a `dark:` prefix overrides a semantic token. */
+const COLOR_PROPERTIES = new Set(['bg', 'text', 'border', 'ring', 'fill', 'stroke', 'from', 'via', 'to']);
+
+/** A palette shade or a semantic token, optionally with an opacity. */
+const COLOR_VALUE = new RegExp(
+    '^(?:' +
+        [
+            '[a-z]+-(?:50|100|200|300|400|500|600|700|800|900|950)',
+            '(?:background|foreground|card|popover|primary|secondary|muted|accent|destructive)',
+            'border|input|ring|sidebar|white|black|transparent|current',
+        ].join('|') +
+        ')(?:-[a-z]+)*(?:/\\d{1,3})?$',
+);
+
+/** Arbitrary color such as `[#0a0a0a]` or `[var(--brand)]`, never a size like `[13px]`. */
+const ARBITRARY_COLOR = /^\[(?:#|rgb|hsl|oklch|color\(|var\(|--)/;
+
+/** The token names the dark-mode color it overrides, e.g. `md:dark:bg-gray-950`. */
+function isDarkColorOverride(token: string): boolean {
+    const parts = token.split(':');
+    const utility = parts.pop() ?? '';
+    if (!parts.includes('dark')) {
+        return false;
+    }
+    const dash = utility.indexOf('-');
+    if (dash === -1 || !COLOR_PROPERTIES.has(utility.slice(0, dash))) {
+        return false;
+    }
+    const value = utility.slice(dash + 1);
+    return COLOR_VALUE.test(value) || ARBITRARY_COLOR.test(value);
+}
+
 const darkColorOverrides: Rule = {
     name: 'styling/no-dark-color-overrides',
     convention: STYLING,
@@ -133,7 +178,7 @@ const darkColorOverrides: Rule = {
         for (const file of parsed) {
             eachElement(file, (node) => {
                 for (const token of classTokens(node)) {
-                    if (/^dark:(?:bg|text|border|ring|fill|stroke|from|via|to)-/.test(token)) {
+                    if (isDarkColorOverride(token)) {
                         violations.push({
                             path: file.path,
                             line: lineOf(node),
@@ -167,8 +212,7 @@ const cnForConditionalClasses: Rule = {
                     return;
                 }
                 const expression = bound.trim();
-                const conditional = expression.startsWith('{') || /\?|&&|\|\|/.test(expression);
-                if (conditional && !/^cn\s*\(/.test(expression)) {
+                if (isConditionalExpression(expression) && !/^cn\s*\(/.test(expression)) {
                     violations.push({
                         path: file.path,
                         line: lineOf(node),
@@ -242,7 +286,7 @@ const separatorOverBorderDivs: Rule = {
     },
 };
 
-const RULES: Array<{ rule: Rule; red: SourceFile[] }> = [
+const RULES: Array<{ rule: Rule; red: SourceFile[]; green?: SourceFile[] }> = [
     {
         rule: spaceUtilities,
         red: [
@@ -250,11 +294,40 @@ const RULES: Array<{ rule: Rule; red: SourceFile[] }> = [
                 path: 'red/Space.vue',
                 source: '<template><CardContent class="space-y-5"><Input /></CardContent></template>',
             },
+            {
+                path: 'red/VariantSpace.vue',
+                source: '<template><CardContent class="md:space-y-5"><Input /></CardContent></template>',
+            },
+        ],
+        green: [
+            {
+                path: 'green/Stack.vue',
+                source: '<template><div class="flex flex-col gap-5"><Input /></div></template>',
+            },
         ],
     },
     {
         rule: sizeOverWidthHeight,
-        red: [{ path: 'red/Size.vue', source: '<template><MyIcon class="h-4 w-4" /></template>' }],
+        red: [
+            {
+                path: 'red/Size.vue',
+                source: '<template><MyIcon class="h-4 w-4" /></template>',
+            },
+            {
+                path: 'red/VariantSize.vue',
+                source: '<template><MyIcon class="md:h-4 md:w-4" /></template>',
+            },
+        ],
+        green: [
+            {
+                path: 'green/MixedVariantSize.vue',
+                source: '<template><MyIcon class="md:w-4 h-4" /></template>',
+            },
+            {
+                path: 'green/Shorthand.vue',
+                source: '<template><MyIcon class="size-4" /></template>',
+            },
+        ],
     },
     {
         rule: truncateShorthand,
@@ -263,11 +336,36 @@ const RULES: Array<{ rule: Rule; red: SourceFile[] }> = [
                 path: 'red/Truncate.vue',
                 source: '<template><span class="overflow-hidden text-ellipsis whitespace-nowrap">x</span></template>',
             },
+            {
+                path: 'red/CnTruncate.vue',
+                source: "<template><span :class=\"label ? 'overflow-hidden text-ellipsis whitespace-nowrap' : ''\">x</span></template>",
+            },
+        ],
+        green: [
+            {
+                path: 'green/BranchTruncate.vue',
+                source: "<template><span :class=\"clip ? 'overflow-hidden' : 'text-ellipsis whitespace-nowrap'\">x</span></template>",
+            },
         ],
     },
     {
         rule: darkColorOverrides,
-        red: [{ path: 'red/Dark.vue', source: '<template><p class="bg-white dark:bg-gray-950">x</p></template>' }],
+        red: [
+            {
+                path: 'red/Dark.vue',
+                source: '<template><p class="bg-white dark:bg-gray-950">x</p></template>',
+            },
+            {
+                path: 'red/DarkVariant.vue',
+                source: '<template><p class="md:dark:text-white">x</p></template>',
+            },
+        ],
+        green: [
+            {
+                path: 'green/DarkUtility.vue',
+                source: '<template><p class="dark:border-0 dark:text-lg dark:text-center dark:bg-fixed">x</p></template>',
+            },
+        ],
     },
     {
         rule: cnForConditionalClasses,
@@ -275,6 +373,20 @@ const RULES: Array<{ rule: Rule; red: SourceFile[] }> = [
             {
                 path: 'red/Conditional.vue',
                 source: "<template><div :class=\"active ? 'bg-accent' : 'text-muted'\">x</div></template>",
+            },
+            {
+                path: 'red/ConditionalObject.vue',
+                source: '<template><div :class="{ \'bg-accent\': active }">x</div></template>',
+            },
+        ],
+        green: [
+            {
+                path: 'green/OptionalClasses.vue',
+                source: '<template><div :class="props.classes?.root">x</div></template>',
+            },
+            {
+                path: 'green/LiteralClasses.vue',
+                source: '<template><div :class="\'text-sm\'">x</div></template>',
             },
         ],
     },
@@ -293,8 +405,8 @@ const RULES: Array<{ rule: Rule; red: SourceFile[] }> = [
     },
 ];
 
-for (const { rule, red } of RULES) {
+for (const { rule, red, green } of RULES) {
     void test(rule.name, () => {
-        assertRule({ rule, files: appFiles, red, parse });
+        assertRule({ rule, files: appFiles, red, green, parse });
     });
 }

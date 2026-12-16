@@ -109,28 +109,72 @@ export function hasAttr(node: Node, name: string): boolean {
 }
 
 const QUOTED = /`([^`]*)`|'([^']*)'|"([^"]*)"/g;
+const COMMENTS = /\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
+
+function tokensOf(classes: string): string[] {
+    return classes.split(/\s+/).filter(Boolean);
+}
+
+/**
+ * Class utility tokens per co-occurring group: the static `class` value, then each literal branch
+ * of `:class` paired with the static value that always applies. A rule that needs utilities to
+ * coexist reads one group, never the union of every branch.
+ */
+export function classGroups(node: Node): string[][] {
+    const fixed = staticAttr(node, 'class') ?? '';
+    const bound = boundValue(node, 'class') ?? '';
+    const groups: string[][] = [];
+    if (fixed) {
+        groups.push(tokensOf(fixed));
+    }
+    if (!bound) {
+        return groups;
+    }
+
+    const literals = [...bound.matchAll(QUOTED)].map((match) => match[1] ?? match[2] ?? match[3] ?? '');
+    const branches = isConditionalExpression(bound);
+    if (!branches) {
+        const listed = tokensOf(literals.join(' '));
+        if (listed.length > 0) {
+            groups.push(fixed ? tokensOf(`${fixed} ${listed.join(' ')}`) : listed);
+        }
+        return groups;
+    }
+    for (const literal of literals) {
+        groups.push(tokensOf(fixed ? `${fixed} ${literal}` : literal));
+    }
+    return groups;
+}
 
 /** Class utility tokens, including the literals a `:class` expression carries. */
 export function classTokens(node: Node): string[] {
-    const parts: string[] = [];
-    const fixed = staticAttr(node, 'class');
-    if (fixed) {
-        parts.push(fixed);
-    }
-    const bound = boundValue(node, 'class');
-    if (bound) {
-        for (const match of bound.matchAll(QUOTED)) {
-            parts.push(match[1] ?? match[2] ?? match[3] ?? '');
-        }
-    }
-    return parts.join(' ').split(/\s+/).filter(Boolean);
+    return [...new Set(classGroups(node).flat())];
+}
+
+/** The expression with its string literals blanked, so punctuation inside text does not count. */
+export function expressionCode(expression: string): string {
+    return expression.replace(QUOTED, ' ');
+}
+
+/** True when the bound expression picks between classes instead of listing them. */
+export function isConditionalExpression(expression: string): boolean {
+    const code = expressionCode(expression);
+    return /^\s*\{/.test(code) || /\?(?![.?])|&&|\|\|/.test(code);
+}
+
+/** Split a utility into its variant prefix and its name: `md:dark:space-y-4` → `md:dark:` + `space-y-4`. */
+export function splitVariant(token: string): { variant: string; utility: string } {
+    const index = token.lastIndexOf(':');
+    return index === -1
+        ? { variant: '', utility: token }
+        : { variant: token.slice(0, index + 1), utility: token.slice(index + 1) };
 }
 
 /** Names imported from a module, e.g. the icon names imported from `@lucide/vue`. */
 export function importedNames(script: string, module: string): Set<string> {
     const names = new Set<string>();
     for (const statement of script.split(/\bimport\b/).slice(1)) {
-        const match = /^\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/.exec(statement);
+        const match = /^\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/.exec(statement.replace(COMMENTS, ' '));
         if (!match || match[2] !== module) {
             continue;
         }

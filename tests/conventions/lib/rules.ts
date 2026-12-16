@@ -39,9 +39,10 @@ export function assertRule(options: {
     rule: Rule;
     files: ParsedFile[];
     red: SourceFile[];
+    green?: SourceFile[];
     parse: (file: SourceFile) => ParsedFile;
 }): void {
-    const { rule, files, red, parse } = options;
+    const { rule, files, red, green = [], parse } = options;
 
     const detected = rule.check(red.map(parse));
     assert.ok(detected.length > 0, `${rule.name}: the rule missed its violation fixture`);
@@ -50,6 +51,14 @@ export function assertRule(options: {
         red.map((file) => file.path).sort((a, b) => a.localeCompare(b)),
         `${rule.name}: the rule must report every violation fixture`,
     );
+
+    if (green.length > 0) {
+        assert.deepEqual(
+            describe(rule.check(green.map(parse))),
+            [],
+            `${rule.name}: the rule reported code that follows the convention`,
+        );
+    }
 
     const reported = rule.check(files);
     const baselined = new Set(rule.baseline);

@@ -47,6 +47,11 @@ function iconsOf(file: ParsedFile): Set<string> {
     return importedNames(file.script, LUCIDE);
 }
 
+/** True when a component ancestor sizes its own icons; a plain element does not. */
+function ownedByComponent(ancestors: Node[]): boolean {
+    return ancestors.some((ancestor) => /^[A-Z]/.test(tagOf(ancestor) ?? ''));
+}
+
 const iconLibrary: Rule = {
     name: 'icons/configured-icon-library',
     convention: ICONS,
@@ -110,7 +115,6 @@ const noIconSizingClasses: Rule = {
     convention: ICONS,
     baseline: [
         'resources/js/components/SidebarAccount.vue',
-        'resources/js/components/TriageDisclosure.vue',
         'resources/js/components/WorkspaceSwitcher.vue',
         'resources/js/pages/Dashboard.vue',
         'resources/js/pages/Projects/Index.vue',
@@ -120,9 +124,12 @@ const noIconSizingClasses: Rule = {
         const violations: Violation[] = [];
         for (const file of parsed) {
             const icons = iconsOf(file);
-            eachElement(file, (node) => {
+            eachElement(file, (node, ancestors) => {
                 const tag = tagOf(node);
                 if (!tag || !icons.has(tag)) {
+                    return;
+                }
+                if (!ownedByComponent(ancestors)) {
                     return;
                 }
                 const sizing = classTokens(node).filter((token) => SIZING.test(token));
@@ -168,7 +175,7 @@ const iconPropAsObject: Rule = {
     },
 };
 
-const RULES: Array<{ rule: Rule; red: SourceFile[] }> = [
+const RULES: Array<{ rule: Rule; red: SourceFile[]; green?: SourceFile[] }> = [
     {
         rule: iconLibrary,
         red: [
@@ -194,6 +201,20 @@ const RULES: Array<{ rule: Rule; red: SourceFile[] }> = [
                 path: 'red/IconSize.vue',
                 source: '<script setup lang="ts">\nimport { Search } from "@lucide/vue";\n</script>\n<template><DropdownMenuItem><Search class="size-4" /></DropdownMenuItem></template>',
             },
+            {
+                path: 'red/CommentedImport.vue',
+                source: '<script setup lang="ts">\nimport { Search, /* action icon */ Plus } from "@lucide/vue";\n</script>\n<template><Button><Plus class="size-4" /></Button></template>',
+            },
+        ],
+        green: [
+            {
+                path: 'green/StandaloneIcon.vue',
+                source: '<script setup lang="ts">\nimport { Search } from "@lucide/vue";\n</script>\n<template><div><Search class="size-4" /></div></template>',
+            },
+            {
+                path: 'green/ComponentIcon.vue',
+                source: '<script setup lang="ts">\nimport { Search } from "@lucide/vue";\n</script>\n<template><DropdownMenuItem><Search /></DropdownMenuItem></template>',
+            },
         ],
     },
     {
@@ -202,8 +223,8 @@ const RULES: Array<{ rule: Rule; red: SourceFile[] }> = [
     },
 ];
 
-for (const { rule, red } of RULES) {
+for (const { rule, red, green } of RULES) {
     void test(rule.name, () => {
-        assertRule({ rule, files: appFiles, red, parse });
+        assertRule({ rule, files: appFiles, red, green, parse });
     });
 }

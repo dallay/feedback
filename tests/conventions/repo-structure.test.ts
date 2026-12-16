@@ -40,9 +40,9 @@ function agentsyncTargets(root = ROOT): Target[] {
             current = undefined;
             continue;
         }
-        const pair = /^(source|destination|type)\s*=\s*"([^"]*)"/.exec(line);
+        const pair = /^(source|destination|type)\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(line);
         if (pair && current) {
-            current[pair[1]] = pair[2];
+            current[pair[1]] = pair[2] ?? pair[3] ?? '';
         }
     }
     return targets.filter((target) => target.source && target.destination && target.type);
@@ -51,12 +51,16 @@ function agentsyncTargets(root = ROOT): Target[] {
 const INSTRUCTIONS = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.github/copilot-instructions.md'];
 const SKILL_DIRS = ['.claude/skills', '.codex/skills', '.gemini/skills', '.opencode/skills'];
 
+/** The canonical source every destination must reflect: instructions from a file, skills from a directory. */
+const EXPECTED_SOURCE = new Map<string, string>([
+    ...INSTRUCTIONS.map((destination) => [destination, 'AGENTS.md'] as [string, string]),
+    ...SKILL_DIRS.map((destination) => [destination, 'skills'] as [string, string]),
+]);
+
 /** Instructions and skills reach the agents as symlinks, never as copies the next edit desynchronizes. */
 function agentsyncViolations(root = ROOT): string[] {
     const violations: string[] = [];
     const targets = agentsyncTargets(root);
-    const symlinked = (destination: string) =>
-        targets.some((target) => target.destination === destination && target.type === 'symlink');
 
     for (const target of targets) {
         if (target.destination.startsWith('.agents/')) {
@@ -77,9 +81,16 @@ function agentsyncViolations(root = ROOT): string[] {
         }
     }
 
-    for (const destination of [...INSTRUCTIONS, ...SKILL_DIRS]) {
-        if (!symlinked(destination)) {
+    for (const [destination, source] of EXPECTED_SOURCE) {
+        const target = targets.find(
+            (candidate) => candidate.destination === destination && candidate.type === 'symlink',
+        );
+        if (!target) {
             violations.push(message(AGENTS, `${AGENTSYNC} has no symlink target for ${destination}.`));
+            continue;
+        }
+        if (target.source !== source) {
+            violations.push(message(AGENTS, `${destination} links ${target.source}. It must link ${source}.`));
         }
     }
     return violations;
@@ -145,6 +156,26 @@ function remoteFontViolations(root = ROOT): string[] {
 
 const FIELDS = ['entryId', 'version', 'date', 'category'] as const;
 
+/** A YAML scalar: quotes removed, and a trailing comment that sits outside the quotes dropped. */
+function scalar(raw: string): string {
+    const characters = [...raw.trim()];
+    let kept = '';
+    let quote = '';
+    for (const [index, character] of characters.entries()) {
+        if (quote) {
+            if (character === quote) {
+                quote = '';
+            }
+        } else if (character === '"' || character === "'") {
+            quote = character;
+        } else if (character === '#' && (index === 0 || /\s/.test(characters[index - 1] ?? ''))) {
+            break;
+        }
+        kept += character;
+    }
+    return kept.trim().replace(/^["']|["']$/g, '');
+}
+
 function changelogEntry(root: string, path: string): Record<string, string> {
     const text = readFileSync(join(root, path), 'utf8');
     const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? '';
@@ -152,7 +183,7 @@ function changelogEntry(root: string, path: string): Record<string, string> {
     for (const line of block.split(/\r?\n/)) {
         const match = /^([A-Za-z]+):\s*(.*)$/.exec(line);
         if (match) {
-            entry[match[1]] = match[2].replace(/^["']|["']$/g, '');
+            entry[match[1]] = scalar(match[2]);
         }
     }
     return entry;
@@ -226,6 +257,35 @@ test('agent instructions and skills reach the agents as symlinks', () => {
         );
     });
 
+    const literal = config.replaceAll('"', "'");
+    withTree({ [AGENTSYNC]: literal }, (root) => {
+        const violations = agentsyncViolations(root);
+        assert.ok(
+            !violations.some((violation) => violation.includes('no symlink target for .claude/skills')),
+            `a TOML literal string still declares the skills target:\n${violations.join('\n')}`,
+        );
+    });
+
+    const wrongSource = [
+        '[agents.claude.targets.instructions]',
+        'source = "AGENTS.md"',
+        'destination = "CLAUDE.md"',
+        'type = "symlink"',
+        '',
+        '[agents.claude.targets.skills]',
+        'source = "commands"',
+        'destination = ".claude/skills"',
+        'type = "symlink"',
+        '',
+    ].join('\n');
+    withTree({ [AGENTSYNC]: wrongSource }, (root) => {
+        const violations = agentsyncViolations(root);
+        assert.ok(
+            violations.some((violation) => violation.includes('.claude/skills links commands')),
+            violations.join('\n'),
+        );
+    });
+
     assert.deepEqual(agentsyncViolations(), []);
 });
 
@@ -289,6 +349,22 @@ test('changelog entries match across locales', () => {
             assert.ok(
                 violations.some((violation) => violation.includes('only-english')),
                 violations.join('\n'),
+            );
+        },
+    );
+
+    withTree(
+        {
+            [`${CHANGELOG}/en/0-6-0.md`]:
+                '---\nlocale: en\nentryId: comments\nversion: 0.6.0\ndate: "2026-12-16" # release\ncategory: fix\n---\n',
+            [`${CHANGELOG}/es/0-6-0.md`]:
+                '---\nlocale: es\nentryId: comments\nversion: 0.6.0\ndate: "2026-12-16"\ncategory: fix\n---\n',
+        },
+        (root) => {
+            assert.deepEqual(
+                changelogViolations(root),
+                [],
+                'a trailing YAML comment does not change the value of a field',
             );
         },
     );

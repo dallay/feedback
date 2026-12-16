@@ -37,15 +37,18 @@ pre-commit:
                 - '*.{astro,css,js,json,ts}'
                 - '**/*.{astro,css,js,json,ts}'
         conventions:
-            run: node --test tests/conventions/
+            run: node --test tests/conventions/*.test.ts
             glob:
                 - 'resources/js/**/*.vue'
                 - 'tests/conventions/**/*.ts'
                 - 'scripts/check-feedback-boundaries.py'
                 - 'src/**/*.rs'
-                - 'database/migrations/*'
-                - 'landing/src/content/changelog/**/*.md'
+                - 'database/**/*'
+                - 'landing/src/**/*'
+                - 'landing/public/**/*'
+                - 'landing/astro.config.*'
                 - '.agents/**/*.md'
+                - '.agents/agentsync.toml'
                 - 'package.json'
                 - 'Cargo.toml'
                 - 'clippy.toml'
