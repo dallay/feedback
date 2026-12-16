@@ -7,6 +7,8 @@ and the Profile Tailors Spring Boot bounded contexts, not their JVM APIs.
 Keep the existing Rust binary and Laravel integration. Do not copy CQRS
 buses, split crates, or introduce a repository per table without a need.
 
+Consulta los [diagramas de los flujos de ingreso y entrega](feedback-flows.md) para seguir las rutas de ejecución.
+
 ## Before / after: queued reply delivery
 
 Before, the Laravel mailer service kept the consent and lease rules, called
