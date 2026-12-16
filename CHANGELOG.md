@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.15.0](https://github.com/dallay/feedback/compare/v0.14.0...v0.15.0) (2026-12-16)
+
+
+### Features
+
+* **workspaces:** give new invitees a personal workspace ([55e15ac](https://github.com/dallay/feedback/commit/55e15ac358bfac68d23c63f49bacc9fcb66fc255))
+* **workspaces:** manage membership and close empty workspaces safely ([daba897](https://github.com/dallay/feedback/commit/daba897f861ff8f55234052fb11e90d7982a7773))
+* **workspaces:** manage membership, recovery, and permanent deletion ([541944c](https://github.com/dallay/feedback/commit/541944cc12cb2631777d2ff8da3ebed7800ff86a))
+* **workspaces:** provision a personal space for new invitees ([308cad3](https://github.com/dallay/feedback/commit/308cad398d2d75e0d6d5d06432261d58bea36a1a))
+
+
+### Bug Fixes
+
+* **workspaces:** label settings inputs explicitly ([19fde06](https://github.com/dallay/feedback/commit/19fde062477486917c390d4de7e7e59487a08cf0))
+
+
+### Tests
+
+* **workspaces:** preserve least-privilege membership reads ([d63957e](https://github.com/dallay/feedback/commit/d63957eafba31b6cf6d59c7469bb03c592bba333))
+
+
+### Chores
+
+* **deploy:** promote Margindrop v0.14.0 ([77d8126](https://github.com/dallay/feedback/commit/77d81267ee4907d99d38fa529308a5b68cf6fa68))
+* **deploy:** promote Margindrop v0.14.0 ([07e2fb8](https://github.com/dallay/feedback/commit/07e2fb86fe396a91c07cbc5fbff777266c97fee7))
+
 ## [0.14.0](https://github.com/dallay/feedback/compare/v0.13.0...v0.14.0) (2026-12-16)
 
 
