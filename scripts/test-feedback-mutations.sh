@@ -16,8 +16,20 @@ if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
 fi
 
 start=$SECONDS
+# The original code must still build without any warning exceptions.
+CARGO_BUILD_WARNINGS=deny cargo test --locked --lib feedback::domain::
+
+# Constant-return mutants intentionally stop reading their parameters. Let those
+# mutations reach the tests without allowing other warnings or real type errors.
 result=0
-cargo mutants "${flags[@]}" || result=$?
+if [[ ${CARGO_ENCODED_RUSTFLAGS+x} ]]; then
+    separator=$'\x1f'
+    CARGO_BUILD_WARNINGS=deny CARGO_ENCODED_RUSTFLAGS="${CARGO_ENCODED_RUSTFLAGS:+${CARGO_ENCODED_RUSTFLAGS}${separator}}-Aunused_variables" \
+        cargo mutants "${flags[@]}" || result=$?
+else
+    CARGO_BUILD_WARNINGS=deny RUSTFLAGS="${RUSTFLAGS:+${RUSTFLAGS} }-Aunused_variables" \
+        cargo mutants "${flags[@]}" || result=$?
+fi
 python3 scripts/feedback-mutation-report.py "$result" "$((SECONDS - start))" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 # Survivors are deliberately advisory. Timeouts, baseline failures and tool errors remain visible failures.
 case "$result" in
