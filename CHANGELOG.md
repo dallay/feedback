@@ -1,5 +1,59 @@
 # Changelog
 
+## [0.14.0](https://github.com/dallay/feedback/compare/v0.13.0...v0.14.0) (2026-12-16)
+
+
+### Features
+
+* **dev:** seed local demo data ([edbb70a](https://github.com/dallay/feedback/commit/edbb70a08a016d0b50b07b7af158b0fbdd0e83dc))
+* **projects:** confirm high-impact configuration changes ([0e5fcbd](https://github.com/dallay/feedback/commit/0e5fcbdf05ce8ad98370d8e05c6abda9ecb71389))
+* **projects:** open details from table rows ([db57364](https://github.com/dallay/feedback/commit/db5736468c743edcd13e036f23d360968512213d))
+
+
+### Bug Fixes
+
+* address PR review findings and webhook E2E ([b4c1fad](https://github.com/dallay/feedback/commit/b4c1fad697a7cf17f61e88ba5f249cce0f8eebf6))
+* **architecture:** fail when required handlers are missing ([e1f1a02](https://github.com/dallay/feedback/commit/e1f1a023733f3e29c5df0f36cab7721079e48bc2))
+* **ci:** restrict upgrade probes to the disposable app ([3772892](https://github.com/dallay/feedback/commit/37728927436e7ebb1febaaf493ead0b36c4935b3))
+* **ci:** test mutations that leave parameters unused ([8796ff8](https://github.com/dallay/feedback/commit/8796ff826e9db51d9c36051ce856e9cf05e27f2d))
+* **ci:** test mutations that leave parameters unused ([c64f08e](https://github.com/dallay/feedback/commit/c64f08e92b9e8ecd1ff1849e5fb5449dc8fe263c))
+* **conventions:** clear the code scanning and Sonar findings ([9976392](https://github.com/dallay/feedback/commit/9976392900dc36157eb144a7429ea0b3fad5e52b))
+* **conventions:** detect remote font hosts without a regular expression ([b2aaa27](https://github.com/dallay/feedback/commit/b2aaa279bbbece255f1d397210c9df5ef13c3280))
+* **conventions:** keep the rules inside the scope their documents state ([c40e1f4](https://github.com/dallay/feedback/commit/c40e1f4f6012c0f2b0e88d36e6cfa4a51560332a))
+* **dev:** satisfy strict clippy for local seeder ([cec6886](https://github.com/dallay/feedback/commit/cec6886387b89d8b902b068d9ede042ea73c130b))
+* **seeder:** allow isolated PostgreSQL test databases ([da68cc1](https://github.com/dallay/feedback/commit/da68cc113a3d360aa0fc4e3c84e1fd8f9e8b4b35))
+
+
+### Documentation
+
+* **architecture:** add Feedback flow diagrams ([f168afb](https://github.com/dallay/feedback/commit/f168afb8f1d7b973f21ced2579dd229ef4b4c290))
+* **architecture:** add Feedback flow diagrams ([fe15c7c](https://github.com/dallay/feedback/commit/fe15c7c06c44ba6b348f8996204027f317bcf02e))
+* clarify opening interactive feedback diagrams ([31e30b4](https://github.com/dallay/feedback/commit/31e30b4ec21e95fd5dbd8f7ec1fac8eac985df78))
+* keep feedback diagrams static ([fef4bb5](https://github.com/dallay/feedback/commit/fef4bb54bef84d2d5476d2a3ff59d1ab944e7704))
+* **security:** add repository threat model ([867831a](https://github.com/dallay/feedback/commit/867831a8725cdd2aedd22b23e9b79ae335eb9581))
+
+
+### Code Refactoring
+
+* **webhooks:** enforce the application boundary ([39f39f5](https://github.com/dallay/feedback/commit/39f39f50dc5381ee77a9d67870fca007252a1995))
+
+
+### Tests
+
+* **architecture:** ignore non-code adapter mentions ([3d2d0db](https://github.com/dallay/feedback/commit/3d2d0db0c2bbeeaa2d6cc1884f279302139f4a09))
+* **ci:** pilot mutation testing for feedback business rules ([130e6b6](https://github.com/dallay/feedback/commit/130e6b6876cd82d79fbd06b8d1addcb7d471dc4c))
+* **conventions:** enforce documented UI and repository conventions ([aa4c6a8](https://github.com/dallay/feedback/commit/aa4c6a8051affb0af8d87e2a4c397b7838508662))
+* **deploy:** rehearse upgrades with existing workspaces ([034ccca](https://github.com/dallay/feedback/commit/034ccca01b322ed37a5149a32142469e915a182a))
+* **deploy:** rehearse upgrades with existing workspaces ([0ae81ed](https://github.com/dallay/feedback/commit/0ae81ed406ef730aef45ed3797a4d48bd9867202))
+
+
+### Chores
+
+* **conventions:** enforce documented rules with failing-fast checks ([b01d949](https://github.com/dallay/feedback/commit/b01d949b86945f1469ca136204276ec12fcac560))
+* **deploy:** promote Margindrop v0.13.0 ([2a8f36c](https://github.com/dallay/feedback/commit/2a8f36cbfac6291ed8794b7f3868d921d9a11eb9))
+* **deploy:** promote Margindrop v0.13.0 ([697b43f](https://github.com/dallay/feedback/commit/697b43f9633e3046e1f7e1413642e978671df7fe))
+* **guardrails:** deny panics in production Rust and widen the boundary check ([c2946ed](https://github.com/dallay/feedback/commit/c2946ed425316369cb3339e48271b9d094b44c28))
+
 ## [0.13.0](https://github.com/dallay/feedback/compare/v0.12.0...v0.13.0) (2026-12-15)
 
 
