@@ -39,6 +39,7 @@ pub(crate) trait ReplyDeliveryStore: Sync {
         reply_id: u64,
         workspace_id: Option<u64>,
     ) -> impl Future<Output = Result<Claim<Self::Lease>, Self::Error>> + Send;
+    fn can_send(&self, lease: &Self::Lease) -> impl Future<Output = Result<bool, Self::Error>> + Send;
     fn finalize(
         &self,
         lease: Self::Lease,
@@ -62,6 +63,9 @@ pub(crate) async fn deliver_reply<S: ReplyDeliveryStore>(
             subject,
             body,
         } => {
+            if !store.can_send(&lease).await? {
+                return Ok(ReplyDeliveryOutcome::Complete);
+            }
             let outcome = transport.send(&to, &subject, &body).await;
             store.finalize(lease, outcome).await?;
             Ok(ReplyDeliveryOutcome::Complete)
@@ -97,6 +101,10 @@ mod tests {
                 subject: "Reply".into(),
                 body: "Thank you".into(),
             })
+        }
+
+        async fn can_send(&self, _lease: &u64) -> Result<bool, Infallible> {
+            Ok(true)
         }
 
         async fn finalize(

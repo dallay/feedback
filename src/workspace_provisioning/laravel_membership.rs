@@ -64,6 +64,7 @@ fn memberships(user_id: u64) -> Builder {
             col("workspaces.name").alias("name"),
         ])
         .filter(col("workspace_memberships.user_id").eq(user_id))
+        .filter(col("workspaces.archived_at").is_null())
         .order_by(col("workspaces.name").asc())
         .order_by(col("workspaces.slug").asc())
 }

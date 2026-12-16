@@ -26,6 +26,11 @@ pub async fn show_login() -> Page {
 pub async fn login(auth: Auth<User>, Valid(form): Valid<Login>) -> laravel::Result<Redirect> {
     auth.attempt(&form.email, &form.password).await?;
 
+    if let Some(user) = auth.user().await?
+        && !super::workspace::has_active_membership(user.id).await?
+    {
+        return Ok(Redirect::to("/workspaces"));
+    }
     Ok(Redirect::to("/dashboard"))
 }
 

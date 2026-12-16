@@ -8,6 +8,7 @@ use serde_json::json;
 
 use crate::feedback::infrastructure::postgres_workspace;
 use crate::models::{ProjectWebhook, WebhookDelivery};
+use crate::services::workspace_activity;
 
 use super::application::{
     WebhookAddressFuture, WebhookAddressResolver, WebhookDeliveryOutcome, WebhookDeliveryService, WebhookRequest,
@@ -89,6 +90,9 @@ pub(crate) async fn pending_dispatches() -> laravel::Result<Vec<PendingDispatch>
 pub(crate) async fn reserve_dispatch(delivery_id: u64, workspace_id: u64) -> laravel::Result<Option<i64>> {
     let generation = laravel::now().timestamp().as_microsecond();
     postgres_workspace::transaction(workspace_id, async || {
+        if !workspace_activity::lock_active(workspace_id).await? {
+            return Ok(None);
+        }
         let changed = db::table("webhook_deliveries")
             .filter(col("id").eq(delivery_id) & col("workspace_id").eq(workspace_id))
             .filter(recoverable_dispatch())
@@ -203,13 +207,24 @@ pub(crate) async fn deliver(
             _ => WebhookDeliveryOutcome::Complete,
         });
     };
-    let result = send(service, *delivery, endpoint_url, secret_ciphertext).await;
+    let result = send(
+        service,
+        *delivery,
+        endpoint_url,
+        secret_ciphertext,
+        workspace_id,
+        started_at,
+    )
+    .await;
     finalize(delivery_id, workspace_id, started_at, result).await
 }
 
 async fn claim(delivery_id: u64, workspace_id: u64, dispatch_generation: Option<i64>) -> laravel::Result<Claim> {
     let lease_expired_before = laravel::now().minus(LEASE_EXPIRY_MINUTES.minutes()).timestamp();
     postgres_workspace::transaction_with_attempts(3, workspace_id, async || {
+        if !workspace_activity::lock_active(workspace_id).await? {
+            return Ok(Claim::Complete);
+        }
         let Some(mut delivery) = WebhookDelivery::query()
             .filter(WebhookDelivery::id.eq(delivery_id) & WebhookDelivery::workspace_id.eq(Some(workspace_id)))
             .lock_for_update()
@@ -293,6 +308,8 @@ async fn send(
     delivery: WebhookDelivery,
     endpoint_url: String,
     secret_ciphertext: String,
+    workspace_id: u64,
+    started_at: laravel::time::Timestamp,
 ) -> Result<u16, WebhookTransportError> {
     let endpoint = EndpointUrl::parse(&endpoint_url).ok_or(WebhookTransportError)?;
     let addresses = tokio::time::timeout(Duration::from_secs(5), service.resolver.resolve(endpoint.host()))
@@ -321,6 +338,21 @@ async fn send(
     })
     .to_string();
     let signature = super::application::sign_request(&secret, &timestamp, &body).map_err(|_| WebhookTransportError)?;
+    let eligible = postgres_workspace::transaction(workspace_id, async || {
+        Ok(workspace_activity::is_active(workspace_id).await?
+            && WebhookDelivery::first_where(
+                WebhookDelivery::id.eq(delivery.id) & WebhookDelivery::workspace_id.eq(Some(workspace_id)),
+            )
+            .await?
+            .is_some_and(|current| {
+                current.delivery_status == "queued" && current.delivery_started_at == Some(started_at)
+            }))
+    })
+    .await
+    .map_err(|_| WebhookTransportError)?;
+    if !eligible {
+        return Err(WebhookTransportError);
+    }
     service
         .transport
         .send(WebhookRequest {

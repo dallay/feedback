@@ -1,4 +1,5 @@
 pub(crate) mod widget_scope;
+pub(crate) mod workspace_activity;
 pub(crate) mod workspaces;
 
 pub use crate::feedback::application::deliver_reply::{

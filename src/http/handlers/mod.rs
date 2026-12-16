@@ -9,3 +9,4 @@ pub mod webhooks;
 pub mod welcome;
 pub mod widget;
 pub(crate) mod workspace;
+pub(crate) mod workspace_lifecycle;

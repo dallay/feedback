@@ -18,7 +18,10 @@ defineProps<{
 <template>
     <AppLayout :title="t('workspaces.title')" :description="t('workspaces.description')">
         <div class="mx-auto grid min-w-0 w-full max-w-5xl gap-4">
-            <div v-if="navigation?.canCreate || canManageBeta" class="flex flex-wrap gap-2">
+            <div class="flex flex-wrap gap-2">
+                <Button as-child variant="outline" class="min-h-11">
+                    <Link href="/workspaces/archived">{{ t('workspaceLifecycle.archived') }}</Link>
+                </Button>
                 <Button v-if="navigation?.canCreate" as-child class="min-h-11">
                     <Link href="/workspaces/new">{{ t('workspaces.create') }}</Link>
                 </Button>
@@ -43,6 +46,9 @@ defineProps<{
                         <span class="min-w-0 wrap-anywhere">{{ workspace.name }}</span>
                         <ArrowUpRight aria-hidden="true" class="size-3.5 shrink-0 text-muted-foreground" />
                     </Link>
+                    <Button as-child size="sm" variant="outline" class="min-h-11">
+                        <Link :href="`/w/${workspace.slug}/settings`">{{ t('workspaceLifecycle.settings') }}</Link>
+                    </Button>
                     <Button
                         v-if="invitationWorkspaces?.includes(workspace.slug)"
                         as-child

@@ -1,6 +1,8 @@
 use laravel::db::{self, Builder, Driver, FromRow, col};
 use laravel::http::Request;
 
+use super::workspace_activity;
+
 /// The public project ID is a locator; only the project's exact saved origin can open this scope.
 #[derive(Clone, FromRow)]
 pub(crate) struct WidgetScope {
@@ -13,7 +15,8 @@ impl WidgetScope {
     fn query() -> Builder {
         db::table("project_origins")
             .join("projects", col("project_origins.project_id").eq(col("projects.id")))
-            .filter(col("projects.workspace_id").is_not_null())
+            .join("workspaces", col("projects.workspace_id").eq(col("workspaces.id")))
+            .filter(col("workspaces.archived_at").is_null())
             .select([
                 col("projects.workspace_id").alias("workspace_id"),
                 col("projects.id").alias("project_id"),
@@ -42,6 +45,9 @@ impl WidgetScope {
 
     /// Recheck the authorized mapping inside the write transaction.
     pub(crate) async fn lock(&self, origin: &str) -> laravel::Result<()> {
+        if !workspace_activity::lock_active(self.workspace_id).await? {
+            return Err(laravel::abort(403));
+        }
         Self::query()
             .filter(col("projects.id").eq(self.project_id))
             .filter(col("projects.workspace_id").eq(self.workspace_id))

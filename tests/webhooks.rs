@@ -757,3 +757,53 @@ async fn feedback_status_change_rolls_back_when_webhook_event_cannot_be_persiste
 
     Ok(())
 }
+
+#[laravel::test]
+async fn webhook_delivery_skips_archived_workspace(app: Application) -> laravel::Result<()> {
+    let project = app::testing::legacy_project().await?;
+    let workspace_id = project.workspace_id.expect("legacy project has a workspace");
+    create!(ProjectOrigin {
+        project_id: project.id,
+        origin: ALLOWED_ORIGIN,
+    })
+    .await?;
+    let secret_ciphertext = laravel::crypt::encrypt_string("whsec_test")?;
+    create!(ProjectWebhook {
+        workspace_id: Some(workspace_id),
+        project_id: project.id,
+        endpoint_url: WEBHOOK_URL,
+        secret_ciphertext: &secret_ciphertext,
+        active: true,
+    })
+    .await?;
+    let queue = laravel::queue::fake();
+    app.post(format!("/api/feedback/{}", project.id))
+        .header("origin", ALLOWED_ORIGIN)
+        .json(json!({ "message": "Retry this delivery.", "category": "bug" }))
+        .await
+        .assert_created();
+    queue.assert_pushed::<app::jobs::SendWebhookDelivery>();
+    let delivery_id = db::table("webhook_deliveries")
+        .filter(col("project_id").eq(project.id))
+        .value::<u64>("id")
+        .await?
+        .expect("queued webhook delivery exists");
+    let transport = Arc::new(RecordingWebhookTransport::with_statuses([500, 503, 408]));
+    let service = app.swap(WebhookDeliveryService::new(
+        transport.clone(),
+        Arc::new(StaticWebhookResolver(vec![SocketAddr::new(
+            IpAddr::V4(Ipv4Addr::new(8, 8, 8, 8)),
+            443,
+        )])),
+    ));
+
+    db::default_connection()?
+        .query("UPDATE workspaces SET archived_at = 100 WHERE slug = 'legacy'")
+        .statement()
+        .await?;
+    service.deliver(delivery_id, Some(workspace_id)).await?;
+    assert!(transport.requests.lock().unwrap().is_empty());
+    app.assert_database_has("webhook_deliveries", json!({ "id": delivery_id, "attempts": 0 }))
+        .await;
+    Ok(())
+}
