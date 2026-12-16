@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
 import { expect, test } from './owner-auth.js';
 
 const appUrl = process.env.APP_URL ?? 'http://127.0.0.1:8000';
@@ -36,10 +35,6 @@ for (const viewport of [
 ]) {
     test(`roomy composer stays keyboard reachable at ${viewport.width}px`, async ({ page }) => {
         await page.setViewportSize(viewport);
-        await page.route(
-            (url) => url.origin === allowedOrigin,
-            (route) => route.fulfill({ path: fileURLToPath(new URL('./host/index.html', import.meta.url)) }),
-        );
         let defaultHeight;
         for (const composer of [undefined, 'roomy']) {
             await page.goto(hostUrl(allowedOrigin, projectId, { composer }));
