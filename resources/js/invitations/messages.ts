@@ -1,4 +1,5 @@
 export const invitationMessages = {
+    destination: { en: 'Destination workspace', es: 'Espacio de destino' },
     acceptTitle: { en: 'Join a workspace', es: 'Únete a un espacio' },
     acceptDescription: {
         en: 'Accept the invitation to join your team on Margindrop.',

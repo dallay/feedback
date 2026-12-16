@@ -87,7 +87,9 @@ jobs:
               run: cargo fmt --all -- --check
 
             - name: Check feedback architecture boundary
-              run: python3 scripts/check-feedback-boundaries.py
+              run: |
+                  python3 scripts/check-feedback-boundaries.py --self-test
+                  python3 scripts/check-feedback-boundaries.py
 
             - name: Install cargo-audit
               uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2
@@ -255,6 +257,18 @@ jobs:
 
             - name: Smoke-test production image
               run: bash scripts/container-smoke.sh feedback:ci
+
+            - name: Rehearse production upgrade with existing tenants
+              shell: bash
+              env:
+                  BASE_COMMIT: ${{ github.event.pull_request.base.sha || github.event.before }}
+              run: |
+                  set -euo pipefail
+                  [[ "$BASE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+                  if ! git cat-file -e "$BASE_COMMIT^{commit}" 2>/dev/null; then
+                    git fetch --no-tags --depth=1 origin "$BASE_COMMIT"
+                  fi
+                  bash scripts/test-container-upgrade.sh feedback:ci "$BASE_COMMIT"
 
     upload-coverage:
         name: Upload coverage to Codecov

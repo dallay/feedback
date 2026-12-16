@@ -1,7 +1,9 @@
 <script lang="ts" setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import { Link, router, useForm } from '@inertiajs/vue3';
+import { Link, router, useForm, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
+import TriageDisclosure from '@/components/TriageDisclosure.vue';
+import { triageHref, triageReturn } from '@/lib/triage-navigation';
 import { Badge, type BadgeVariants } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -27,6 +29,7 @@ import { useWorkspacePath } from '@/workspaces/paths';
 import { registerTools, type ToolRegistration, type WebMCPTool } from '@/webmcp/register-tools';
 
 const workspacePath = useWorkspacePath();
+const page = usePage();
 
 const props = defineProps<{
     projectName: string;
@@ -41,6 +44,25 @@ const props = defineProps<{
     replySubject: string | null;
     replies: FeedbackReply[];
 }>();
+
+const returnToInbox = computed(() =>
+    triageReturn(page.url, workspacePath(`/projects/${props.feedback.project_id}`), workspacePath('/dashboard')),
+);
+
+function relatedReportHref(feedbackId: number): string {
+    return triageHref(
+        workspacePath(`/projects/${props.feedback.project_id}/feedback/${feedbackId}`),
+        returnToInbox.value.href,
+        returnToInbox.value.dashboard,
+    );
+}
+
+const expandContext = ref(false);
+let desktopLayout: MediaQueryList | undefined;
+
+function syncContext(): void {
+    expandContext.value = desktopLayout?.matches ?? false;
+}
 
 interface RelatedFeedback {
     id: number;
@@ -488,10 +510,14 @@ function categoryLabel(category: FeedbackCategory | null): string {
 }
 
 onMounted(() => {
+    desktopLayout = window.matchMedia('(min-width: 80rem)');
+    syncContext();
+    desktopLayout.addEventListener('change', syncContext);
     webMcpRegistration = registerTools(feedbackTools);
 });
 
 onUnmounted(() => {
+    desktopLayout?.removeEventListener('change', syncContext);
     webMcpRegistration?.dispose();
 });
 </script>
@@ -503,302 +529,312 @@ onUnmounted(() => {
     >
         <div class="flex flex-col gap-6">
             <Button as-child class="w-fit px-0" variant="ghost">
-                <Link :href="workspacePath(`/projects/${props.feedback.project_id}`)"
-                    >{{ t('feedback.backToProject') }}
+                <Link :href="returnToInbox.href"
+                    >{{ t(returnToInbox.dashboard ? 'feedback.backToInbox' : 'feedback.backToProject') }}
                 </Link>
             </Button>
 
-            <Card data-tour="feedback-detail">
-                <CardHeader class="gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div class="flex flex-col gap-1">
-                        <CardTitle class="break-all">{{ props.feedback.email || t('feedback.anonymous') }} </CardTitle>
-                        <CardDescription class="wrap-anywhere">
-                            {{ t('feedback.duplicateReport') }} #{{ props.feedback.id }} · {{ props.projectName }}
-                            ·
-                            {{ formatDate(props.feedback.created_at) }}
-                        </CardDescription>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-2">
-                        <Badge variant="outline">{{ categoryLabel(props.feedback.category) }}</Badge>
-                        <Badge :variant="statusVariant(props.feedback.status)"
-                            >{{ statusLabel(props.feedback.status) }}
-                        </Badge>
-                    </div>
-                </CardHeader>
-                <CardContent>
-                    <p class="whitespace-pre-wrap break-words leading-6">{{ props.feedback.message }}</p>
-                </CardContent>
-                <CardFooter class="flex flex-wrap items-center justify-between gap-3">
-                    <ToggleGroup
-                        :aria-label="`${t('feedback.statusFor')} ${props.feedback.id}`"
-                        :model-value="props.feedback.status"
-                        size="sm"
-                        type="single"
-                        variant="outline"
-                        @update:model-value="updateStatus"
-                    >
-                        <ToggleGroupItem :value="FEEDBACK_STATUS.New">{{ t('status.new') }}</ToggleGroupItem>
-                        <ToggleGroupItem :value="FEEDBACK_STATUS.InProgress"
-                            >{{ t('status.inProgress') }}
-                        </ToggleGroupItem>
-                        <ToggleGroupItem :value="FEEDBACK_STATUS.Resolved">{{ t('status.resolved') }} </ToggleGroupItem>
-                    </ToggleGroup>
-                </CardFooter>
-            </Card>
-
-            <Card v-if="props.reproductionContext">
-                <CardHeader>
-                    <CardTitle>{{ t('feedback.reproductionContext') }}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <dl class="grid gap-4 text-sm sm:grid-cols-2">
-                        <div>
-                            <dt class="font-medium">{{ t('feedback.reproductionPagePath') }}</dt>
-                            <dd v-if="props.reproductionContext.page_path" class="break-all">
-                                {{ props.reproductionContext.page_path }}
-                            </dd>
-                            <dd v-else>{{ t('feedback.reproductionPathOmitted') }}</dd>
-                        </div>
-                        <div v-if="props.reproductionContext.app_version">
-                            <dt class="font-medium">{{ t('feedback.reproductionAppVersion') }}</dt>
-                            <dd class="break-all">{{ props.reproductionContext.app_version }}</dd>
-                        </div>
-                        <div v-if="props.reproductionContext.viewport">
-                            <dt class="font-medium">{{ t('feedback.reproductionViewport') }}</dt>
-                            <dd>
-                                {{ props.reproductionContext.viewport.width }} ×
-                                {{ props.reproductionContext.viewport.height }} px
-                            </dd>
-                        </div>
-                    </dl>
-                </CardContent>
-            </Card>
-
-            <Card>
-                <CardHeader>
-                    <CardTitle>{{ t('feedback.duplicateGroup') }}</CardTitle>
-                    <CardDescription>{{ t('feedback.duplicateCount') }}: {{ props.duplicateCount }} </CardDescription>
-                </CardHeader>
-                <CardContent class="flex flex-col gap-5">
-                    <p v-if="props.relatedFeedback.length === 0" class="text-sm text-muted-foreground">
-                        {{ t('feedback.duplicateEmpty') }}
-                    </p>
-                    <ol v-else class="flex flex-col gap-3">
-                        <li
-                            v-for="related in props.relatedFeedback"
-                            :key="related.id"
-                            class="flex flex-col gap-2 rounded-lg border p-4"
-                        >
-                            <div class="flex flex-wrap items-center justify-between gap-2">
-                                <Link
-                                    :href="
-                                        workspacePath(`/projects/${props.feedback.project_id}/feedback/${related.id}`)
-                                    "
-                                    class="font-medium text-primary underline underline-offset-4"
-                                >
-                                    {{ t('feedback.duplicateReport') }} #{{ related.id }}
-                                </Link>
-                                <div class="flex items-center gap-2">
-                                    <Badge :variant="statusVariant(related.status)"
-                                        >{{ statusLabel(related.status) }}
-                                    </Badge>
-                                    <time :datetime="related.created_at" class="text-sm text-muted-foreground">
-                                        {{ formatDate(related.created_at) }}
-                                    </time>
-                                </div>
+            <div class="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,0.65fr)]">
+                <div class="flex min-w-0 flex-col gap-4">
+                    <Card data-tour="feedback-detail" size="sm">
+                        <CardHeader class="gap-3 sm:flex-row sm:items-start sm:justify-between">
+                            <div class="flex flex-col gap-1">
+                                <CardTitle class="break-all"
+                                    >{{ props.feedback.email || t('feedback.anonymous') }}
+                                </CardTitle>
+                                <CardDescription class="wrap-anywhere">
+                                    {{ t('feedback.duplicateReport') }} #{{ props.feedback.id }} ·
+                                    {{ props.projectName }}
+                                    ·
+                                    {{ formatDate(props.feedback.created_at) }}
+                                </CardDescription>
                             </div>
-                            <p class="whitespace-pre-wrap break-words text-sm leading-6">{{ related.message }}</p>
-                            <Button
-                                v-if="isCanonicalFeedback"
-                                class="w-fit"
-                                type="button"
-                                variant="ghost"
-                                @click="unlinkDuplicate(related.id)"
+                            <div class="flex flex-wrap items-center gap-2">
+                                <Badge variant="outline">{{ categoryLabel(props.feedback.category) }}</Badge>
+                                <Badge :variant="statusVariant(props.feedback.status)"
+                                    >{{ statusLabel(props.feedback.status) }}
+                                </Badge>
+                            </div>
+                        </CardHeader>
+                        <CardContent>
+                            <p class="whitespace-pre-wrap wrap-anywhere leading-6">{{ props.feedback.message }}</p>
+                        </CardContent>
+                        <CardFooter class="flex flex-wrap items-center justify-between gap-3">
+                            <ToggleGroup
+                                :aria-label="`${t('feedback.statusFor')} ${props.feedback.id}`"
+                                :model-value="props.feedback.status"
+                                size="sm"
+                                type="single"
+                                variant="outline"
+                                @update:model-value="updateStatus"
                             >
-                                {{ t('feedback.unlinkDuplicate') }}
-                            </Button>
-                        </li>
-                    </ol>
+                                <ToggleGroupItem :value="FEEDBACK_STATUS.New">{{ t('status.new') }}</ToggleGroupItem>
+                                <ToggleGroupItem :value="FEEDBACK_STATUS.InProgress"
+                                    >{{ t('status.inProgress') }}
+                                </ToggleGroupItem>
+                                <ToggleGroupItem :value="FEEDBACK_STATUS.Resolved"
+                                    >{{ t('status.resolved') }}
+                                </ToggleGroupItem>
+                            </ToggleGroup>
+                        </CardFooter>
+                    </Card>
 
-                    <form v-if="isCanonicalFeedback" class="flex flex-col gap-4" @submit.prevent="linkDuplicate()">
-                        <FieldGroup>
-                            <Field :data-invalid="duplicateForm.errors.related_feedback_id ? 'true' : undefined">
-                                <FieldLabel for="related-feedback-id">{{ t('feedback.duplicateIdLabel') }} </FieldLabel>
-                                <Input
-                                    id="related-feedback-id"
-                                    v-model="duplicateForm.related_feedback_id"
-                                    :aria-describedby="
-                                        duplicateForm.errors.related_feedback_id
-                                            ? 'related-feedback-id-error'
-                                            : undefined
-                                    "
-                                    :aria-invalid="Boolean(duplicateForm.errors.related_feedback_id)"
-                                    :aria-label="t('feedback.duplicateIdLabel')"
-                                    min="1"
-                                    required
-                                    type="number"
-                                />
-                                <FieldError
-                                    v-if="duplicateForm.errors.related_feedback_id"
-                                    id="related-feedback-id-error"
-                                >
-                                    {{ duplicateForm.errors.related_feedback_id }}
-                                </FieldError>
-                            </Field>
-                        </FieldGroup>
-                        <Button :disabled="duplicateForm.processing" type="submit" variant="outline">
-                            {{ t('feedback.linkDuplicate') }}
-                        </Button>
-                    </form>
+                    <Card v-if="props.canReply || props.replies.length > 0" size="sm">
+                        <CardHeader>
+                            <CardTitle id="feedback-reply-title">{{ t('feedback.replyTitle') }}</CardTitle>
+                            <CardDescription v-if="props.canReply"
+                                >{{ t('feedback.replyDescription') }}
+                            </CardDescription>
+                            <CardDescription v-else>{{ t('feedback.replyUnavailable') }}</CardDescription>
+                        </CardHeader>
+                        <CardContent class="flex flex-col gap-5">
+                            <form
+                                v-if="props.canReply"
+                                :action="replyUrl"
+                                aria-labelledby="feedback-reply-title"
+                                class="flex flex-col gap-4"
+                                method="post"
+                                @submit.prevent="previewReply"
+                            >
+                                <FieldGroup>
+                                    <Field :data-invalid="replyBodyError ? 'true' : undefined">
+                                        <FieldLabel for="feedback-reply-body">{{ t('feedback.replyBody') }}</FieldLabel>
+                                        <Textarea
+                                            id="feedback-reply-body"
+                                            v-model="replyForm.body"
+                                            :aria-describedby="replyBodyError ? 'feedback-reply-body-error' : undefined"
+                                            :aria-invalid="Boolean(replyBodyError)"
+                                            :aria-label="t('feedback.replyBody')"
+                                            :placeholder="t('feedback.replyBodyPlaceholder')"
+                                            maxlength="2000"
+                                            name="body"
+                                            required
+                                            @update:model-value="clearReplyPreview"
+                                        />
+                                        <FieldError v-if="replyBodyError" id="feedback-reply-body-error" role="alert">
+                                            {{ replyBodyError }}
+                                        </FieldError>
+                                    </Field>
+                                </FieldGroup>
+                                <input :value="replyForm.idempotency_key" name="idempotency_key" type="hidden" />
+                                <Button :disabled="replyForm.processing" type="submit" variant="outline">
+                                    {{ t('feedback.replyPreviewAction') }}
+                                </Button>
+                            </form>
 
-                    <p v-else class="text-sm text-muted-foreground">
-                        {{ t('feedback.duplicateMember') }}
-                        <Link
-                            :href="
-                                workspacePath(
-                                    `/projects/${props.feedback.project_id}/feedback/${props.canonicalFeedbackId}`,
-                                )
-                            "
-                            class="text-primary underline underline-offset-4"
-                        >
-                            {{ t('feedback.viewCanonical') }} #{{ props.canonicalFeedbackId }}
-                        </Link>
-                    </p>
-                </CardContent>
-            </Card>
+                            <output v-if="replyStatusMessage" aria-live="polite" class="text-sm">
+                                {{ replyStatusMessage }}
+                            </output>
 
-            <Card v-if="props.canReply || props.replies.length > 0">
-                <CardHeader>
-                    <CardTitle id="feedback-reply-title">{{ t('feedback.replyTitle') }}</CardTitle>
-                    <CardDescription v-if="props.canReply">{{ t('feedback.replyDescription') }} </CardDescription>
-                    <CardDescription v-else>{{ t('feedback.replyUnavailable') }}</CardDescription>
-                </CardHeader>
-                <CardContent class="flex flex-col gap-5">
-                    <form
-                        v-if="props.canReply"
-                        :action="replyUrl"
-                        aria-labelledby="feedback-reply-title"
-                        class="flex flex-col gap-4"
-                        method="post"
-                        @submit.prevent="previewReply"
+                            <section
+                                v-if="replyPreview !== null && props.replySubject"
+                                aria-labelledby="feedback-reply-preview-title"
+                                class="flex flex-col gap-4 rounded-lg border p-4"
+                            >
+                                <h3 id="feedback-reply-preview-title" class="font-medium">
+                                    {{ t('feedback.replyPreviewTitle') }}
+                                </h3>
+                                <dl class="flex flex-col gap-2 text-sm">
+                                    <div class="flex flex-col gap-1 sm:flex-row sm:gap-2">
+                                        <dt class="font-medium">{{ t('feedback.replyTo') }}</dt>
+                                        <dd class="break-all">{{ props.feedback.email }}</dd>
+                                    </div>
+                                    <div class="flex flex-col gap-1 sm:flex-row sm:gap-2">
+                                        <dt class="font-medium">{{ t('feedback.replySubject') }}</dt>
+                                        <dd>{{ props.replySubject }}</dd>
+                                    </div>
+                                </dl>
+                                <p class="whitespace-pre-wrap wrap-anywhere leading-6">{{ replyPreview }}</p>
+                                <Button :disabled="replyForm.processing" type="button" @click="sendReply">
+                                    {{ replyForm.processing ? t('feedback.replySending') : t('feedback.replySend') }}
+                                </Button>
+                            </section>
+
+                            <section v-if="props.replies.length > 0" aria-labelledby="feedback-reply-history-title">
+                                <h3 id="feedback-reply-history-title" class="mb-3 font-medium">
+                                    {{ t('feedback.replyHistory') }}
+                                </h3>
+                                <ol class="flex flex-col gap-4">
+                                    <li
+                                        v-for="reply in props.replies"
+                                        :key="reply.id"
+                                        class="flex flex-col gap-2 rounded-lg border p-4"
+                                    >
+                                        <div class="flex flex-wrap items-center justify-between gap-2">
+                                            <Badge :variant="replyStatusVariant(reply.status)">
+                                                {{ t(replyStatusKeys[reply.status]) }}
+                                            </Badge>
+                                            <time :datetime="reply.created_at" class="text-sm text-muted-foreground">
+                                                {{ formatDate(reply.created_at) }}
+                                            </time>
+                                        </div>
+                                        <p class="break-all text-sm">
+                                            {{ t('feedback.replyTo') }}: {{ reply.to_email }}
+                                        </p>
+                                        <p class="text-sm font-medium">{{ reply.subject }}</p>
+                                        <p class="whitespace-pre-wrap wrap-anywhere leading-6">{{ reply.body }}</p>
+                                        <p v-if="reply.failure_detail" class="text-sm text-destructive">
+                                            {{ reply.failure_detail }}
+                                        </p>
+                                    </li>
+                                </ol>
+                            </section>
+                        </CardContent>
+                    </Card>
+
+                    <Card size="sm">
+                        <CardHeader>
+                            <CardTitle>{{ t('feedback.addPrivateNote') }}</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <form class="flex flex-col gap-4" @submit.prevent="addNote()">
+                                <FieldGroup>
+                                    <Field :data-invalid="noteForm.errors.body ? 'true' : undefined">
+                                        <FieldLabel for="private-note">{{ t('feedback.noteLabel') }}</FieldLabel>
+                                        <Textarea
+                                            id="private-note"
+                                            v-model="noteForm.body"
+                                            :aria-invalid="Boolean(noteForm.errors.body)"
+                                            :aria-label="t('feedback.noteLabel')"
+                                            maxlength="2000"
+                                            required
+                                        />
+                                        <FieldError v-if="noteForm.errors.body">{{ noteForm.errors.body }}</FieldError>
+                                    </Field>
+                                </FieldGroup>
+                                <Button :disabled="noteForm.processing" type="submit">
+                                    {{ t('feedback.saveNote') }}
+                                </Button>
+                            </form>
+                        </CardContent>
+                    </Card>
+                </div>
+                <aside
+                    :aria-label="t('feedback.reportContext')"
+                    class="flex min-w-0 flex-col gap-3 xl:col-start-2 xl:row-span-2 xl:row-start-1"
+                >
+                    <TriageDisclosure
+                        :title="t('feedback.reproductionContext')"
+                        :expanded="expandContext"
+                        v-if="props.reproductionContext"
                     >
-                        <FieldGroup>
-                            <Field :data-invalid="replyBodyError ? 'true' : undefined">
-                                <FieldLabel for="feedback-reply-body">{{ t('feedback.replyBody') }}</FieldLabel>
-                                <Textarea
-                                    id="feedback-reply-body"
-                                    v-model="replyForm.body"
-                                    :aria-describedby="replyBodyError ? 'feedback-reply-body-error' : undefined"
-                                    :aria-invalid="Boolean(replyBodyError)"
-                                    :aria-label="t('feedback.replyBody')"
-                                    :placeholder="t('feedback.replyBodyPlaceholder')"
-                                    maxlength="2000"
-                                    name="body"
-                                    required
-                                    @update:model-value="clearReplyPreview"
-                                />
-                                <FieldError v-if="replyBodyError" id="feedback-reply-body-error" role="alert">
-                                    {{ replyBodyError }}
-                                </FieldError>
-                            </Field>
-                        </FieldGroup>
-                        <input :value="replyForm.idempotency_key" name="idempotency_key" type="hidden" />
-                        <Button :disabled="replyForm.processing" type="submit" variant="outline">
-                            {{ t('feedback.replyPreviewAction') }}
-                        </Button>
-                    </form>
-
-                    <output v-if="replyStatusMessage" aria-live="polite" class="text-sm">
-                        {{ replyStatusMessage }}
-                    </output>
-
-                    <section
-                        v-if="replyPreview !== null && props.replySubject"
-                        aria-labelledby="feedback-reply-preview-title"
-                        class="flex flex-col gap-4 rounded-lg border p-4"
-                    >
-                        <h3 id="feedback-reply-preview-title" class="font-medium">
-                            {{ t('feedback.replyPreviewTitle') }}
-                        </h3>
-                        <dl class="flex flex-col gap-2 text-sm">
-                            <div class="flex flex-col gap-1 sm:flex-row sm:gap-2">
-                                <dt class="font-medium">{{ t('feedback.replyTo') }}</dt>
-                                <dd class="break-all">{{ props.feedback.email }}</dd>
+                        <dl class="grid gap-4 text-sm">
+                            <div>
+                                <dt class="font-medium">{{ t('feedback.reproductionPagePath') }}</dt>
+                                <dd v-if="props.reproductionContext.page_path" class="break-all">
+                                    {{ props.reproductionContext.page_path }}
+                                </dd>
+                                <dd v-else>{{ t('feedback.reproductionPathOmitted') }}</dd>
                             </div>
-                            <div class="flex flex-col gap-1 sm:flex-row sm:gap-2">
-                                <dt class="font-medium">{{ t('feedback.replySubject') }}</dt>
-                                <dd>{{ props.replySubject }}</dd>
+                            <div v-if="props.reproductionContext.app_version">
+                                <dt class="font-medium">{{ t('feedback.reproductionAppVersion') }}</dt>
+                                <dd class="break-all">{{ props.reproductionContext.app_version }}</dd>
+                            </div>
+                            <div v-if="props.reproductionContext.viewport">
+                                <dt class="font-medium">{{ t('feedback.reproductionViewport') }}</dt>
+                                <dd>
+                                    {{ props.reproductionContext.viewport.width }} ×
+                                    {{ props.reproductionContext.viewport.height }} px
+                                </dd>
                             </div>
                         </dl>
-                        <p class="whitespace-pre-wrap break-words leading-6">{{ replyPreview }}</p>
-                        <Button :disabled="replyForm.processing" type="button" @click="sendReply">
-                            {{ replyForm.processing ? t('feedback.replySending') : t('feedback.replySend') }}
-                        </Button>
-                    </section>
+                    </TriageDisclosure>
+                    <TriageDisclosure
+                        :title="t('feedback.duplicateGroup')"
+                        :expanded="expandContext"
+                        :description="`${t('feedback.duplicateCount')}: ${props.duplicateCount}`"
+                        ><div class="flex flex-col gap-3">
+                            <p v-if="props.relatedFeedback.length === 0" class="text-sm text-muted-foreground">
+                                {{ t('feedback.duplicateEmpty') }}
+                            </p>
+                            <ol v-else class="flex flex-col gap-3">
+                                <li
+                                    v-for="related in props.relatedFeedback"
+                                    :key="related.id"
+                                    class="flex flex-col gap-2 rounded-lg border p-4"
+                                >
+                                    <div class="flex flex-wrap items-center justify-between gap-2">
+                                        <Link
+                                            :href="relatedReportHref(related.id)"
+                                            class="font-medium text-primary underline underline-offset-4"
+                                        >
+                                            {{ t('feedback.duplicateReport') }} #{{ related.id }}
+                                        </Link>
+                                        <div class="flex items-center gap-2">
+                                            <Badge :variant="statusVariant(related.status)"
+                                                >{{ statusLabel(related.status) }}
+                                            </Badge>
+                                            <time :datetime="related.created_at" class="text-sm text-muted-foreground">
+                                                {{ formatDate(related.created_at) }}
+                                            </time>
+                                        </div>
+                                    </div>
+                                    <p class="whitespace-pre-wrap break-words text-sm leading-6">
+                                        {{ related.message }}
+                                    </p>
+                                    <Button
+                                        v-if="isCanonicalFeedback"
+                                        class="w-fit"
+                                        type="button"
+                                        variant="ghost"
+                                        @click="unlinkDuplicate(related.id)"
+                                    >
+                                        {{ t('feedback.unlinkDuplicate') }}
+                                    </Button>
+                                </li>
+                            </ol>
 
-                    <section v-if="props.replies.length > 0" aria-labelledby="feedback-reply-history-title">
-                        <h3 id="feedback-reply-history-title" class="mb-3 font-medium">
-                            {{ t('feedback.replyHistory') }}
-                        </h3>
-                        <ol class="flex flex-col gap-4">
-                            <li
-                                v-for="reply in props.replies"
-                                :key="reply.id"
-                                class="flex flex-col gap-2 rounded-lg border p-4"
+                            <form
+                                v-if="isCanonicalFeedback"
+                                class="flex flex-col gap-4"
+                                @submit.prevent="linkDuplicate()"
                             >
-                                <div class="flex flex-wrap items-center justify-between gap-2">
-                                    <Badge :variant="replyStatusVariant(reply.status)">
-                                        {{ t(replyStatusKeys[reply.status]) }}
-                                    </Badge>
-                                    <time :datetime="reply.created_at" class="text-sm text-muted-foreground">
-                                        {{ formatDate(reply.created_at) }}
-                                    </time>
-                                </div>
-                                <p class="break-all text-sm">{{ t('feedback.replyTo') }}: {{ reply.to_email }}</p>
-                                <p class="text-sm font-medium">{{ reply.subject }}</p>
-                                <p class="whitespace-pre-wrap break-words leading-6">{{ reply.body }}</p>
-                                <p v-if="reply.failure_detail" class="text-sm text-destructive">
-                                    {{ reply.failure_detail }}
-                                </p>
-                            </li>
-                        </ol>
-                    </section>
-                </CardContent>
-            </Card>
+                                <FieldGroup>
+                                    <Field
+                                        :data-invalid="duplicateForm.errors.related_feedback_id ? 'true' : undefined"
+                                    >
+                                        <FieldLabel for="related-feedback-id"
+                                            >{{ t('feedback.duplicateIdLabel') }}
+                                        </FieldLabel>
+                                        <Input
+                                            id="related-feedback-id"
+                                            v-model="duplicateForm.related_feedback_id"
+                                            :aria-describedby="
+                                                duplicateForm.errors.related_feedback_id
+                                                    ? 'related-feedback-id-error'
+                                                    : undefined
+                                            "
+                                            :aria-invalid="Boolean(duplicateForm.errors.related_feedback_id)"
+                                            :aria-label="t('feedback.duplicateIdLabel')"
+                                            min="1"
+                                            required
+                                            type="number"
+                                        />
+                                        <FieldError
+                                            v-if="duplicateForm.errors.related_feedback_id"
+                                            id="related-feedback-id-error"
+                                        >
+                                            {{ duplicateForm.errors.related_feedback_id }}
+                                        </FieldError>
+                                    </Field>
+                                </FieldGroup>
+                                <Button :disabled="duplicateForm.processing" type="submit" variant="outline">
+                                    {{ t('feedback.linkDuplicate') }}
+                                </Button>
+                            </form>
 
-            <section class="grid gap-6 lg:grid-cols-2">
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{{ t('feedback.addPrivateNote') }}</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <form class="flex flex-col gap-4" @submit.prevent="addNote()">
-                            <FieldGroup>
-                                <Field :data-invalid="noteForm.errors.body ? 'true' : undefined">
-                                    <FieldLabel for="private-note">{{ t('feedback.noteLabel') }}</FieldLabel>
-                                    <Textarea
-                                        id="private-note"
-                                        v-model="noteForm.body"
-                                        :aria-invalid="Boolean(noteForm.errors.body)"
-                                        :aria-label="t('feedback.noteLabel')"
-                                        maxlength="2000"
-                                        required
-                                    />
-                                    <FieldError v-if="noteForm.errors.body">{{ noteForm.errors.body }}</FieldError>
-                                </Field>
-                            </FieldGroup>
-                            <Button :disabled="noteForm.processing" type="submit">
-                                {{ t('feedback.saveNote') }}
-                            </Button>
-                        </form>
-                    </CardContent>
-                </Card>
-
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{{ t('feedback.issueLink') }}</CardTitle>
-                    </CardHeader>
-                    <CardContent>
+                            <p v-else class="text-sm text-muted-foreground">
+                                {{ t('feedback.duplicateMember') }}
+                                <Link
+                                    :href="relatedReportHref(props.canonicalFeedbackId)"
+                                    class="text-primary underline underline-offset-4"
+                                >
+                                    {{ t('feedback.viewCanonical') }} #{{ props.canonicalFeedbackId }}
+                                </Link>
+                            </p>
+                        </div>
+                    </TriageDisclosure>
+                    <TriageDisclosure :title="t('feedback.issueLink')" :expanded="expandContext">
                         <form class="flex flex-col gap-4" @submit.prevent="saveIssueLink()">
                             <FieldGroup>
                                 <Field :data-invalid="issueLinkForm.errors.external_issue_url ? 'true' : undefined">
@@ -829,32 +865,33 @@ onUnmounted(() => {
                                 {{ props.feedback.external_issue_url }}
                             </a>
                         </form>
-                    </CardContent>
-                </Card>
-            </section>
-
-            <section aria-labelledby="triage-timeline-title" class="flex flex-col gap-4">
-                <h2 id="triage-timeline-title" class="text-lg font-medium">{{ t('feedback.timeline') }}</h2>
-                <p v-if="timeline.length === 0" class="text-sm text-muted-foreground">
-                    {{ t('feedback.timelineEmpty') }}
-                </p>
-                <Card v-for="item in timeline" :key="`${item.kind}-${item.id}`">
-                    <CardHeader class="flex-row items-center justify-between gap-3">
-                        <CardTitle class="text-sm">
-                            {{ item.kind === 'note' ? t('feedback.privateNote') : t('feedback.statusChanged') }}
-                        </CardTitle>
-                        <CardDescription>{{ formatDate(item.created_at) }}</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <p v-if="item.kind === 'note'" class="whitespace-pre-wrap break-words leading-6">
-                            {{ item.body }}
-                        </p>
-                        <p v-else class="text-sm">
-                            {{ statusLabel(item.previous_status) }} → {{ statusLabel(item.new_status) }}
-                        </p>
-                    </CardContent>
-                </Card>
-            </section>
+                    </TriageDisclosure>
+                </aside>
+                <section aria-labelledby="triage-timeline-title" class="min-w-0 space-y-3 xl:col-start-1">
+                    <h2 id="triage-timeline-title" class="text-lg font-medium">{{ t('feedback.timeline') }}</h2>
+                    <p v-if="timeline.length === 0" class="text-sm text-muted-foreground">
+                        {{ t('feedback.timelineEmpty') }}
+                    </p>
+                    <ol v-else class="divide-y rounded-xl border bg-card">
+                        <li v-for="item in timeline" :key="`${item.kind}-${item.id}`" class="space-y-2 px-4 py-3">
+                            <div class="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                                <h3 class="font-medium">
+                                    {{ item.kind === 'note' ? t('feedback.privateNote') : t('feedback.statusChanged') }}
+                                </h3>
+                                <time :datetime="item.created_at" class="text-xs text-muted-foreground">
+                                    {{ formatDate(item.created_at) }}
+                                </time>
+                            </div>
+                            <p v-if="item.kind === 'note'" class="whitespace-pre-wrap wrap-anywhere leading-6">
+                                {{ item.body }}
+                            </p>
+                            <p v-else class="text-sm">
+                                {{ statusLabel(item.previous_status) }} → {{ statusLabel(item.new_status) }}
+                            </p>
+                        </li>
+                    </ol>
+                </section>
+            </div>
         </div>
     </AppLayout>
 </template>

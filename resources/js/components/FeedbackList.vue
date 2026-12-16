@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { Link, router } from '@inertiajs/vue3';
+import { Link, router, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import { Badge, type BadgeVariants } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -14,9 +14,11 @@ import {
     type FeedbackStatus,
 } from '@/types/feedback';
 import { formatDate, t, type TranslationKey } from '@/i18n';
+import { triageHref } from '@/lib/triage-navigation';
 import { useWorkspacePath } from '@/workspaces/paths';
 
 const workspacePath = useWorkspacePath();
+const page = usePage();
 
 const statusKeys: Record<FeedbackStatus, TranslationKey> = {
     [FEEDBACK_STATUS.New]: 'status.new',
@@ -45,6 +47,11 @@ const tableColumns = computed(() => [
     ...(props.showProject ? [{ label: t('feedback.table.project'), class: 'hidden xl:table-cell xl:w-24' }] : []),
     { label: t('feedback.table.actions'), class: 'hidden xl:table-cell xl:w-32' },
 ]);
+
+function reportHref(message: FeedbackMessage): string {
+    const path = workspacePath(`/projects/${message.project_id}/feedback/${message.id}`);
+    return triageHref(path, page.url, props.showProject === true);
+}
 
 function updateStatus(id: number, status: unknown): void {
     if (!isFeedbackStatus(status)) {
@@ -125,7 +132,7 @@ function categoryLabel(category: FeedbackCategory | null): string {
                                 <Button as-child size="sm" variant="outline" class="min-h-11">
                                     <Link
                                         :aria-label="`${t('feedback.openTriage')}: ${message.id}`"
-                                        :href="workspacePath(`/projects/${message.project_id}/feedback/${message.id}`)"
+                                        :href="reportHref(message)"
                                         >{{ t('feedback.openTriage') }}</Link
                                     >
                                 </Button>
@@ -163,7 +170,7 @@ function categoryLabel(category: FeedbackCategory | null): string {
                         <Button as-child size="sm" variant="ghost">
                             <Link
                                 :aria-label="`${t('feedback.openTriage')}: ${message.id}`"
-                                :href="workspacePath(`/projects/${message.project_id}/feedback/${message.id}`)"
+                                :href="reportHref(message)"
                             >
                                 {{ t('feedback.openTriage') }}
                             </Link>

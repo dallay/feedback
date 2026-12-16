@@ -6,8 +6,6 @@ use std::sync::Arc;
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 
-use super::laravel_adapter;
-
 pub type WebhookAddressFuture<'a> =
     Pin<Box<dyn Future<Output = Result<Vec<SocketAddr>, WebhookTransportError>> + Send + 'a>>;
 pub type WebhookTransportFuture<'a> = Pin<Box<dyn Future<Output = Result<u16, WebhookTransportError>> + Send + 'a>>;
@@ -49,23 +47,8 @@ pub struct WebhookDeliveryService {
 }
 
 impl WebhookDeliveryService {
-    pub fn configured() -> Self {
-        Self::new(
-            Arc::new(laravel_adapter::ReqwestWebhookTransport),
-            Arc::new(laravel_adapter::SystemWebhookAddressResolver),
-        )
-    }
-
     pub fn new(transport: Arc<dyn WebhookTransport>, resolver: Arc<dyn WebhookAddressResolver>) -> Self {
         Self { transport, resolver }
-    }
-
-    pub async fn deliver(
-        &self,
-        delivery_id: u64,
-        workspace_id: Option<u64>,
-    ) -> laravel::Result<WebhookDeliveryOutcome> {
-        laravel_adapter::deliver(self, delivery_id, workspace_id, None).await
     }
 }
 

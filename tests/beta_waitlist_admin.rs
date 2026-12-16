@@ -52,7 +52,13 @@ async fn restricts_the_waitlist_to_the_platform_operator(app: Application) -> la
         .component("Workspaces/BetaWaitlist");
     app.post("/beta-waitlist/search")
         .acting_as(&operator)
-        .json(json!({}))
+        .json(json!({ "state": "unknown" }))
+        .await
+        .assert_status(422);
+    http.assert_nothing_sent();
+    app.post("/beta-waitlist/search")
+        .acting_as(&operator)
+        .json(json!({ "query": "example", "state": "pending" }))
         .await
         .assert_ok()
         .assert_header("cache-control", "no-store");
