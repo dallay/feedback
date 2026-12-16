@@ -161,6 +161,24 @@ const pairedMessages = {
     'projectShow.webhookInactive': ['Disabled', 'Desactivado'],
     'projectShow.webhookDisable': ['Disable endpoint', 'Desactivar endpoint'],
     'projectShow.webhookRotate': ['Rotate signing key', 'Rotar clave de firma'],
+    'projectShow.confirmRemoveOriginTitle': ['Remove this website origin?', '¿Quitar este origen del sitio web?'],
+    'projectShow.confirmRemoveOriginDescription': [
+        'The feedback widget will no longer load from this origin.',
+        'El widget de comentarios dejará de cargarse desde este origen.',
+    ],
+    'projectShow.confirmDisableWebhookTitle': [
+        'Disable this webhook endpoint?',
+        '¿Desactivar este endpoint de webhook?',
+    ],
+    'projectShow.confirmDisableWebhookDescription': [
+        'No new project events will be sent to this endpoint.',
+        'No se enviarán eventos nuevos a este endpoint.',
+    ],
+    'projectShow.confirmRotateWebhookTitle': ['Rotate this signing key?', '¿Rotar esta clave de firma?'],
+    'projectShow.confirmRotateWebhookDescription': [
+        'The current key will stop working. Update your receiver with the new key; it will be shown only once.',
+        'La clave actual dejará de funcionar. Actualiza el receptor con la nueva clave; solo se mostrará una vez.',
+    ],
     'projectShow.webhookSecretTitle': ['Save your signing key', 'Guarda tu clave de firma'],
     'projectShow.webhookSecretHelp': [
         'This key is shown once. Copy it now and store it in a secure place.',

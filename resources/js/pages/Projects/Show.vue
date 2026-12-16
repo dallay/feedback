@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui';
 import AppLayout from '@/layouts/AppLayout.vue';
+import ActionConfirmationDialog from '@/components/ActionConfirmationDialog.vue';
 import FeedbackList from '@/components/FeedbackList.vue';
 import WidgetAppearanceEditor from '@/components/WidgetAppearanceEditor.vue';
 import { Badge } from '@/components/ui/badge';
@@ -334,14 +335,23 @@ function refreshStatus(): void {
                                                     {{ t('projectShow.openWebsite') }}
                                                 </a>
                                             </Button>
-                                            <Button
-                                                variant="destructive"
-                                                size="sm"
-                                                :aria-label="`${t('projectShow.removeOrigin')}: ${origin.origin}`"
-                                                @click="removeOrigin(origin.id)"
+                                            <ActionConfirmationDialog
+                                                :title="t('projectShow.confirmRemoveOriginTitle')"
+                                                :description="t('projectShow.confirmRemoveOriginDescription')"
+                                                :subject="origin.origin"
+                                                :cancel-label="t('projects.cancel')"
+                                                :confirm-label="t('projectShow.removeOrigin')"
+                                                @confirm="removeOrigin(origin.id)"
                                             >
-                                                {{ t('projectShow.removeOrigin') }}
-                                            </Button>
+                                                <Button
+                                                    type="button"
+                                                    variant="destructive"
+                                                    size="sm"
+                                                    :aria-label="`${t('projectShow.removeOrigin')}: ${origin.origin}`"
+                                                >
+                                                    {{ t('projectShow.removeOrigin') }}
+                                                </Button>
+                                            </ActionConfirmationDialog>
                                         </div>
                                     </div>
                                 </div>
@@ -496,12 +506,31 @@ function refreshStatus(): void {
                                     }}</span>
                                 </div>
                                 <div class="flex flex-wrap gap-2">
-                                    <Button variant="outline" @click="rotateWebhookSecret">
-                                        {{ t('projectShow.webhookRotate') }}
-                                    </Button>
-                                    <Button v-if="props.webhook.active" variant="destructive" @click="disableWebhook">
-                                        {{ t('projectShow.webhookDisable') }}
-                                    </Button>
+                                    <ActionConfirmationDialog
+                                        :title="t('projectShow.confirmRotateWebhookTitle')"
+                                        :description="t('projectShow.confirmRotateWebhookDescription')"
+                                        :subject="props.webhook.endpoint_url"
+                                        :cancel-label="t('projects.cancel')"
+                                        :confirm-label="t('projectShow.webhookRotate')"
+                                        @confirm="rotateWebhookSecret"
+                                    >
+                                        <Button type="button" variant="outline">
+                                            {{ t('projectShow.webhookRotate') }}
+                                        </Button>
+                                    </ActionConfirmationDialog>
+                                    <ActionConfirmationDialog
+                                        v-if="props.webhook.active"
+                                        :title="t('projectShow.confirmDisableWebhookTitle')"
+                                        :description="t('projectShow.confirmDisableWebhookDescription')"
+                                        :subject="props.webhook.endpoint_url"
+                                        :cancel-label="t('projects.cancel')"
+                                        :confirm-label="t('projectShow.webhookDisable')"
+                                        @confirm="disableWebhook"
+                                    >
+                                        <Button type="button" variant="destructive">
+                                            {{ t('projectShow.webhookDisable') }}
+                                        </Button>
+                                    </ActionConfirmationDialog>
                                 </div>
                             </div>
 
