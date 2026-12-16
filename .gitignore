@@ -60,3 +60,6 @@ Thumbs.db
 /GEMINI.md.bak
 /opencode.json
 # END AI Agent Symlinks
+
+/mutants.out/
+/mutants.out.old/
