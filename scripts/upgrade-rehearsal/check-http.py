@@ -3,11 +3,13 @@
 import html.parser
 import http.cookiejar
 import json
-import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+
+
+APP_ORIGIN = "http://app.test:8000"
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -35,27 +37,26 @@ class InertiaPage(html.parser.HTMLParser):
             self.reading = False
 
 
-def request(client, url, expected, headers=None, data=None):
-    req = urllib.request.Request(url, data=data, headers=headers or {})
+def request(client, path, expected, headers=None, data=None):
+    req = urllib.request.Request(APP_ORIGIN + path, data=data, headers=headers or {})
     try:
         response = client.open(req, timeout=10)
     except urllib.error.HTTPError as error:
         response = error
     with response:
         if response.code not in expected:
-            path = urllib.parse.urlsplit(url).path
             raise SystemExit(f"{req.get_method()} {path}: expected HTTP {expected}, got {response.code}")
         return response.headers, response.read()
 
 
-def verify_owner(base, own, other):
+def verify_owner(own, other):
     cookies = http.cookiejar.CookieJar()
     client = urllib.request.build_opener(
         urllib.request.ProxyHandler({}),
         urllib.request.HTTPCookieProcessor(cookies),
         NoRedirect(),
     )
-    login = f"{base}/login"
+    login = "/login"
     request(client, login, (200,))
     csrf = next((cookie.value for cookie in cookies if cookie.name == "XSRF-TOKEN"), None)
     if not csrf:
@@ -66,8 +67,8 @@ def verify_owner(base, own, other):
         (302, 303),
         headers={
             "Content-Type": "application/x-www-form-urlencoded",
-            "Origin": base,
-            "Referer": login,
+            "Origin": APP_ORIGIN,
+            "Referer": APP_ORIGIN + login,
             "X-XSRF-TOKEN": urllib.parse.unquote(csrf),
         },
         data=urllib.parse.urlencode(
@@ -79,7 +80,7 @@ def verify_owner(base, own, other):
 
     slug, project_id, feedback_id = own
     own_path = f"/w/rehearsal-{slug}/projects/{project_id}/feedback/{feedback_id}"
-    _, response = request(client, base + own_path, (200,))
+    _, response = request(client, own_path, (200,))
     parser = InertiaPage()
     parser.feed(response.decode())
     if not parser.payload:
@@ -95,16 +96,16 @@ def verify_owner(base, own, other):
     for workspace in (slug, other_slug):
         request(
             client,
-            f"{base}/w/rehearsal-{workspace}/projects/{other_project}/feedback/{other_feedback}",
+            f"/w/rehearsal-{workspace}/projects/{other_project}/feedback/{other_feedback}",
             (404,),
         )
 
 
-def wait_for_app(base):
+def wait_for_app():
     client = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     for attempt in range(30):
         try:
-            with client.open(f"{base}/up", timeout=1) as response:
+            with client.open(APP_ORIGIN + "/up", timeout=1) as response:
                 if response.status == 200:
                     return
         except (urllib.error.URLError, TimeoutError):
@@ -114,10 +115,9 @@ def wait_for_app(base):
 
 
 if __name__ == "__main__":
-    base = sys.argv[1]
-    wait_for_app(base)
+    wait_for_app()
     a = ("a", 821, 831)
     b = ("b", 822, 832)
-    verify_owner(base, a, b)
-    verify_owner(base, b, a)
+    verify_owner(a, b)
+    verify_owner(b, a)
     print("Both existing owners signed in, read their retained reports, and could not read across workspaces.")

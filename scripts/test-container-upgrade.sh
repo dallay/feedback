@@ -67,13 +67,15 @@ runtime=(
 )
 
 migrate() {
-    docker run --rm "${runtime[@]}" "$1" migrate --force
+    local image="$1"
+    docker run --rm "${runtime[@]}" "$image" migrate --force
 }
 
 verify() {
+    local image="$1"
     docker run -d --name "$server" --network-alias app.test "${runtime[@]}" \
-        -e APP_URL=http://app.test:8000 "$1" >/dev/null
-    if ! docker run -i --rm --network "$network" "$probe" python3 - http://app.test:8000 \
+        -e APP_URL=http://app.test:8000 "$image" >/dev/null
+    if ! docker run -i --rm --network "$network" "$probe" python3 - \
         < scripts/upgrade-rehearsal/check-http.py; then
         docker logs --tail 30 "$server" >&2
         return 1
