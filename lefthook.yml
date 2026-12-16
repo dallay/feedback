@@ -36,6 +36,22 @@ pre-commit:
             glob:
                 - '*.{astro,css,js,json,ts}'
                 - '**/*.{astro,css,js,json,ts}'
+        conventions:
+            run: node --test tests/conventions/*.test.ts
+            glob:
+                - 'resources/js/**/*.vue'
+                - 'tests/conventions/**/*.ts'
+                - 'scripts/check-feedback-boundaries.py'
+                - 'src/**/*.rs'
+                - 'database/**/*'
+                - 'landing/src/**/*'
+                - 'landing/public/**/*'
+                - 'landing/astro.config.*'
+                - '.agents/**/*.md'
+                - '.agents/agentsync.toml'
+                - 'package.json'
+                - 'Cargo.toml'
+                - 'clippy.toml'
 
 pre-push:
     parallel: false
@@ -43,7 +59,7 @@ pre-push:
         clippy:
             run: cargo clippy --all-targets -- -D warnings
         backend-tests:
-            run: mkdir -p storage/app && DB_CONNECTION=sqlite DATABASE_URL='sqlite://storage/app/test.sqlite?mode=rwc' cargo test --features laravel-rust/database-sqlite
+            run: mkdir -p storage/app && APP_ENV=testing DB_CONNECTION=sqlite DATABASE_URL='sqlite://storage/app/test.sqlite?mode=rwc' DB_WRITE_URL='sqlite://storage/app/test.sqlite?mode=rwc' cargo test --features laravel-rust/database-sqlite,local-demo-seeder-sqlite-tests
         frontend-tests:
             run: pnpm test
         frontend-types:

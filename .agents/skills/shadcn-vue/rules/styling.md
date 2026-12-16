@@ -113,6 +113,8 @@ To customize a component's appearance, prefer these approaches in order:
 
 ## No space-x-* / space-y-*
 
+Enforced by: node --test · `styling/no-space-utilities`.
+
 Use `gap-*` instead. `space-y-4` → `flex flex-col gap-4`. `space-x-2` → `flex gap-2`.
 
 ```html
@@ -127,11 +129,15 @@ Use `gap-*` instead. `space-y-4` → `flex flex-col gap-4`. `space-x-2` → `fle
 
 ## Prefer size-* over w-* h-* when equal
 
+Enforced by: node --test · `styling/size-over-width-height`.
+
 `size-10` not `w-10 h-10`. Applies to icons, avatars, skeletons, etc.
 
 ---
 
 ## Prefer truncate shorthand
+
+Enforced by: node --test · `styling/truncate-shorthand`.
 
 `truncate` not `overflow-hidden text-ellipsis whitespace-nowrap`.
 
@@ -139,12 +145,16 @@ Use `gap-*` instead. `space-y-4` → `flex flex-col gap-4`. `space-x-2` → `fle
 
 ## No manual dark: color overrides
 
+Enforced by: node --test · `styling/no-dark-color-overrides`.
+
 Use semantic tokens — they handle light/dark via CSS variables. `bg-background text-foreground` not
 `bg-white dark:bg-gray-950`.
 
 ---
 
 ## Use cn() for conditional classes
+
+Enforced by: node --test · `styling/cn-for-conditional-classes`.
 
 Use the `cn()` utility from the project for conditional or merged class names. Don't write manual
 ternaries in class strings.
@@ -170,6 +180,8 @@ import { cn } from "cn"
 ---
 
 ## No manual z-index on overlay components
+
+Enforced by: node --test · `styling/no-manual-z-index-on-overlays`.
 
 `Dialog`, `Sheet`, `Drawer`, `AlertDialog`, `DropdownMenu`, `Popover`, `Tooltip`, `HoverCard` handle
 their own stacking. Never add `z-50` or `z-[999]`.

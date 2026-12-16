@@ -20,6 +20,8 @@
 
 ## Items always inside their Group component
 
+Enforced by: node --test · `composition/items-inside-group`.
+
 Never render items directly inside the content container.
 
 **Incorrect:**
@@ -84,6 +86,8 @@ This applies to all group-based components:
 
 ## Toast notifications use vue-sonner
 
+Enforced by: node --test · `composition/no-legacy-toast`.
+
 ```js
 <script setup lang="ts">
 import { toast } from "vue-sonner"
@@ -134,6 +138,8 @@ toward. There is no `direction` or `should-scale-background` prop.
 
 ## Dialog, Sheet, and Drawer always need a Title
 
+Enforced by: node --test · `composition/overlay-needs-title`.
+
 `DialogTitle`, `SheetTitle`, `DrawerTitle` are required for accessibility. Use `class="sr-only"` if
 visually hidden.
 
@@ -170,6 +176,8 @@ Use full composition — don't dump everything into `CardContent`:
 
 ## Button has no isPending or isLoading prop
 
+Enforced by: node --test · `composition/button-without-loading-prop`.
+
 Compose with `Spinner` + `data-icon` + `disabled`:
 
 ```html
@@ -182,6 +190,8 @@ Compose with `Spinner` + `data-icon` + `disabled`:
 ---
 
 ## TabsTrigger must be inside TabsList
+
+Enforced by: node --test · `composition/tabs-trigger-inside-tabs-list`.
 
 Never render `TabsTrigger` directly inside `Tabs` — always wrap in `TabsList`:
 
@@ -219,3 +229,6 @@ avatars with the `size` prop (`sm`, `default`, `lg`) and use `AvatarGroup` / `Av
 | `<hr>` or `<div class="border-t">`             | `<Separator />`                  |
 | `<div class="animate-pulse">` with styled divs | `<Skeleton class="h-4 w-3/4" />` |
 | `<span class="rounded-full bg-green-100 ...">` | `<Badge variant="secondary">`    |
+
+Enforced by: node --test · `composition/separator-over-border-divs`,
+`composition/skeleton-for-loading`, `composition/badge-over-styled-span`.

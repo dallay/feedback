@@ -9,7 +9,8 @@ description: Use when writing or reviewing Rust, Cargo changes, Laravel adapters
 
 Keep domain decisions independent of HTTP, SQL and mail. Put I/O in
 adapters. Prefer typed IDs, explicit lifecycle states, bounded inputs, and
-`Result`; do not panic on input, missing data or provider failures. Use
+`Result`; do not panic on input, missing data or provider failures. Enforced by: `cargo clippy` ·
+`clippy::unwrap_used`, `clippy::expect_used`, `clippy::panic` (only these three). Use
 reviewed primitives rather than custom cryptography. Do not introduce
 first-party `unsafe` or weaken the Cargo lint. This lint does not certify
 dependencies or replace a dependency review.

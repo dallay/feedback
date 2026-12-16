@@ -19,6 +19,12 @@ pub(crate) struct HttpMetrics {
 }
 
 impl HttpMetrics {
+    // Baseline: registered metric definitions and their first registration are static, so these
+    // panics cannot happen at runtime. Remove this `expect` when the metrics move to fallible setup.
+    #[expect(
+        clippy::expect_used,
+        reason = "static metric definition and first registration cannot fail"
+    )]
     pub(crate) fn configured(config: &MetricsConfig) -> Option<Self> {
         let mut token_digest = [0; 32];
         if hex::decode_to_slice(&config.token_digest, &mut token_digest).is_err() {

@@ -22,6 +22,7 @@ visual is an illustrative reconstruction in HTML, not a screenshot of the owner 
 The visitor note and owner inbox carry the same message so the product claim is visible. A fern
 field, warm paper, and acid-lime message make the transfer recognizable without stock imagery.
 Existing repository font files are reused, with no external font requests.
+Enforced by: node --test · `repo-structure.test.ts` (the landing site ships its own fonts).
 
 The product is self-hosted with no public signup. The primary installation CTA opens the Docker
 Compose quickstart; the source-build guide remains available as an alternative. Provider links use
@@ -117,6 +118,7 @@ Write each published update once per locale in
 category across both translations. Describe what changed for the person using
 Margindrop rather than copying the generated technical log. Use a sanitized
 capture of an actual feature with sample data when it explains the change.
+Enforced by: node --test · `repo-structure.test.ts` (changelog entries match across locales).
 
 The two static chronology pages and `/changelog.json` / `/es/changelog.json`
 come from the same collection. The JSON contract exposes stable IDs, plain-text

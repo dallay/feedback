@@ -60,6 +60,7 @@ pnpm dev                              # server + queue worker + Vite together
 - `pnpm run check` runs the vite-plus formatter, linter, and type-aware checks configured in
   `vite.config.ts` (`denyWarnings`); `pnpm run check:fix` applies fixes. Use `vp`-based scripts; do
   not reintroduce plain `vite`.
+  Enforced by: node --test · `repo-structure.test.ts` (scripts use vp instead of vite).
 
 ### Backend tests (SQLite, no Postgres needed)
 
@@ -97,10 +98,14 @@ repo root.
 - Migrations are Rust files discovered by the `migrations!` macro; add a new file under
   `database/migrations/`, not SQL. `database/schema/` is wired through the `schema!` macro in
   `src/app.rs` (currently empty except `.gitkeep`).
+  Enforced by: node --test · `repo-structure.test.ts` (migrations are Rust files).
 - Frontend: single Inertia root view `resources/views/app.html`; pages in `resources/js/pages/` are
   resolved by Inertia name (`Widget`, `Projects/Show`); aliases `@/*` → `resources/js/*`. UI
   primitives in `resources/js/components/ui/` are shadcn-vue generated (`components.json`: style
   `reka-nova`, lucide icons) — add more with the shadcn-vue CLI.
+- Vue components open with `<script setup lang="ts">`; do not write `<script lang="ts" setup>`.
+  Generated primitives keep the order the CLI writes, and the rule exempts them.
+  Enforced by: node --test · `vue-sfc.test.ts` (Vue components open with `<script setup lang="ts">`).
 - Loader: `public/feedback-loader.js` is plain JS and is embedded into the Rust binary with
   `include_str!` (`widget::loader`). It is the source and the test fixture.
 
@@ -129,7 +134,8 @@ repo root.
 - Runtime requires PostgreSQL (`DB_CONNECTION=postgres`); SQLite is only for the documented test
   run. `storage/` and `target/` are generated and gitignored.
 - `AGENTS.md`, `CLAUDE.md`, and `GEMINI.md` at the root are symlinks managed by agentsync; edit
-  `.agents/AGENTS.md`, not the symlinks.
+  `.agents/AGENTS.md`, not the symlinks. Enforced by: node --test · `repo-structure.test.ts`
+  (agentsync declares instruction and skills targets as symlinks).
 - Historical RPI plans live in `.agents/rpi/plan/tasks/`; keep new task documents there for
   substantial non-SDD work.
 - Requirements: Rust 1.99 (edition 2024), Node 22.18+/24.11+ (README recommends 24), pnpm 12.26.0.

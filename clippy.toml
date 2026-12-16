@@ -1,0 +1,6 @@
+# Tests may panic: they assert with `unwrap`, `expect` and `panic!`.
+# Production code may not. See `[lints.clippy]` in Cargo.toml and
+# `.agents/skills/rust/SKILL.md`.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true

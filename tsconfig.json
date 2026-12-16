@@ -16,5 +16,5 @@
             "@/*": ["./resources/js/*"]
         }
     },
-    "include": ["resources/js/**/*.ts", "resources/js/**/*.vue", "vite.config.ts"]
+    "include": ["resources/js/**/*.ts", "resources/js/**/*.vue", "tests/conventions/**/*.ts", "vite.config.ts"]
 }

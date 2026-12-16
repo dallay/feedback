@@ -47,6 +47,7 @@ queue payload, or response contract changes.
 
 Run `python3 scripts/check-feedback-boundaries.py` to verify the entry point
 and guard the feedback domain/application against direct framework dependencies.
+Enforced by: `python3 scripts/check-feedback-boundaries.py` (folder and flat capability modules).
 The framework-free unit tests check normalization, validation and store errors;
 the existing HTTP and PostgreSQL suites cover the integration and tenant scope.
 

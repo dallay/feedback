@@ -47,6 +47,9 @@ test('owner can configure a signed webhook and view its signing key only once', 
     await expect(statusFilters.getByRole('button', { name: 'Resolved' })).toHaveAttribute('aria-pressed', 'true');
 
     await page.getByRole('tab', { name: 'Webhooks' }).click();
+    await page.getByRole('button', { name: 'Rotate signing key' }).click();
+    const rotateDialog = page.getByRole('alertdialog', { name: 'Rotate this signing key?' });
+    await expect(rotateDialog).toBeVisible();
     const projectResponse = page.waitForResponse((response) => {
         const responseUrl = new URL(response.url());
         return (
@@ -56,7 +59,7 @@ test('owner can configure a signed webhook and view its signing key only once', 
             response.headers()['x-inertia'] === 'true'
         );
     });
-    await page.getByRole('button', { name: 'Rotate signing key' }).click();
+    await rotateDialog.getByRole('button', { name: 'Rotate signing key', exact: true }).click();
     const updatedProject = await projectResponse;
     const updatedProps = await updatedProject.json();
     expect(updatedProps.props.selectedStatus).toBe('all');
@@ -82,6 +85,9 @@ test('owner can configure a signed webhook and view its signing key only once', 
     await page.reload();
     await expect(signingKey).toBeHidden();
     await page.getByRole('button', { name: 'Disable endpoint' }).click();
+    const disableDialog = page.getByRole('alertdialog', { name: 'Disable this webhook endpoint?' });
+    await expect(disableDialog).toBeVisible();
+    await disableDialog.getByRole('button', { name: 'Disable endpoint', exact: true }).click();
     await expect(page.getByText('Disabled', { exact: true })).toBeVisible();
 });
 
@@ -109,6 +115,9 @@ test('owner sees failed delivery states and cannot retry with an inactive webhoo
     await page.getByRole('link', { name: 'Recent deliveries' }).click();
     await expect(page).toHaveURL(/\/projects\/\d+\?tab=webhooks$/);
     await page.getByRole('button', { name: 'Disable endpoint' }).click();
+    const disableDialog = page.getByRole('alertdialog', { name: 'Disable this webhook endpoint?' });
+    await expect(disableDialog).toBeVisible();
+    await disableDialog.getByRole('button', { name: 'Disable endpoint', exact: true }).click();
     await expect(page.getByText('Disabled', { exact: true })).toBeVisible();
     await page.route('**/projects/**', async (route) => {
         const url = new URL(route.request().url());

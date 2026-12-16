@@ -13,7 +13,11 @@ test('projects use a searchable table instead of a permanent creation form', asy
         await page.screenshot({ path: '.tmp/projects-table/before.png', fullPage: true });
     }
     const table = page.getByRole('table', { name: 'Projects' });
-    await expect(table.getByRole('row', { name: new RegExp(projectName) })).toBeVisible();
+    const projectRow = table.getByRole('row', { name: new RegExp(projectName) });
+    await expect(projectRow).toBeVisible();
+    await projectRow.getByRole('cell').nth(1).click();
+    await expect(page).toHaveURL(/\/projects\/\d+$/);
+    await page.goto('/projects');
     await expect(page.getByLabel('Project name')).toBeHidden();
 
     const search = page.getByRole('searchbox', { name: 'Search projects' });
