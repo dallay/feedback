@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { withTree } from './lib/tree.ts';
+
+const CONVENTION = 'Convention: docs/architecture/hexagonal-feedback.md';
+
+/** The repository script is the rule: it guards the entry points and the framework-free core. */
+function boundaries(root?: string): { status: number | null; output: string } {
+    const result = spawnSync('python3', ['scripts/check-feedback-boundaries.py', ...(root ? [root] : [])], {
+        encoding: 'utf8',
+    });
+    return { status: result.status, output: `${result.stdout}${result.stderr}`.trim() };
+}
+
+test('domain and application modules stay free of framework types', () => {
+    withTree(
+        {
+            'src/beta_waitlist/application.rs': 'use laravel::db;\n',
+            'src/beta_waitlist/domain.rs': 'pub fn value() -> u8 { 1 }\n',
+            'src/webhooks/application.rs': 'use super::laravel_adapter;\n',
+        },
+        (root) => {
+            const { status, output } = boundaries(root);
+            assert.equal(status, 1);
+            assert.ok(output.includes('src/beta_waitlist/application.rs'), output);
+            assert.ok(output.includes(CONVENTION), output);
+        },
+    );
+
+    const { status, output } = boundaries();
+    assert.equal(status, 0, output);
+});

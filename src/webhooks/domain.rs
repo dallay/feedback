@@ -26,6 +26,8 @@ impl EndpointUrl {
         self.0.as_str()
     }
 
+    // Baseline: `parse` rejects every URL without a host, so a parsed endpoint always has one.
+    #[expect(clippy::expect_used, reason = "EndpointUrl::parse rejects URLs without a host")]
     pub fn host(&self) -> &str {
         self.0.host_str().expect("validated endpoint has a host")
     }
