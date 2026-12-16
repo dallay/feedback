@@ -31,6 +31,21 @@ test('domain and application modules stay free of framework types', () => {
     assert.equal(status, 0, output);
 });
 
+void test('the boundary check discovers new top-level domain and application modules', () => {
+    withTree(
+        {
+            'src/new_capability/domain.rs': 'use laravel::db;\n',
+            'src/another_capability/application.rs': 'use crate::models::Project;\n',
+        },
+        (root) => {
+            const { status, output } = boundaries(root);
+            assert.equal(status, 1);
+            assert.ok(output.includes('src/new_capability/domain.rs'), output);
+            assert.ok(output.includes('src/another_capability/application.rs'), output);
+        },
+    );
+});
+
 test('strict boundary checks require every application handler', () => {
     withTree({}, (root) => {
         const partial = boundaries(root);

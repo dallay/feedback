@@ -216,7 +216,11 @@ def project_violations(src):
 def core_violations(root, src, require_every_module):
     """The framework-free core must not depend on infrastructure."""
     violations = []
-    for relative in CORE_PATHS:
+    paths = set(CORE_PATHS)
+    for name in ("domain.rs", "application.rs"):
+        paths.update(path.relative_to(src).as_posix() for path in src.glob(f"*/{name}") if path.is_file())
+
+    for relative in sorted(paths):
         location = src / relative
         if not location.exists():
             if require_every_module:

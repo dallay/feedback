@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import test from 'node:test';
 import { assertRule, message, type Rule, type Violation } from './lib/rules.ts';
 import {
@@ -113,21 +114,29 @@ const truncateShorthand: Rule = {
         const violations: Violation[] = [];
         for (const file of parsed) {
             eachElement(file, (node) => {
-                const grouped = classGroups(node).some((group) => {
-                    const utilities = new Set(group.map((token) => splitVariant(token).utility));
-                    return (
-                        utilities.has('overflow-hidden') &&
-                        utilities.has('text-ellipsis') &&
-                        utilities.has('whitespace-nowrap')
-                    );
-                });
-                if (grouped) {
+                const variant = classGroups(node)
+                    .map((group) => {
+                        const byVariant = new Map<string, Set<string>>();
+                        for (const token of group) {
+                            const { variant: prefix, utility } = splitVariant(token);
+                            const utilities = byVariant.get(prefix) ?? new Set<string>();
+                            utilities.add(utility);
+                            byVariant.set(prefix, utilities);
+                        }
+                        return [...byVariant].find(([, utilities]) =>
+                            ['overflow-hidden', 'text-ellipsis', 'whitespace-nowrap'].every((utility) =>
+                                utilities.has(utility),
+                            ),
+                        )?.[0];
+                    })
+                    .find((prefix) => prefix !== undefined);
+                if (variant !== undefined) {
                     violations.push({
                         path: file.path,
                         line: lineOf(node),
                         message: message(
                             STYLING,
-                            `Use \`truncate\` instead of the three utilities on <${tagOf(node)}>.`,
+                            `Use \`${variant}truncate\` instead of the three utilities on <${tagOf(node)}>.`,
                         ),
                     });
                 }
@@ -136,6 +145,18 @@ const truncateShorthand: Rule = {
         return violations;
     },
 };
+
+void test('truncate suggestions preserve the utility variant', () => {
+    const [violation] = truncateShorthand.check([
+        parseSource(
+            'red/VariantTruncate.vue',
+            '<template><span class="md:overflow-hidden md:text-ellipsis md:whitespace-nowrap">x</span></template>',
+        ),
+    ]);
+
+    assert.ok(violation);
+    assert.match(violation.message, /`md:truncate`/);
+});
 
 /** Utilities that carry a color, so a `dark:` prefix overrides a semantic token. */
 const COLOR_PROPERTIES = new Set(['bg', 'text', 'border', 'ring', 'fill', 'stroke', 'from', 'via', 'to']);
@@ -337,6 +358,10 @@ const RULES: Array<{ rule: Rule; red: SourceFile[]; green?: SourceFile[] }> = [
                 source: '<template><span class="overflow-hidden text-ellipsis whitespace-nowrap">x</span></template>',
             },
             {
+                path: 'red/VariantTruncate.vue',
+                source: '<template><span class="md:overflow-hidden md:text-ellipsis md:whitespace-nowrap">x</span></template>',
+            },
+            {
                 path: 'red/CnTruncate.vue',
                 source: "<template><span :class=\"label ? 'overflow-hidden text-ellipsis whitespace-nowrap' : ''\">x</span></template>",
             },
@@ -345,6 +370,10 @@ const RULES: Array<{ rule: Rule; red: SourceFile[]; green?: SourceFile[] }> = [
             {
                 path: 'green/BranchTruncate.vue',
                 source: "<template><span :class=\"clip ? 'overflow-hidden' : 'text-ellipsis whitespace-nowrap'\">x</span></template>",
+            },
+            {
+                path: 'green/MixedVariantTruncate.vue',
+                source: '<template><span class="overflow-hidden md:text-ellipsis lg:whitespace-nowrap">x</span></template>',
             },
         ],
     },

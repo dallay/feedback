@@ -14,12 +14,17 @@ const CHANGELOG = 'landing/src/content/changelog';
 function filesUnder(folder: string, root = ROOT): string[] {
     const base = join(root, folder);
     try {
-        return readdirSync(base, { recursive: true, encoding: 'utf8' })
-            .filter((name) => statSync(join(base, name)).isFile())
-            .map((name) => join(folder, name).replaceAll('\\', '/'));
-    } catch {
-        return [];
+        statSync(base);
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+            return [];
+        }
+        throw error;
     }
+
+    return readdirSync(base, { recursive: true, encoding: 'utf8' })
+        .filter((name) => statSync(join(base, name)).isFile())
+        .map((name) => join(folder, name).replaceAll('\\', '/'));
 }
 
 type Target = { source: string; destination: string; type: string };
@@ -301,6 +306,20 @@ test('migrations are Rust files', () => {
     });
 
     assert.deepEqual(migrationViolations(), []);
+});
+
+void test('file discovery allows absent fixture directories but propagates inspection errors', () => {
+    withTree({}, (root) => {
+        assert.deepEqual(filesUnder('missing', root), []);
+    });
+
+    withTree(
+        { 'database/migrations/0001_create_users_table.sql': 'create table users;' },
+        (root) => {
+            assert.throws(() => filesUnder('database', root), { code: 'ENOENT' });
+        },
+        { 'database/migrations/dangling-link.sql': 'missing-target.sql' },
+    );
 });
 
 test('scripts use vp instead of vite', () => {

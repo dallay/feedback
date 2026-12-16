@@ -1,3 +1,5 @@
+#![cfg(feature = "local-demo-seeder-sqlite-tests")]
+
 use app::models::{Feedback, Project};
 use laravel::testing::prelude::*;
 

@@ -145,9 +145,14 @@ pub async fn database() -> laravel::Result<()> {
 
 async fn ensure_local_demo_database() -> laravel::Result<()> {
     let environment = &laravel::config().app.env;
+    let database_url = std::env::var("DATABASE_URL").ok();
+    let write_database_url = std::env::var("DB_WRITE_URL").ok();
+    if !is_local_demo_configuration_safe(environment, database_url.as_deref(), write_database_url.as_deref()) {
+        return Err(local_demo_target_error());
+    }
+
     let connection = db::default_connection()?;
     let is_postgres = connection.driver() == Driver::Postgres;
-    let database_url = std::env::var("DATABASE_URL").ok();
     let server_addr = if is_postgres {
         connection
             .query("SELECT inet_server_addr()::text")
@@ -159,29 +164,63 @@ async fn ensure_local_demo_database() -> laravel::Result<()> {
         None
     };
 
-    if !is_local_demo_target(
+    ensure_local_demo_target(
         environment,
         is_postgres,
         database_url.as_deref(),
+        write_database_url.as_deref(),
         server_addr.as_deref(),
-    ) {
-        return Err(laravel::Error::new(
-            403,
-            std::io::Error::other(
-                "The local_demo seeder requires APP_ENV=local with loopback PostgreSQL; testing requires an isolated _test PostgreSQL database on loopback or the documented SQLite database.",
-            ),
-        ));
+    )
+}
+
+fn ensure_local_demo_target(
+    environment: &Environment,
+    is_postgres: bool,
+    database_url: Option<&str>,
+    write_database_url: Option<&str>,
+    server_addr: Option<&str>,
+) -> laravel::Result<()> {
+    if is_local_demo_target(environment, is_postgres, database_url, write_database_url, server_addr) {
+        return Ok(());
     }
 
-    Ok(())
+    Err(local_demo_target_error())
+}
+
+fn local_demo_target_error() -> laravel::Error {
+    laravel::Error::new(
+        403,
+        std::io::Error::other(
+            "The local_demo seeder requires APP_ENV=local with loopback PostgreSQL; testing requires the documented isolated SQLite database.",
+        ),
+    )
+}
+
+fn is_local_demo_configuration_safe(
+    environment: &Environment,
+    database_url: Option<&str>,
+    write_database_url: Option<&str>,
+) -> bool {
+    if environment.is_local() {
+        return database_url.is_none_or(database_url_uses_loopback_host) && is_local_demo_write_url(write_database_url);
+    }
+
+    matches!(environment, Environment::Testing)
+        && database_url.is_some_and(is_test_sqlite_database)
+        && write_database_url.is_none_or(is_test_sqlite_database)
 }
 
 fn is_local_demo_target(
     environment: &Environment,
     is_postgres: bool,
     database_url: Option<&str>,
+    write_database_url: Option<&str>,
     server_addr: Option<&str>,
 ) -> bool {
+    if !is_local_demo_configuration_safe(environment, database_url, write_database_url) {
+        return false;
+    }
+
     let server_is_loopback = server_addr
         .and_then(|address| address.parse::<IpAddr>().ok())
         .is_some_and(|address| address.is_loopback());
@@ -192,11 +231,11 @@ fn is_local_demo_target(
         return postgres_is_loopback;
     }
 
-    if matches!(environment, Environment::Testing) && is_postgres {
-        return database_url.is_some_and(|url| database_url_uses_loopback_host(url) && is_test_postgres_database(url));
-    }
+    matches!(environment, Environment::Testing) && !is_postgres
+}
 
-    matches!(environment, Environment::Testing) && database_url.is_some_and(is_test_sqlite_database)
+fn is_local_demo_write_url(database_url: Option<&str>) -> bool {
+    database_url.is_none_or(database_url_uses_loopback_host)
 }
 
 fn database_url_uses_loopback_host(database_url: &str) -> bool {
@@ -221,20 +260,6 @@ fn database_url_uses_loopback_host(database_url: &str) -> bool {
 
 fn is_test_sqlite_database(database_url: &str) -> bool {
     database_url.split_once('?').map_or(database_url, |(url, _)| url) == "sqlite://storage/app/test.sqlite"
-}
-
-fn is_test_postgres_database(database_url: &str) -> bool {
-    let Some((scheme, location)) = database_url.split_once("://") else {
-        return false;
-    };
-    if !matches!(scheme, "postgres" | "postgresql") {
-        return false;
-    }
-
-    location
-        .split_once('/')
-        .map(|(_, path)| path.split(['?', '#']).next().unwrap_or_default())
-        .is_some_and(|database| database.ends_with("_test"))
 }
 
 async fn ensure_project(workspace_id: u64, name: &str, now: laravel::time::Timestamp) -> laravel::Result<u64> {
@@ -266,22 +291,33 @@ async fn ensure_project(workspace_id: u64, name: &str, now: laravel::time::Times
 
 #[cfg(test)]
 mod tests {
-    use super::is_local_demo_target;
+    use super::{
+        ensure_local_demo_target, is_local_demo_configuration_safe, is_local_demo_target, is_local_demo_write_url,
+    };
     use laravel::config::app::Environment;
+    use laravel::http::StatusCode;
 
     #[test]
     fn local_demo_seed_requires_a_local_loopback_postgres_database() {
-        assert!(is_local_demo_target(&Environment::Local, true, None, Some("127.0.0.1"),));
-        assert!(is_local_demo_target(&Environment::Local, true, None, Some("::1"),));
+        assert!(is_local_demo_target(
+            &Environment::Local,
+            true,
+            None,
+            None,
+            Some("127.0.0.1"),
+        ));
+        assert!(is_local_demo_target(&Environment::Local, true, None, None, Some("::1"),));
         assert!(!is_local_demo_target(
             &Environment::Production,
             true,
+            None,
             None,
             Some("127.0.0.1"),
         ));
         assert!(!is_local_demo_target(
             &Environment::Local,
             true,
+            None,
             None,
             Some("203.0.113.8"),
         ));
@@ -290,11 +326,13 @@ mod tests {
             false,
             Some("sqlite://storage/app/test.sqlite?mode=rwc"),
             None,
+            None,
         ));
         assert!(!is_local_demo_target(
             &Environment::Testing,
             false,
             Some("sqlite://storage/app/production.sqlite?mode=rwc"),
+            None,
             None,
         ));
     }
@@ -305,41 +343,108 @@ mod tests {
             &Environment::Local,
             true,
             Some("postgres://postgres@127.0.0.1:5432/feedback"),
+            None,
             Some("172.20.0.2"),
         ));
         assert!(is_local_demo_target(
             &Environment::Local,
             true,
             Some("postgres://postgres@[::1]:5432/feedback"),
+            None,
             Some("172.20.0.2"),
         ));
         assert!(!is_local_demo_target(
             &Environment::Local,
             true,
             Some("postgres://postgres@db.example.test:5432/feedback"),
+            None,
             Some("172.20.0.2"),
         ));
     }
 
     #[test]
-    fn local_demo_seed_allows_only_loopback_postgres_test_databases_when_testing() {
-        assert!(is_local_demo_target(
+    fn local_demo_seed_rejects_postgres_when_testing() {
+        assert!(!is_local_demo_target(
             &Environment::Testing,
             true,
             Some("postgres://postgres:postgres@127.0.0.1:5432/feedback_test"),
+            None,
             Some("172.20.0.2"),
         ));
         assert!(!is_local_demo_target(
             &Environment::Testing,
             true,
+            Some("sqlite://storage/app/test.sqlite?mode=rwc"),
+            Some("postgres://postgres:postgres@127.0.0.1:5432/feedback_test"),
+            Some("127.0.0.1"),
+        ));
+        assert!(!is_local_demo_target(
+            &Environment::Testing,
+            false,
+            Some("sqlite://storage/app/test.sqlite?mode=rwc"),
+            Some("postgres://postgres:postgres@127.0.0.1:5432/feedback_test"),
+            None,
+        ));
+        assert!(!is_local_demo_target(
+            &Environment::Testing,
+            true,
             Some("postgres://postgres:postgres@127.0.0.1:5432/feedback"),
+            None,
             Some("172.20.0.2"),
         ));
         assert!(!is_local_demo_target(
             &Environment::Testing,
             true,
             Some("postgres://postgres:postgres@db.example.test:5432/feedback_test"),
+            None,
             Some("172.20.0.2"),
         ));
+    }
+
+    #[test]
+    fn local_demo_seed_rejects_a_remote_write_database_url() {
+        assert!(!is_local_demo_configuration_safe(
+            &Environment::Local,
+            Some("postgres://postgres@127.0.0.1:5432/feedback"),
+            Some("postgres://postgres@db.example.test:5432/feedback"),
+        ));
+        assert!(!is_local_demo_configuration_safe(
+            &Environment::Local,
+            Some("postgres://postgres@db.example.test:5432/feedback"),
+            None,
+        ));
+        assert!(!is_local_demo_configuration_safe(
+            &Environment::Testing,
+            Some("sqlite://storage/app/test.sqlite?mode=rwc"),
+            Some("postgres://postgres@127.0.0.1:5432/feedback_test"),
+        ));
+        assert!(is_local_demo_configuration_safe(
+            &Environment::Testing,
+            Some("sqlite://storage/app/test.sqlite?mode=rwc"),
+            Some("sqlite://storage/app/test.sqlite?mode=rwc"),
+        ));
+        let result = ensure_local_demo_target(
+            &Environment::Local,
+            true,
+            Some("postgres://postgres@127.0.0.1:5432/feedback"),
+            Some("postgres://postgres@db.example.test:5432/feedback"),
+            Some("127.0.0.1"),
+        );
+        assert!(result.is_err_and(|error| error.status() == StatusCode::FORBIDDEN));
+        assert!(!is_local_demo_target(
+            &Environment::Local,
+            true,
+            Some("postgres://postgres@127.0.0.1:5432/feedback"),
+            Some("postgres://postgres@db.example.test:5432/feedback"),
+            Some("127.0.0.1"),
+        ));
+        assert!(is_local_demo_target(
+            &Environment::Local,
+            true,
+            Some("postgres://postgres@127.0.0.1:5432/feedback"),
+            Some("postgres://postgres@127.0.0.1:5432/feedback"),
+            Some("127.0.0.1"),
+        ));
+        assert!(is_local_demo_write_url(None));
     }
 }

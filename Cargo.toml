@@ -5,6 +5,9 @@ edition = "2024"
 rust-version = "1.99"
 publish = false
 
+[features]
+local-demo-seeder-sqlite-tests = []
+
 # Keep `app` as the library name when renaming the package.
 [lib]
 name = "app"
