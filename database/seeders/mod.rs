@@ -168,7 +168,7 @@ async fn ensure_local_demo_database() -> laravel::Result<()> {
         return Err(laravel::Error::new(
             403,
             std::io::Error::other(
-                "The local_demo seeder requires APP_ENV=local and loopback PostgreSQL; tests may use the documented isolated SQLite database.",
+                "The local_demo seeder requires APP_ENV=local with loopback PostgreSQL; testing requires an isolated _test PostgreSQL database on loopback or the documented SQLite database.",
             ),
         ));
     }
@@ -192,7 +192,11 @@ fn is_local_demo_target(
         return postgres_is_loopback;
     }
 
-    matches!(environment, Environment::Testing) && !is_postgres && database_url.is_some_and(is_test_sqlite_database)
+    if matches!(environment, Environment::Testing) && is_postgres {
+        return database_url.is_some_and(|url| database_url_uses_loopback_host(url) && is_test_postgres_database(url));
+    }
+
+    matches!(environment, Environment::Testing) && database_url.is_some_and(is_test_sqlite_database)
 }
 
 fn database_url_uses_loopback_host(database_url: &str) -> bool {
@@ -217,6 +221,20 @@ fn database_url_uses_loopback_host(database_url: &str) -> bool {
 
 fn is_test_sqlite_database(database_url: &str) -> bool {
     database_url.split_once('?').map_or(database_url, |(url, _)| url) == "sqlite://storage/app/test.sqlite"
+}
+
+fn is_test_postgres_database(database_url: &str) -> bool {
+    let Some((scheme, location)) = database_url.split_once("://") else {
+        return false;
+    };
+    if !matches!(scheme, "postgres" | "postgresql") {
+        return false;
+    }
+
+    location
+        .split_once('/')
+        .map(|(_, path)| path.split(['?', '#']).next().unwrap_or_default())
+        .is_some_and(|database| database.ends_with("_test"))
 }
 
 async fn ensure_project(workspace_id: u64, name: &str, now: laravel::time::Timestamp) -> laravel::Result<u64> {
@@ -304,11 +322,23 @@ mod tests {
     }
 
     #[test]
-    fn local_demo_seed_rejects_postgres_when_testing() {
+    fn local_demo_seed_allows_only_loopback_postgres_test_databases_when_testing() {
+        assert!(is_local_demo_target(
+            &Environment::Testing,
+            true,
+            Some("postgres://postgres:postgres@127.0.0.1:5432/feedback_test"),
+            Some("172.20.0.2"),
+        ));
         assert!(!is_local_demo_target(
             &Environment::Testing,
             true,
-            Some("postgres://postgres@127.0.0.1:55432/feedback_test"),
+            Some("postgres://postgres:postgres@127.0.0.1:5432/feedback"),
+            Some("172.20.0.2"),
+        ));
+        assert!(!is_local_demo_target(
+            &Environment::Testing,
+            true,
+            Some("postgres://postgres:postgres@db.example.test:5432/feedback_test"),
             Some("172.20.0.2"),
         ));
     }
