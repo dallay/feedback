@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.16.0](https://github.com/dallay/feedback/compare/v0.15.0...v0.16.0) (2026-12-16)
+
+
+### Features
+
+* **widget:** let embedders opt into a roomier message field ([848d2d3](https://github.com/dallay/feedback/commit/848d2d3f5980c72d2115dcf00cf812f47bd3d7ba))
+
+
+### Tests
+
+* isolate demo seeder tests to sqlite ([6307bd3](https://github.com/dallay/feedback/commit/6307bd3181c2d5ae1dd0f95887e4dd5bf7774a3c))
+* **widget:** use the real browser smoke host ([5c55139](https://github.com/dallay/feedback/commit/5c5513925a41778fdc5dc1ce4dfc5660dad9bb64))
+
+
+### Chores
+
+* **deploy:** promote Margindrop v0.15.0 ([da8239f](https://github.com/dallay/feedback/commit/da8239fe81fe5892eb376b5e0acbe3ae075631f8))
+* **deploy:** promote Margindrop v0.15.0 ([29cb28e](https://github.com/dallay/feedback/commit/29cb28e64de452ad8286c1762a30bc034aa1711e))
+* enable seeder tests and clarify threat model ([fe13cef](https://github.com/dallay/feedback/commit/fe13cef51f7a0ca7eb258c46e39c4a9c93d5d179))
+
 ## [0.15.0](https://github.com/dallay/feedback/compare/v0.14.0...v0.15.0) (2026-12-16)
 
 
