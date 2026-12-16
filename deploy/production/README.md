@@ -93,6 +93,25 @@ place.
 References: [Dokploy Docker Compose](https://docs.dokploy.com/docs/core/docker-compose),
 [Dokploy Auto Deploy](https://docs.dokploy.com/docs/core/auto-deploy).
 
+### Upgrade rehearsal
+
+The container CI job runs more than the fresh-install smoke: it starts the image pinned in the
+base commit against disposable PostgreSQL 18, seeds two synthetic workspaces, and verifies both
+owners can sign in and read only their own report. It stops the old container, applies candidate
+migrations to the **same database**, and repeats the checks in fresh sessions without provisioning
+or seeding again.
+
+For a promotion, the candidate is the exact GHCR image digest in the proposed Compose file.
+For other changes, it is the image already built by CI. The rehearsal does not use production
+data, attach to production networks, start a mail worker, or verify downgrade safety.
+
+Run locally from the candidate checkout with Docker, Bash and OpenSSL:
+
+```sh
+docker build --tag feedback:upgrade-candidate .
+bash scripts/test-container-upgrade.sh feedback:upgrade-candidate <base-commit>
+```
+
 ## Transactional email
 
 The web tasks remain on the internal overlay with the log mailer. Only the queue worker
