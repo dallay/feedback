@@ -208,15 +208,15 @@ async fn owner_sends_only_to_the_invited_mailbox_and_recipient_enrolls_once(app:
         .value::<String>("slug")
         .await?
         .expect("personal workspace slug");
-    app.get(&format!("/w/{slug}/dashboard"))
+    app.get(format!("/w/{slug}/dashboard"))
         .acting_as(&account)
         .await
         .assert_ok();
-    app.get(&format!("/w/{slug}/dashboard"))
+    app.get(format!("/w/{slug}/dashboard"))
         .acting_as(&owner)
         .await
         .assert_not_found();
-    app.get(&format!("/w/{slug}/invitations"))
+    app.get(format!("/w/{slug}/invitations"))
         .acting_as(&account)
         .await
         .assert_not_found();
