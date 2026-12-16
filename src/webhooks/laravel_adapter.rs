@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use laravel::db::{self, FromRow, col, values};
@@ -20,6 +21,23 @@ const LEASE_EXPIRY_MINUTES: i64 = 5;
 const DISPATCH_EXPIRY_MINUTES: i64 = 35;
 const DELIVERY_FAILURE_DETAIL: &str = "The webhook receiver could not confirm delivery.";
 const CONFIG_FAILURE_DETAIL: &str = "The webhook endpoint is no longer available.";
+
+impl WebhookDeliveryService {
+    pub fn configured() -> Self {
+        Self::new(
+            Arc::new(ReqwestWebhookTransport),
+            Arc::new(SystemWebhookAddressResolver),
+        )
+    }
+
+    pub async fn deliver(
+        &self,
+        delivery_id: u64,
+        workspace_id: Option<u64>,
+    ) -> laravel::Result<WebhookDeliveryOutcome> {
+        deliver(self, delivery_id, workspace_id, None).await
+    }
+}
 
 #[derive(FromRow)]
 struct ActiveProjectWebhook {

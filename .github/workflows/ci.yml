@@ -87,7 +87,9 @@ jobs:
               run: cargo fmt --all -- --check
 
             - name: Check feedback architecture boundary
-              run: python3 scripts/check-feedback-boundaries.py
+              run: |
+                  python3 scripts/check-feedback-boundaries.py --self-test
+                  python3 scripts/check-feedback-boundaries.py
 
             - name: Install cargo-audit
               uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2
