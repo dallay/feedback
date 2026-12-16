@@ -2,6 +2,7 @@
 -- This is not a migration or a specification of production grants.
 CREATE ROLE feedback_private_http_test NOLOGIN NOSUPERUSER NOBYPASSRLS;
 GRANT USAGE ON SCHEMA public TO feedback_private_http_test;
+GRANT SELECT (workspace_id) ON public.personal_workspaces TO feedback_private_http_test;
 GRANT SELECT ON public.users, public.workspaces, public.workspace_memberships
     TO feedback_private_http_test;
 GRANT SELECT ON public.projects, public.project_origins, public.feedbacks,
