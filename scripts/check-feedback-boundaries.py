@@ -4,16 +4,27 @@ from pathlib import Path
 import re
 import sys
 
-# Match path segments as well as grouped imports (including optional whitespace).
-# This intentionally remains a lightweight lexical guard, not a Rust parser.
-FORBIDDEN_CORE_DEPENDENCY = re.compile(
-    r"\b(?:laravel|sqlx)\s*::|\b(?:infrastructure|laravel_adapter)\b"
+# Strip comments and string literals before matching paths. Rust syntax is still
+# checked by Cargo; this is a small lexical dependency check, not a Rust parser.
+NON_CODE = re.compile(
+    r'(?:br|r)(?P<hashes>#{0,255})".*?"(?P=hashes)'
+    r'|"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/',
+    re.DOTALL,
+)
+FORBIDDEN_CORE_PATH = re.compile(
+    r"\b(?:laravel|sqlx|infrastructure|laravel_adapter)\s*::"
+    r"|::\s*(?:infrastructure|laravel_adapter)\b"
     r"|\bcrate\s*::\s*models\b"
 )
+USE_STATEMENT = re.compile(r"\buse\s+([^;]*);")
+FORBIDDEN_GROUP_MEMBER = re.compile(r"[{,]\s*(?:infrastructure|laravel_adapter)\b")
 
 
 def depends_on_infrastructure(source):
-    return bool(FORBIDDEN_CORE_DEPENDENCY.search(source))
+    code = NON_CODE.sub(" ", source)
+    return bool(FORBIDDEN_CORE_PATH.search(code)) or any(
+        FORBIDDEN_GROUP_MEMBER.search(group) for group in USE_STATEMENT.findall(code)
+    )
 
 
 if sys.argv[1:] == ["--self-test"]:
@@ -23,7 +34,11 @@ if sys.argv[1:] == ["--self-test"]:
         "use super::{domain, laravel_adapter as wire};": True,
         "use super :: laravel_adapter;": True,
         "use crate :: models::User;": True,
-        "fn adapter_free(input: i32) -> i32 { input }": False,
+        '/// infrastructure and laravel_adapter, including laravel_adapter::Thing': False,
+        '/* infrastructure::Thing */ fn f() {}': False,
+        'let note = "laravel_adapter::Thing"; let infrastructure = 1;': False,
+        'let note = r#"super::{domain, infrastructure}"#;': False,
+        "use crate::feedback::{domain, infrastructure as persistence};": True,
     }
     for source, expected in fixtures.items():
         if depends_on_infrastructure(source) != expected:
