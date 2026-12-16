@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, shallowRef, type CSSProperties } from 'vue';
 import { Head } from '@inertiajs/vue3';
+import { cn } from 'cn';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
@@ -44,6 +45,7 @@ const accentStyle: CSSProperties = {
 const panelDialog = ref<HTMLDialogElement | null>(null);
 const turnstileContainer = ref<HTMLElement | null>(null);
 const parentOrigin = ref<string | null>(null);
+const roomyComposer = ref(false);
 const message = ref('');
 const email = ref('');
 const replyConsent = ref(false);
@@ -313,6 +315,7 @@ function handleParentMessage(event: MessageEvent<unknown>): void {
 
     if (event.data.type === 'feedback:init') {
         parentOrigin.value = event.origin;
+        roomyComposer.value = event.data.composer === 'roomy';
         window.parent.postMessage(createWidgetAppearanceMessage(props.appearance), event.origin);
         return;
     }
@@ -565,6 +568,7 @@ onUnmounted(() => {
                                 <FieldLabel for="feedback-message">{{ t('widget.messageLabel') }}</FieldLabel>
                                 <Textarea
                                     id="feedback-message"
+                                    :class="cn(roomyComposer && 'min-h-[clamp(6rem,22dvh,9rem)]')"
                                     required
                                     maxlength="2000"
                                     rows="5"

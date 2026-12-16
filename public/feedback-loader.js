@@ -10,6 +10,8 @@
     const browserLanguages =
         typeof navigator === 'undefined' ? [] : [...(navigator.languages ?? []), navigator.language ?? ''];
     const locale = resolveLocale(script.dataset.locale, browserLanguages);
+    const initialization =
+        script.dataset.composer === 'roomy' ? { type: 'feedback:init', composer: 'roomy' } : { type: 'feedback:init' };
     const copy = {
         en: { open: 'Share feedback', close: 'Close feedback' },
         es: { open: 'Compartir comentarios', close: 'Cerrar comentarios' },
@@ -70,7 +72,7 @@
     iframe.style.background = '#ffffff';
     iframe.style.boxShadow = '0 20px 50px rgba(0, 0, 0, 0.2)';
     iframe.addEventListener('load', () => {
-        iframe.contentWindow?.postMessage({ type: 'feedback:init' }, applicationOrigin);
+        iframe.contentWindow?.postMessage(initialization, applicationOrigin);
         if (widgetOpen) {
             iframe.contentWindow?.postMessage({ type: 'feedback:open' }, applicationOrigin);
         }
@@ -96,7 +98,7 @@
 
     window.addEventListener('message', async (event) => {
         if (isWidgetReady(event, iframe.contentWindow, applicationOrigin)) {
-            iframe.contentWindow.postMessage({ type: 'feedback:init' }, applicationOrigin);
+            iframe.contentWindow.postMessage(initialization, applicationOrigin);
             if (widgetOpen) {
                 iframe.contentWindow.postMessage({ type: 'feedback:open' }, applicationOrigin);
             }
