@@ -4,6 +4,34 @@ from pathlib import Path
 import re
 import sys
 
+# Match path segments as well as grouped imports (including optional whitespace).
+# This intentionally remains a lightweight lexical guard, not a Rust parser.
+FORBIDDEN_CORE_DEPENDENCY = re.compile(
+    r"\b(?:laravel|sqlx)\s*::|\b(?:infrastructure|laravel_adapter)\b"
+    r"|\bcrate\s*::\s*models\b"
+)
+
+
+def depends_on_infrastructure(source):
+    return bool(FORBIDDEN_CORE_DEPENDENCY.search(source))
+
+
+if sys.argv[1:] == ["--self-test"]:
+    fixtures = {
+        "use std::sync::Arc;": False,
+        "use super::domain::{InvitationToken, InviteAddress};": False,
+        "use super::{domain, laravel_adapter as wire};": True,
+        "use super :: laravel_adapter;": True,
+        "use crate :: models::User;": True,
+        "fn adapter_free(input: i32) -> i32 { input }": False,
+    }
+    for source, expected in fixtures.items():
+        if depends_on_infrastructure(source) != expected:
+            sys.exit(f"architecture checker fixture failed: {source}")
+    print("Feedback architecture boundary fixtures verified.")
+    sys.exit(0)
+
+
 ROOT = Path(__file__).resolve().parents[1]
 src = ROOT / "src"
 use_case = src / "feedback/application/submit_feedback.rs"
@@ -78,9 +106,26 @@ for endpoint, next_endpoint, use_case in (
     if re.search(r"::(?:query|first_where)\s*\(|\.transaction|\.delete\s*\(|\bcreate!|\bupdate!", body):
         violations.append(f"project {endpoint} must not implement database writes")
 
-for folder in ("feedback/domain", "feedback/application", "projects/application", "projects/domain"):
-    for path in sorted((src / folder).rglob("*.rs")):
-        if re.search(r"\blaravel::|\bsqlx::|\binfrastructure::|\bcrate::models\b", path.read_text()):
+core_paths = (
+    "feedback/domain",
+    "feedback/application",
+    "projects/application",
+    "projects/domain",
+    "beta_waitlist/application.rs",
+    "webhooks/application.rs",
+    "webhooks/domain.rs",
+    "workspace_invitations/application.rs",
+    "workspace_invitations/domain.rs",
+    "workspace_provisioning/application.rs",
+    "workspace_provisioning/domain.rs",
+)
+for relative in core_paths:
+    location = src / relative
+    if not location.exists():
+        violations.append(f"missing architecture boundary: {relative}")
+        continue
+    for path in sorted(location.rglob("*.rs")) if location.is_dir() else [location]:
+        if depends_on_infrastructure(path.read_text()):
             violations.append(f"{path.relative_to(ROOT)} depends on infrastructure")
 
 if violations:
