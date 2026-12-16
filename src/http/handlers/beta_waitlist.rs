@@ -89,7 +89,7 @@ pub(crate) async fn invite(
     };
     let workspace_id = PrivateWorkspace::for_request(operator.id, Some(&input.workspace))
         .await?
-        .owner_workspace_id()?;
+        .invitation_workspace_id()?;
 
     let inbox_address = address.as_str().to_owned();
     let Ok(requested_at) = input.requested_at.parse::<i64>() else {

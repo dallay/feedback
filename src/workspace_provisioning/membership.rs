@@ -8,6 +8,8 @@ pub(crate) struct Membership {
     pub(crate) id: u64,
     #[serde(skip)]
     pub(crate) role: String,
+    #[serde(skip)]
+    pub(crate) personal: bool,
     pub(crate) slug: String,
     pub(crate) name: String,
 }
@@ -81,6 +83,7 @@ mod tests {
         Membership {
             id,
             role: "owner".into(),
+            personal: false,
             slug: "north".into(),
             name: "North".into(),
         }

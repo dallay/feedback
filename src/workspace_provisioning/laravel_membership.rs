@@ -8,6 +8,7 @@ pub(crate) struct LaravelMembershipReader;
 struct Row {
     id: u64,
     role: String,
+    personal_user_id: Option<u64>,
     slug: String,
     name: String,
 }
@@ -17,6 +18,7 @@ impl From<Row> for Membership {
         Self {
             id: row.id,
             role: row.role,
+            personal: row.personal_user_id.is_some(),
             slug: row.slug,
             name: row.name,
         }
@@ -50,8 +52,13 @@ fn memberships(user_id: u64) -> Builder {
             "workspaces",
             col("workspace_memberships.workspace_id").eq(col("workspaces.id")),
         )
+        .left_join(
+            "personal_workspaces",
+            col("personal_workspaces.workspace_id").eq(col("workspaces.id")),
+        )
         .select([
             col("workspaces.id").alias("id"),
+            col("personal_workspaces.user_id").alias("personal_user_id"),
             col("workspace_memberships.role").alias("role"),
             col("workspaces.slug").alias("slug"),
             col("workspaces.name").alias("name"),
