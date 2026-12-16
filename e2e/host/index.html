@@ -28,6 +28,7 @@
             loader.src = new URL('/feedback-loader.js', appUrl).href;
             loader.dataset.projectId = projectId;
             loader.dataset.locale = 'en';
+            if (params.get('composer') === 'roomy') loader.dataset.composer = 'roomy';
             loader.dataset.routeTemplate = params.get('routeTemplate') ?? '';
             loader.dataset.appVersion = params.get('appVersion') ?? '';
             loader.async = true;
