@@ -24,16 +24,18 @@ const landing = embedded ? "https://feedback.profiletailors.com/" : "";
         <a class="beta-fallback-link" href={`${landing}#try`} target={embedded ? "_blank" : undefined} rel={embedded ? "noopener noreferrer" : undefined}>Try the demo</a>
         <a class="beta-fallback-link" href={`${landing}#self-hosted`} target={embedded ? "_blank" : undefined} rel={embedded ? "noopener noreferrer" : undefined}>Self-host Margindrop</a>
       </div>
-      <form hidden method="post" action="/api/beta-waitlist" class="beta-form" id="beta-waitlist-form" aria-describedby="beta-privacy beta-status">
+      <form hidden method="post" action="/api/beta-waitlist" class="beta-form" id="beta-waitlist-form" novalidate aria-describedby="beta-privacy beta-status">
         <div class="beta-field">
           <label for="beta-email">Email address</label>
-          <input id="beta-email" name="email" type="email" maxlength="254" autocomplete="email" placeholder="you@company.com" required aria-describedby="beta-privacy" />
+          <input id="beta-email" name="email" type="email" maxlength="254" autocomplete="email" placeholder="you@company.com" required aria-describedby="beta-privacy beta-email-error" />
+          <p id="beta-email-error" class="beta-email-error" role="alert" hidden></p>
         </div>
         <button class="button button-primary" type="submit">Request beta access</button>
       </form>
       <p id="beta-privacy" hidden>The form stores your email to review this request. It does not create an account or send an invitation.</p>
       <p id="beta-status" class="beta-status" role="status" aria-live="polite"></p>
-      <div id="beta-confirmation" class="beta-confirmation" hidden>
+      <div id="beta-confirmation" class="beta-confirmation" role="status" hidden>
+        <svg class="beta-confirmation-icon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="11" fill="none" stroke="currentColor" stroke-width="2"></circle><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path></svg>
         <h3 id="beta-confirmation-title" tabindex="-1" aria-describedby="beta-confirmation-detail">Request received</h3>
         <p id="beta-confirmation-detail">You’re on the waitlist. We’ll email you if a spot opens.</p>
       </div>
@@ -51,10 +53,34 @@ const landing = embedded ? "https://feedback.profiletailors.com/" : "";
   const betaEmail = document.querySelector<HTMLInputElement>("#beta-email");
   const betaConfirmation = document.querySelector<HTMLElement>("#beta-confirmation");
   const betaConfirmationTitle = document.querySelector<HTMLElement>("#beta-confirmation-title");
+  const betaEmailError = document.querySelector<HTMLElement>("#beta-email-error");
   const betaEndpoint = "/api/beta-waitlist";
   const publicLandingOrigin = "https://feedback.profiletailors.com";
 
-  if (betaUnavailable && betaPrivacy && betaForm && betaStatus && betaPreviewNote && betaButton && betaEmail && betaConfirmation && betaConfirmationTitle) {
+  if (betaUnavailable && betaPrivacy && betaForm && betaStatus && betaPreviewNote && betaButton && betaEmail && betaConfirmation && betaConfirmationTitle && betaEmailError) {
+    const clearEmailError = () => {
+      betaEmailError.hidden = true;
+      betaEmailError.textContent = "";
+      betaEmail.removeAttribute("aria-invalid");
+    };
+    const validateEmail = () => {
+      const value = betaEmail.value.trim();
+      const message = !value
+        ? "Enter your email address."
+        : betaEmail.validity.typeMismatch
+          ? "Enter a valid email address, like you@company.com."
+          : "";
+      if (!message) {
+        clearEmailError();
+        return true;
+      }
+      betaEmailError.textContent = message;
+      betaEmailError.hidden = false;
+      betaEmail.setAttribute("aria-invalid", "true");
+      betaEmail.focus({ preventScroll: true });
+      return false;
+    };
+    betaEmail.addEventListener("input", clearEmailError);
     for (const link of document.querySelectorAll<HTMLAnchorElement>('a[href="#private-beta"]')) {
       link.addEventListener("click", (event) => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -82,7 +108,7 @@ const landing = embedded ? "https://feedback.profiletailors.com/" : "";
 
       betaForm.addEventListener("submit", async (event) => {
         event.preventDefault();
-        if (betaButton.disabled) return;
+        if (betaButton.disabled || !validateEmail()) return;
         betaButton.disabled = true;
         betaStatus.textContent = "";
         try {
@@ -114,6 +140,7 @@ const landing = embedded ? "https://feedback.profiletailors.com/" : "";
       showForm(true);
       betaForm.addEventListener("submit", (event) => {
         event.preventDefault();
+        if (!validateEmail()) return;
         betaStatus.textContent = "This is a local preview. No request was sent.";
       });
     }

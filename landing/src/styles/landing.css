@@ -2148,8 +2148,27 @@ body {
 }
 
 #main:not(.legal-main) .beta-signup .beta-status {
-  color: var(--lime);
+  color: #ffb59d;
   min-height: 1.5em;
+}
+
+#main:not(.legal-main) .beta-form input[aria-invalid="true"] {
+  border-color: #ff8a70;
+  box-shadow: 0 0 0 2px rgb(255 138 112 / 35%);
+}
+
+#main:not(.legal-main) .beta-email-error {
+  color: #ffb59d;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.45;
+  margin: 0;
+}
+
+#main .beta-confirmation-icon {
+  color: var(--lime);
+  display: block;
+  margin-bottom: 0.6rem;
 }
 
 #main .beta-confirmation {
