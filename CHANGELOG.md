@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.16.0](https://github.com/dallay/feedback/compare/v0.15.0...v0.16.0) (2026-12-21)
+
+
+### Features
+
+* **widget:** let embedders opt into a roomier message field ([848d2d3](https://github.com/dallay/feedback/commit/848d2d3f5980c72d2115dcf00cf812f47bd3d7ba))
+
+
+### Bug Fixes
+
+* **landing:** distinguish waitlist submission errors ([a83fa36](https://github.com/dallay/feedback/commit/a83fa3692fee7aaa50979dcf07af71b0c55d8a65))
+* **landing:** make waitlist success unmissable with inline validation ([f5c0f50](https://github.com/dallay/feedback/commit/f5c0f50c0bf669e62e7f33b460651c773e3799a4))
+* **landing:** make waitlist success unmissable with inline validation ([7a81c1f](https://github.com/dallay/feedback/commit/7a81c1fdd479a0cf51b0535cfb80ad40cb11e53a))
+* **landing:** reject waitlist emails with undotted domains ([0013f14](https://github.com/dallay/feedback/commit/0013f141814b32bb3cbeffb01c91d475a7956c97))
+
+
+### Tests
+
+* isolate demo seeder tests to sqlite ([6307bd3](https://github.com/dallay/feedback/commit/6307bd3181c2d5ae1dd0f95887e4dd5bf7774a3c))
+* **widget:** use the real browser smoke host ([5c55139](https://github.com/dallay/feedback/commit/5c5513925a41778fdc5dc1ce4dfc5660dad9bb64))
+
+
+### Chores
+
+* **deploy:** promote Margindrop v0.15.0 ([da8239f](https://github.com/dallay/feedback/commit/da8239fe81fe5892eb376b5e0acbe3ae075631f8))
+* **deploy:** promote Margindrop v0.15.0 ([29cb28e](https://github.com/dallay/feedback/commit/29cb28e64de452ad8286c1762a30bc034aa1711e))
+* **deps:** update dependency @biomejs/biome to v2.6.11 ([82c57f0](https://github.com/dallay/feedback/commit/82c57f06994ae57ddb4a5389627615c6f3650511))
+* **deps:** update dependency @biomejs/biome to v2.6.11 ([17eb0fe](https://github.com/dallay/feedback/commit/17eb0feb64e19d9aa2cf20b1710190902c59b2d6))
+* **deps:** update dependency minimatch to v11.0.13 ([7a217bf](https://github.com/dallay/feedback/commit/7a217bf6482ccb7d89638fcbc88957e6f2538ae4))
+* **deps:** update dependency minimatch to v11.0.13 ([49cf649](https://github.com/dallay/feedback/commit/49cf649488f952377659efea7c104e569b725adc))
+* enable seeder tests and clarify threat model ([fe13cef](https://github.com/dallay/feedback/commit/fe13cef51f7a0ca7eb258c46e39c4a9c93d5d179))
+
 ## [0.15.0](https://github.com/dallay/feedback/compare/v0.14.0...v0.15.0) (2026-12-16)
 
 
