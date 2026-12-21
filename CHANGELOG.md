@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.16.1](https://github.com/dallay/feedback/compare/v0.16.0...v0.16.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **landing:** use fixed paths for CSP verification ([b8a0151](https://github.com/dallay/feedback/commit/b8a0151104abf8a71a535990035adb1e42373fc5))
+* **landing:** verify published CSP per route ([6e443f7](https://github.com/dallay/feedback/commit/6e443f72d477bc0b7625775432cf95a9fa6632a4))
+
 ## [0.16.0](https://github.com/dallay/feedback/compare/v0.15.0...v0.16.0) (2026-12-21)
 
 
