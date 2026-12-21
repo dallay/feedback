@@ -12,5 +12,5 @@ allowBuilds:
     lefthook@2.3.2: true
 overrides:
     katex: 0.19.1
-    minimatch: 11.0.12
+    minimatch: 11.0.13
     vite: 'npm:@voidzero-dev/vite-plus-core@8.4.2000'
