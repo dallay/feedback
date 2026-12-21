@@ -55,6 +55,8 @@ const landing = embedded ? "https://feedback.profiletailors.com/" : "";
   const betaConfirmationTitle = document.querySelector<HTMLElement>("#beta-confirmation-title");
   const betaEmailError = document.querySelector<HTMLElement>("#beta-email-error");
   const betaEndpoint = "/api/beta-waitlist";
+  // Match the dotted-domain rule in landing/functions/api/beta-waitlist.js.
+  const emailPattern = /^[^\s@<>]+@[^\s@<>.]+(?:\.[^\s@<>.]+)+$/u;
   const publicLandingOrigin = "https://feedback.profiletailors.com";
 
   if (betaUnavailable && betaPrivacy && betaForm && betaStatus && betaPreviewNote && betaButton && betaEmail && betaConfirmation && betaConfirmationTitle && betaEmailError) {
@@ -67,7 +69,7 @@ const landing = embedded ? "https://feedback.profiletailors.com/" : "";
       const value = betaEmail.value.trim();
       const message = !value
         ? "Enter your email address."
-        : betaEmail.validity.typeMismatch
+        : betaEmail.validity.typeMismatch || !emailPattern.test(value)
           ? "Enter a valid email address, like you@company.com."
           : "";
       if (!message) {

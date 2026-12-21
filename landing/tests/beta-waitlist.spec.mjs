@@ -126,7 +126,18 @@ test("private beta offers alternatives when unavailable and accepts email when r
   await page.locator(".hero a[href='#private-beta']").click();
   await expect(email).toBeFocused();
   const urlBeforeSubmission = page.url();
+
+  await email.fill("tester@company");
+  await page.getByRole("button", { name: "Request beta access" }).click();
+  const emailError = page.locator("#beta-email-error");
+  await expect(emailError).toHaveText(/Enter a valid email address/);
+  await expect(emailError).toBeVisible();
+  await expect(email).toHaveAttribute("aria-invalid", "true");
+  await expect(email).toBeFocused();
+  expect(submissions).toBe(0);
+
   await email.fill("tester@example.test");
+  await expect(emailError).toBeHidden();
   await page.getByRole("button", { name: "Request beta access" }).click();
   const status = page.locator("#beta-status");
   await expect(status).toContainText("Could not save your request");
