@@ -170,7 +170,7 @@ jobs:
           base="${DEPLOYMENT_URL%/}"
           curl --fail --silent --show-error --retry 4 --retry-all-errors --max-time 15 "$base/" -o published.html -D published-headers.txt
           curl --fail --silent --show-error --retry 4 --retry-all-errors --max-time 15 "$base/beta/embed/" -o /dev/null -D embed-headers.txt
-          python3 verification/verify_pages_csp.py dist/_headers published-headers.txt embed-headers.txt
+          python3 verification/verify_pages_csp.py
           # Pages can append its own Web Analytics snippet even when assets match exactly.
           # Allow that one suffix only; all remaining bytes must match the CI artifact.
           python3 - <<'PYTHON'

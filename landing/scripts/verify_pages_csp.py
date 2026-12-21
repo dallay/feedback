@@ -57,7 +57,11 @@ def verify(config, homepage_headers, embed_headers):
 
 if __name__ == "__main__":
     try:
-        verify(*(Path(filename).read_text() for filename in sys.argv[1:]))
+        verify(
+            Path("dist/_headers").read_text(encoding="utf-8"),
+            Path("published-headers.txt").read_text(encoding="utf-8"),
+            Path("embed-headers.txt").read_text(encoding="utf-8"),
+        )
     except ValueError as exc:
         sys.exit(str(exc))
     print("Cloudflare Pages CSP verified for / and /beta/embed/.")
