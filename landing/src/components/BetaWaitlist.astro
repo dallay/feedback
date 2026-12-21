@@ -98,6 +98,7 @@ const landing = embedded ? "https://feedback.profiletailors.com/" : "";
       betaUnavailable.hidden = true;
     };
     if (window.location.origin === publicLandingOrigin) {
+      betaStatus.dataset.variant = "error";
       fetch(betaEndpoint, { cache: "no-store", signal: AbortSignal.timeout(3000) })
         .then((response) => {
           if (response.status === 204) showForm(false);

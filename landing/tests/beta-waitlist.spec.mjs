@@ -36,6 +36,10 @@ test("static previews show the form but never send a production request", async 
   await expect(page.locator("#beta-status")).toContainText(
     /no request was sent/i,
   );
+  await expect(page.locator("#beta-status")).not.toHaveCSS(
+    "color",
+    "rgb(255, 181, 157)",
+  );
   expect(requests).toBe(0);
 });
 
@@ -124,9 +128,9 @@ test("private beta offers alternatives when unavailable and accepts email when r
   const urlBeforeSubmission = page.url();
   await email.fill("tester@example.test");
   await page.getByRole("button", { name: "Request beta access" }).click();
-  await expect(page.locator("#beta-status")).toContainText(
-    "Could not save your request",
-  );
+  const status = page.locator("#beta-status");
+  await expect(status).toContainText("Could not save your request");
+  await expect(status).toHaveCSS("color", "rgb(255, 181, 157)");
   await expect(email).toHaveValue("tester@example.test");
   await page.getByRole("button", { name: "Request beta access" }).click();
   const confirmation = page.getByRole("heading", { name: "Request received" });

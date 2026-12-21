@@ -2148,8 +2148,11 @@ body {
 }
 
 #main:not(.legal-main) .beta-signup .beta-status {
-  color: #ffb59d;
   min-height: 1.5em;
+}
+
+#main:not(.legal-main) #beta-status[data-variant="error"] {
+  color: #ffb59d;
 }
 
 #main:not(.legal-main) .beta-form input[aria-invalid="true"] {
