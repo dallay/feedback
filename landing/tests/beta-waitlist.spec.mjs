@@ -17,10 +17,28 @@ test("static previews show the form but never send a production request", async 
       name: "Build better products by listening.",
     }),
   ).toBeVisible();
-  await page.getByLabel("Email address").fill("preview@example.test");
-  await page.getByRole("button", { name: "Request beta access" }).click();
+  const email = page.getByLabel("Email address");
+  const submit = page.getByRole("button", { name: "Request beta access" });
+  await submit.click();
+  await expect(page.locator("#beta-email-error")).toContainText(
+    "Enter your email address.",
+  );
+  await expect(email).toHaveAttribute("aria-invalid", "true");
+  await expect(email).toBeFocused();
+  await email.fill("not-an-email");
+  await expect(page.locator("#beta-email-error")).toBeHidden();
+  await submit.click();
+  await expect(page.locator("#beta-email-error")).toContainText(
+    "Enter a valid email address",
+  );
+  await email.fill("preview@example.test");
+  await submit.click();
   await expect(page.locator("#beta-status")).toContainText(
     /no request was sent/i,
+  );
+  await expect(page.locator("#beta-status")).not.toHaveCSS(
+    "color",
+    "rgb(255, 181, 157)",
   );
   expect(requests).toBe(0);
 });
@@ -108,16 +126,29 @@ test("private beta offers alternatives when unavailable and accepts email when r
   await page.locator(".hero a[href='#private-beta']").click();
   await expect(email).toBeFocused();
   const urlBeforeSubmission = page.url();
-  await email.fill("tester@example.test");
+
+  await email.fill("tester@company");
   await page.getByRole("button", { name: "Request beta access" }).click();
-  await expect(page.locator("#beta-status")).toContainText(
-    "Could not save your request",
-  );
+  const emailError = page.locator("#beta-email-error");
+  await expect(emailError).toHaveText(/Enter a valid email address/);
+  await expect(emailError).toBeVisible();
+  await expect(email).toHaveAttribute("aria-invalid", "true");
+  await expect(email).toBeFocused();
+  expect(submissions).toBe(0);
+
+  await email.fill("tester@example.test");
+  await expect(emailError).toBeHidden();
+  await page.getByRole("button", { name: "Request beta access" }).click();
+  const status = page.locator("#beta-status");
+  await expect(status).toContainText("Could not save your request");
+  await expect(status).toHaveCSS("color", "rgb(255, 181, 157)");
   await expect(email).toHaveValue("tester@example.test");
   await page.getByRole("button", { name: "Request beta access" }).click();
   const confirmation = page.getByRole("heading", { name: "Request received" });
   await expect(confirmation).toBeVisible();
   await expect(confirmation).toBeFocused();
+  await expect(page.locator("#beta-waitlist-form button")).toBeDisabled();
+  await expect(page.locator("#beta-confirmation")).toBeVisible();
   expect(registered).toBe("tester@example.test");
   await expect(page).toHaveURL(urlBeforeSubmission);
   await expect(email).toBeHidden();
