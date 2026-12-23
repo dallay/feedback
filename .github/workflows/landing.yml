@@ -43,6 +43,8 @@ jobs:
         run: pnpm audit --audit-level high
       - name: Biome lint and format
         run: pnpm run lint
+      - name: Test SVG optimizer selector compatibility
+        run: node --test scripts/svgo-css-select.test.mjs
       - name: Test beta waitlist request handling
         run: node --test beta-waitlist/*.test.mjs
       - name: Test post-deploy CSP verification
