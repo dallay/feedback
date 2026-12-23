@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://feedback.profiletailors.com/sitemap.xml
+Sitemap: https://feedback.profiletailors.com/sitemap-index.xml

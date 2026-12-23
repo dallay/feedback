@@ -1,0 +1,10 @@
+# Margindrop
+
+> An open-source website feedback widget for collecting bugs, ideas, and questions in a private workspace. Self-hostable; managed beta by invitation.
+
+## Product
+
+- [Margindrop](https://feedback.profiletailors.com/): Product overview, demo, and beta information.
+- [Privacy policy](https://feedback.profiletailors.com/privacy/): Website and beta privacy information.
+- [Changelog](https://feedback.profiletailors.com/changelog/): Public product updates.
+- [Novedades](https://feedback.profiletailors.com/es/changelog/): Actualizaciones públicas del producto.

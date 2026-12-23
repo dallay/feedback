@@ -54,6 +54,8 @@ jobs:
           AHREFS_KEY: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.LANDING_AHREFS_KEY || '' }}
           AHREFS_VERIFICATION: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.LANDING_AHREFS_VERIFICATION || '' }}
         run: pnpm run build
+      - name: Validate SEO artifacts
+        run: python3 scripts/verify_seo.py
       - name: Install Chromium for Playwright
         run: pnpm exec playwright install --with-deps chromium
       - name: Playwright and axe accessibility
