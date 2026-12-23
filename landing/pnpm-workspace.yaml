@@ -14,4 +14,6 @@ strictDepBuilds: true
 allowBuilds:
   fsevents@2.3.3: true
 overrides:
+  # Temporary scoped workaround for SVGO until upstream supports css-select 7.
+  svgo@4.1.0>css-select: 7.0.0
   css-what: 8.1.0
