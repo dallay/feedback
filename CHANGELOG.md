@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.17.0](https://github.com/dallay/feedback/compare/v0.16.1...v0.17.0) (2026-12-25)
+
+
+### Features
+
+* **landing:** standardize Astro SEO artifacts ([5b68d4e](https://github.com/dallay/feedback/commit/5b68d4e39b6bfdb285cd3923bc3f05f1b87612cb))
+
+
+### Bug Fixes
+
+* **landing:** remediate domutils security advisories ([033d7cc](https://github.com/dallay/feedback/commit/033d7cc0606efe264602c9ca0495bd6848e56a4d))
+
+
+### Chores
+
+* **deps:** update dependency minimatch to v11.0.18 ([8a14d6c](https://github.com/dallay/feedback/commit/8a14d6c28e5320e020974575020d044853e9e9b9))
+* **deps:** update googleapis/release-please-action action to v5.0.3 ([bb7ee34](https://github.com/dallay/feedback/commit/bb7ee34870656c5405e5a60c8838d56663019854))
+* **deps:** update rust crate tracing to v0.1.45 ([6c565d9](https://github.com/dallay/feedback/commit/6c565d9d15743ae2142444fc8f561986d310ae57))
+
 ## [0.16.1](https://github.com/dallay/feedback/compare/v0.16.0...v0.16.1) (2026-12-21)
 
 
