@@ -81,6 +81,7 @@ fn schedule(schedule: &mut Schedule) {
     schedule.command("inspire").hourly();
     schedule.command("webhooks:recover").every_minute();
     schedule.command("workspaces:purge-expired").hourly();
+    schedule.command("attachments:purge-expired").daily();
 }
 
 #[laravel::console::command("webhooks:recover")]
@@ -97,5 +98,12 @@ pub async fn recover_webhooks() -> laravel::Result<()> {
 pub async fn purge_expired_workspaces(console: &mut laravel::console::Console) -> laravel::Result<()> {
     let count = crate::workspace_lifecycle::laravel_adapter::purge_expired().await?;
     console.info(format!("Purged {count} expired workspace(s)."));
+    Ok(())
+}
+
+#[laravel::console::command("attachments:purge-expired")]
+pub async fn purge_expired_attachments(console: &mut laravel::console::Console) -> laravel::Result<()> {
+    let count = crate::feedback::infrastructure::laravel_feedback_attachment::purge_expired_attachments().await?;
+    console.info(format!("Purged {count} expired attachment(s)."));
     Ok(())
 }

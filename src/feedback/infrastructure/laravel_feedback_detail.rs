@@ -5,7 +5,7 @@ use serde::Serialize;
 use super::postgres_workspace;
 use crate::feedback::application::feedback_detail::{FeedbackDetailReader, FeedbackDetailSnapshot, ReplyPreview};
 use crate::feedback::domain::reproduction_context::ReproductionContext;
-use crate::models::{Feedback, FeedbackNote, FeedbackReply, FeedbackStatusEvent, Project};
+use crate::models::{Feedback, FeedbackAttachment, FeedbackNote, FeedbackReply, FeedbackStatusEvent, Project};
 
 pub(crate) struct LaravelFeedbackDetail {
     pub(crate) workspace_id: u64,
@@ -20,10 +20,11 @@ pub(crate) struct RelatedFeedback {
     created_at: Timestamp,
 }
 
-/// Private page projection. Related reports expose only their summary, not their contact or notes.
+/// Private page projection. Related reports expose only their summary, not their contact, notes, or attachments.
 pub(crate) struct LaravelFeedbackSnapshot {
     pub(crate) project_name: String,
     pub(crate) feedback: Feedback,
+    pub(crate) attachment: Option<FeedbackAttachment>,
     pub(crate) reproduction_context: Option<ReproductionContext>,
     pub(crate) canonical_feedback_id: u64,
     pub(crate) related_feedback: Vec<RelatedFeedback>,
@@ -89,10 +90,12 @@ impl FeedbackDetailReader for LaravelFeedbackDetail {
                 .order_by(FeedbackReply::id.desc())
                 .get()
                 .await?;
+            let attachment = FeedbackAttachment::first_where(FeedbackAttachment::feedback_id.eq(feedback.id)).await?;
             Ok(LaravelFeedbackSnapshot {
                 project_name: project.name,
                 reproduction_context: feedback.reproduction_context(),
                 feedback,
+                attachment,
                 canonical_feedback_id,
                 related_feedback,
                 notes,

@@ -82,7 +82,7 @@ impl LifecycleStore for LaravelLifecycle {
     type Error = laravel::Error;
 
     async fn execute(&self, user: u64, slug: &str, action: Command<'_>) -> laravel::Result<Result<Outcome, Denial>> {
-        db::transaction(async move |_| {
+        let result = db::transaction(async move |_| {
             let Some(workspace) = locked().filter(col("slug").eq(slug)).first::<LockedWorkspace>().await? else {
                 return Ok(Err(Denial::NotFound));
             };
@@ -119,7 +119,7 @@ impl LifecycleStore for LaravelLifecycle {
                 Change::Remove(target) => {
                     remove(id, target).await?;
                     if target == user {
-                        return Ok(Ok(Outcome::Left));
+                        return Ok(Ok((Outcome::Left, Vec::new())));
                     }
                 }
                 Change::Transfer(target) => {
@@ -139,17 +139,26 @@ impl LifecycleStore for LaravelLifecycle {
                         .await?;
                     remove(id, user).await?;
                     revoke_pending(id).await?;
-                    return Ok(Ok(Outcome::Left));
+                    return Ok(Ok((Outcome::Left, Vec::new())));
                 }
                 Change::Delete => {
                     remove(id, user).await?;
-                    erase(id).await?;
-                    return Ok(Ok(Outcome::Left));
+                    let attachments = erase(id).await?;
+                    return Ok(Ok((Outcome::Left, attachments)));
                 }
             }
-            Ok(Ok(Outcome::Updated))
+            Ok(Ok((Outcome::Updated, Vec::new())))
         })
-        .await
+        .await?;
+        match result {
+            Ok((outcome, attachments)) => {
+                if !attachments.is_empty() {
+                    crate::feedback::infrastructure::attachment_storage::delete_objects_best_effort(&attachments).await;
+                }
+                Ok(Ok(outcome))
+            }
+            Err(denial) => Ok(Err(denial)),
+        }
     }
 }
 
@@ -251,6 +260,11 @@ async fn conflicting_labels(id: u64) -> laravel::Result<bool> {
     }
     for (table, feedback_fk, label) in [
         (
+            "feedback_attachments",
+            "feedback_attachments.feedback_id",
+            "feedback_attachments.workspace_id",
+        ),
+        (
             "feedback_notes",
             "feedback_notes.feedback_id",
             "feedback_notes.workspace_id",
@@ -292,10 +306,34 @@ async fn conflicting_labels(id: u64) -> laravel::Result<bool> {
         .await
 }
 
-async fn erase(id: u64) -> laravel::Result<()> {
+#[derive(FromRow)]
+struct WorkspaceAttachmentRow {
+    disk: String,
+    storage_key: String,
+}
+
+async fn workspace_attachments(id: u64) -> laravel::Result<Vec<(String, String)>> {
+    let rows = db::table("feedback_attachments")
+        .join(
+            "feedbacks",
+            col("feedback_attachments.feedback_id").eq(col("feedbacks.id")),
+        )
+        .join("projects", col("feedbacks.project_id").eq(col("projects.id")))
+        .select([
+            col("feedback_attachments.disk").alias("disk"),
+            col("feedback_attachments.storage_key").alias("storage_key"),
+        ])
+        .filter(col("projects.workspace_id").eq(id))
+        .get::<WorkspaceAttachmentRow>()
+        .await?;
+    Ok(rows.into_iter().map(|row| (row.disk, row.storage_key)).collect())
+}
+
+async fn erase(id: u64) -> laravel::Result<Vec<(String, String)>> {
     if memberships(id).exists().await? || conflicting_labels(id).await? {
         return Err(laravel::abort(409));
     }
+    let attachments = workspace_attachments(id).await?;
     // Project FKs remove project-scoped feedback and its children. The workspace FKs
     // then remove invitations and any residual metadata. A conflicting FK rolls back
     // the whole purge rather than leaving a partially erased tenant.
@@ -304,7 +342,7 @@ async fn erase(id: u64) -> laravel::Result<()> {
         .delete()
         .await?;
     db::table("workspaces").filter(col("id").eq(id)).delete().await?;
-    Ok(())
+    Ok(attachments)
 }
 
 pub(crate) async fn purge_expired() -> laravel::Result<u64> {
@@ -324,13 +362,18 @@ pub(crate) async fn purge_expired() -> laravel::Result<u64> {
             if !workspace.is_some_and(|workspace| workspace.archived_at.is_some_and(|at| at <= cutoff))
                 || memberships(id).exists().await?
             {
-                return Ok(false);
+                return Ok(None);
             }
-            erase(id).await?;
-            Ok(true)
+            let attachments = erase(id).await?;
+            Ok(Some(attachments))
         })
         .await?;
-        count += u64::from(deleted);
+        if let Some(attachments) = deleted {
+            if !attachments.is_empty() {
+                crate::feedback::infrastructure::attachment_storage::delete_objects_best_effort(&attachments).await;
+            }
+            count += 1;
+        }
     }
     Ok(count)
 }

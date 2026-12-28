@@ -86,6 +86,14 @@ fn private_routes(route: &mut Router) {
     );
     route.delete("/projects/{project_id}/origins/{origin_id}", projects::destroy_origin);
     route.get("/projects/{project_id}/feedback/{feedback_id}", feedback::show);
+    route.get(
+        "/projects/{project_id}/feedback/{feedback_id}/attachment",
+        feedback::show_attachment,
+    );
+    route.delete(
+        "/projects/{project_id}/feedback/{feedback_id}/attachment",
+        feedback::destroy_attachment,
+    );
     route.post(
         "/projects/{project_id}/feedback/{feedback_id}/notes",
         feedback::store_note,

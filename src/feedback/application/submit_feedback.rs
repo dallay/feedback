@@ -1,12 +1,12 @@
 use std::future::Future;
 
-use super::super::domain::submission::{InvalidSubmission, Submission};
+use super::super::domain::submission::{InvalidSubmission, Submission, ValidatedSubmission};
 
 pub(crate) trait FeedbackIntakeStore: Sync {
     type Error;
 
     /// Persist the submission and any delivery record together for the authorized project.
-    fn persist(&self, submission: Submission) -> impl Future<Output = Result<(), Self::Error>> + Send;
+    fn persist(&self, submission: ValidatedSubmission) -> impl Future<Output = Result<(), Self::Error>> + Send;
 }
 
 pub(crate) enum SubmitFeedbackError<E> {
@@ -28,17 +28,18 @@ mod tests {
 
     use super::*;
     use crate::feedback::domain::reproduction_context::ReproductionContext;
+    use crate::feedback::domain::screenshot::RawScreenshot;
 
     #[derive(Default)]
     struct RecordingStore {
-        writes: Mutex<Vec<Submission>>,
+        writes: Mutex<Vec<ValidatedSubmission>>,
         unavailable: bool,
     }
 
     impl FeedbackIntakeStore for RecordingStore {
         type Error = &'static str;
 
-        async fn persist(&self, submission: Submission) -> Result<(), Self::Error> {
+        async fn persist(&self, submission: ValidatedSubmission) -> Result<(), Self::Error> {
             if self.unavailable {
                 return Err("unavailable");
             }
@@ -54,6 +55,7 @@ mod tests {
             email: None,
             reply_consent: false,
             reproduction_context: None,
+            screenshot: None,
         }
     }
 
@@ -146,6 +148,18 @@ mod tests {
                     ..submission()
                 },
                 InvalidSubmission::ReproductionContext,
+            ),
+            (
+                Submission {
+                    category: Some("feature".into()),
+                    screenshot: Some(RawScreenshot {
+                        bytes: vec![0x89, b'P', b'N', b'G'],
+                        client_content_type: Some("image/png".into()),
+                        client_filename: Some("capture.png".into()),
+                    }),
+                    ..submission()
+                },
+                InvalidSubmission::Screenshot,
             ),
         ];
 

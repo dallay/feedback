@@ -127,7 +127,7 @@ function startLoader(fetcher: (...args: unknown[]) => Promise<unknown>, options:
         language: options.language ?? 'en-US',
     };
 
-    runInNewContext(source, { document, fetch: fetcher, navigator, URL, window });
+    runInNewContext(source, { Blob, FormData, document, fetch: fetcher, navigator, URL, window });
 
     const container = elements[0];
     const iframe = container?.children[0];
@@ -914,4 +914,106 @@ void test('relays the Turnstile proof in the authorized iframe submission', asyn
         data: { type: 'feedback:submit', message: 'A helpful comment.', turnstileToken: 'synthetic-proof' },
     });
     assert.deepEqual(bodies, [{ message: 'A helpful comment.', turnstile_token: 'synthetic-proof' }]);
+});
+
+void test('submits bug reports with an optional screenshot as multipart/form-data without setting Content-Type', async () => {
+    const requests: { input: unknown; init: Record<string, unknown> }[] = [];
+    const loader = startLoader(async (input, init) => {
+        requests.push({ input, init: init as Record<string, unknown> });
+        return { ok: true, json: async () => ({}) };
+    });
+    const iframe = loader.iframe;
+    assert.ok(iframe);
+
+    const screenshot = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'bug.png', { type: 'image/png' });
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: {
+            type: 'feedback:submit',
+            message: 'Checkout button is clipped.',
+            email: 'bug@example.com',
+            category: 'bug',
+            replyConsent: true,
+            reproductionContext: {
+                page_path: '/checkout',
+                app_version: '1.2.3',
+                viewport: { width: 1200, height: 800 },
+            },
+            screenshot,
+            turnstileToken: 'proof-token',
+        },
+    });
+
+    assert.equal(requests.length, 1);
+    const request = requests[0];
+    assert.ok(request);
+    assert.equal(request.input, `${applicationOrigin}/api/feedback/42`);
+    assert.equal(request.init.method, 'POST');
+    assert.equal(request.init.mode, 'cors');
+    assert.equal(request.init.credentials, 'omit');
+    assert.equal(request.init.headers, undefined);
+    assert.ok(request.init.body instanceof FormData);
+
+    const formData = request.init.body;
+    assert.equal(formData.get('message'), 'Checkout button is clipped.');
+    assert.equal(formData.get('email'), 'bug@example.com');
+    assert.equal(formData.get('category'), 'bug');
+    assert.equal(formData.get('reply_consent'), 'true');
+    assert.equal(formData.get('turnstile_token'), 'proof-token');
+    assert.equal(formData.get('reproduction_context[page_path]'), '/checkout');
+    assert.equal(formData.get('reproduction_context[app_version]'), '1.2.3');
+    assert.equal(formData.get('reproduction_context[viewport][width]'), '1200');
+    assert.equal(formData.get('reproduction_context[viewport][height]'), '800');
+    const uploaded = formData.get('screenshot');
+    assert.ok(uploaded instanceof File);
+    assert.equal(uploaded.name, 'bug.png');
+    assert.equal(uploaded.type, 'image/png');
+});
+
+void test('rejects screenshots on non-bug categories or invalid/oversized files without sending a request', async () => {
+    let requestCount = 0;
+    const loader = startLoader(async () => {
+        requestCount += 1;
+        return { ok: true, json: async () => ({}) };
+    });
+    const iframe = loader.iframe;
+    assert.ok(iframe);
+
+    const validPng = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'bug.png', { type: 'image/png' });
+    const svgFile = new File(['<svg></svg>'], 'xss.svg', { type: 'image/svg+xml' });
+    const oversized = new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'huge.png', { type: 'image/png' });
+
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: {
+            type: 'feedback:submit',
+            message: 'Feature with screenshot',
+            category: 'feature',
+            screenshot: validPng,
+        },
+    });
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: {
+            type: 'feedback:submit',
+            message: 'Bug with SVG',
+            category: 'bug',
+            screenshot: svgFile,
+        },
+    });
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: {
+            type: 'feedback:submit',
+            message: 'Bug with oversized screenshot',
+            category: 'bug',
+            screenshot: oversized,
+        },
+    });
+
+    assert.equal(requestCount, 0);
 });

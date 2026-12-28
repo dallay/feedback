@@ -6,8 +6,9 @@ GRANT SELECT (workspace_id) ON public.personal_workspaces TO feedback_private_ht
 GRANT SELECT ON public.users, public.workspaces, public.workspace_memberships
     TO feedback_private_http_test;
 GRANT SELECT ON public.projects, public.project_origins, public.feedbacks,
-    public.feedback_notes, public.feedback_status_events, public.feedback_replies
+    public.feedback_attachments, public.feedback_notes, public.feedback_status_events, public.feedback_replies
     TO feedback_private_http_test;
+GRANT DELETE ON public.feedback_attachments TO feedback_private_http_test;
 GRANT INSERT ON public.feedback_notes TO feedback_private_http_test;
 GRANT USAGE ON SEQUENCE public.feedback_notes_id_seq TO feedback_private_http_test;
 
@@ -18,7 +19,7 @@ $policies$
         workspace_id_setting_name CONSTANT text := 'app.workspace_id';
     BEGIN
         FOREACH t IN ARRAY ARRAY [
-            'projects', 'project_origins', 'feedbacks', 'feedback_notes', 'feedback_status_events', 'feedback_replies'
+            'projects', 'project_origins', 'feedbacks', 'feedback_attachments', 'feedback_notes', 'feedback_status_events', 'feedback_replies'
             ]
             LOOP
                 EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);

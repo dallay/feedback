@@ -1,5 +1,5 @@
 use laravel::auth::Authenticated;
-use laravel::http::Redirect;
+use laravel::http::{IntoResponse, Redirect, Response};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::routing::Params;
@@ -7,6 +7,7 @@ use laravel::routing::Params;
 use super::workspace::{DuplicateFeedbackParams, FeedbackParams, PrivateWorkspace};
 use crate::feedback::application::annotate_feedback::{add_private_note, set_issue_link};
 use crate::feedback::application::change_status::change_status;
+use crate::feedback::application::feedback_attachment::{delete_feedback_attachment, load_feedback_attachment};
 use crate::feedback::application::feedback_detail::load_feedback_detail;
 use crate::feedback::application::group_duplicates::{group_duplicate, ungroup_duplicate};
 use crate::feedback::application::schedule_reply::schedule_reply;
@@ -14,6 +15,7 @@ use crate::feedback::domain::reply_request::ReplyDraft;
 use crate::feedback::domain::status::FeedbackStatus;
 use crate::feedback::infrastructure::laravel_duplicate_store::LaravelDuplicateStore;
 use crate::feedback::infrastructure::laravel_feedback_annotations::LaravelFeedbackAnnotations;
+use crate::feedback::infrastructure::laravel_feedback_attachment::LaravelFeedbackAttachment;
 use crate::feedback::infrastructure::laravel_feedback_detail::LaravelFeedbackDetail;
 use crate::feedback::infrastructure::laravel_feedback_status::LaravelFeedbackStatus;
 use crate::feedback::infrastructure::laravel_reply_scheduling::{LaravelReplyDispatcher, LaravelReplyScheduling};
@@ -74,6 +76,7 @@ pub(crate) async fn show(
         props! {
             projectName => snapshot.project_name,
             feedback => snapshot.feedback,
+            attachment => snapshot.attachment,
             reproductionContext => snapshot.reproduction_context,
             canonicalFeedbackId => snapshot.canonical_feedback_id,
             duplicateCount => detail.duplicate_count,
@@ -188,4 +191,38 @@ async fn annotation_store(user_id: u64, params: &FeedbackParams) -> laravel::Res
         project_id: params.project_id,
         feedback_id: params.feedback_id,
     })
+}
+
+pub(crate) async fn show_attachment(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<FeedbackParams>,
+) -> laravel::Result<Response> {
+    let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
+    let reader = LaravelFeedbackAttachment {
+        workspace_id: workspace.verified_id(),
+        project_id: params.project_id,
+    };
+    let attachment = load_feedback_attachment(&reader, params.feedback_id).await?;
+
+    Ok(attachment
+        .bytes
+        .into_response()
+        .with_header("content-type", attachment.content_type.as_str())
+        .with_header("cache-control", "private, no-store")
+        .with_header("x-content-type-options", "nosniff")
+        .with_header("content-disposition", "inline"))
+}
+
+pub(crate) async fn destroy_attachment(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<FeedbackParams>,
+) -> laravel::Result<Redirect> {
+    let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
+    let deleter = LaravelFeedbackAttachment {
+        workspace_id: workspace.verified_id(),
+        project_id: params.project_id,
+    };
+    delete_feedback_attachment(&deleter, params.feedback_id).await?;
+
+    Ok(Redirect::back())
 }

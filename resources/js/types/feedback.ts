@@ -47,6 +47,17 @@ export interface ReproductionContext {
     } | null;
 }
 
+export interface FeedbackAttachment {
+    id: number;
+    feedback_id: number;
+    content_type: string;
+    size_bytes: number;
+    width: number;
+    height: number;
+    created_at: string;
+    updated_at: string;
+}
+
 export interface FeedbackMessage {
     id: number;
     project_id: number;

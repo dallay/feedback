@@ -1,4 +1,5 @@
 mod feedback;
+mod feedback_attachment;
 mod feedback_note;
 mod feedback_reply;
 mod feedback_status_event;
@@ -9,6 +10,7 @@ mod user;
 mod webhook_delivery;
 
 pub use feedback::Feedback;
+pub use feedback_attachment::FeedbackAttachment;
 pub use feedback_note::FeedbackNote;
 pub use feedback_reply::FeedbackReply;
 pub use feedback_status_event::FeedbackStatusEvent;

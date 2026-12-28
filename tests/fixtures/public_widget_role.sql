@@ -3,7 +3,7 @@ CREATE ROLE feedback_public_widget_test NOLOGIN NOSUPERUSER NOBYPASSRLS;
 GRANT USAGE ON SCHEMA public TO feedback_public_widget_test;
 GRANT SELECT (id, archived_at) ON public.workspaces TO feedback_public_widget_test;
 GRANT UPDATE (id) ON public.workspaces TO feedback_public_widget_test;
-GRANT SELECT ON public.projects, public.project_origins, public.feedbacks TO feedback_public_widget_test;
+GRANT SELECT ON public.projects, public.project_origins, public.feedbacks, public.feedback_attachments TO feedback_public_widget_test;
 GRANT SELECT (id, workspace_id, project_id, active) ON public.project_webhooks TO feedback_public_widget_test;
 GRANT SELECT (id) ON public.webhook_deliveries TO feedback_public_widget_test;
 -- PostgreSQL requires UPDATE privilege for SELECT FOR UPDATE.
@@ -11,6 +11,8 @@ GRANT UPDATE (id) ON public.projects TO feedback_public_widget_test;
 GRANT UPDATE (last_seen_at, updated_at) ON public.project_origins TO feedback_public_widget_test;
 GRANT INSERT ON public.feedbacks TO feedback_public_widget_test;
 GRANT USAGE ON SEQUENCE public.feedbacks_id_seq TO feedback_public_widget_test;
+GRANT INSERT ON public.feedback_attachments TO feedback_public_widget_test;
+GRANT USAGE ON SEQUENCE public.feedback_attachments_id_seq TO feedback_public_widget_test;
 GRANT INSERT ON public.webhook_deliveries TO feedback_public_widget_test;
 GRANT USAGE ON SEQUENCE public.webhook_deliveries_id_seq TO feedback_public_widget_test;
 
@@ -18,6 +20,7 @@ ALTER TABLE public.workspaces ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.projects ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.project_origins ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.feedbacks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.feedback_attachments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.project_webhooks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.webhook_deliveries ENABLE ROW LEVEL SECURITY;
 
@@ -52,6 +55,11 @@ BEGIN
     $policy$, workspace_id_setting_name, workspace_id_setting_name);
     EXECUTE format($policy$
         CREATE POLICY widget_feedback_submit ON public.feedbacks FOR ALL TO feedback_public_widget_test
+        USING (workspace_id::text = current_setting(%L, true))
+        WITH CHECK (workspace_id::text = current_setting(%L, true))
+    $policy$, workspace_id_setting_name, workspace_id_setting_name);
+    EXECUTE format($policy$
+        CREATE POLICY widget_feedback_attachment_submit ON public.feedback_attachments FOR ALL TO feedback_public_widget_test
         USING (workspace_id::text = current_setting(%L, true))
         WITH CHECK (workspace_id::text = current_setting(%L, true))
     $policy$, workspace_id_setting_name, workspace_id_setting_name);

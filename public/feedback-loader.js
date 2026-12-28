@@ -29,6 +29,8 @@
         ['top-right', { top: '24px', right: '24px', bottom: 'auto', left: 'auto' }],
         ['top-left', { top: '24px', right: 'auto', bottom: 'auto', left: '24px' }],
     ]);
+    const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
+    const ALLOWED_SCREENSHOT_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
     let openLabel = copy[locale].open;
     const container = document.createElement('div');
     const button = document.createElement('button');
@@ -133,13 +135,10 @@
         }
 
         try {
-            const response = await fetch(`${applicationOrigin}/api/feedback/${encodeURIComponent(projectId)}`, {
-                method: 'POST',
-                mode: 'cors',
-                credentials: 'omit',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(submission),
-            });
+            const response = await fetch(
+                `${applicationOrigin}/api/feedback/${encodeURIComponent(projectId)}`,
+                buildSubmissionRequestInit(submission),
+            );
             const body = await response.json().catch(() => ({}));
 
             iframe.contentWindow.postMessage(
@@ -227,6 +226,7 @@
         const replyConsent = data.replyConsent;
         const reproductionContext = data.reproductionContext;
         const turnstileToken = data.turnstileToken;
+        const screenshot = data.screenshot;
 
         if (
             data.type !== 'feedback:submit' ||
@@ -240,7 +240,8 @@
                 (typeof turnstileToken !== 'string' || turnstileToken.length > 2048 || turnstileToken.trim() === '')) ||
             (reproductionContext !== undefined &&
                 category === 'bug' &&
-                !isValidReproductionContext(reproductionContext))
+                !isValidReproductionContext(reproductionContext)) ||
+            (screenshot !== undefined && screenshot !== null && (category !== 'bug' || !isValidScreenshot(screenshot)))
         ) {
             return null;
         }
@@ -267,7 +268,89 @@
             submission.reproduction_context = reproductionContext;
         }
 
+        if (category === 'bug' && screenshot !== undefined && screenshot !== null) {
+            submission.screenshot = screenshot;
+        }
+
         return submission;
+    }
+
+    function isValidScreenshot(value) {
+        if (typeof value !== 'object' || value === null) {
+            return false;
+        }
+
+        const type = typeof value.type === 'string' ? value.type.split(';', 1)[0].trim().toLowerCase() : '';
+        const size = value.size;
+        const isBlobLike =
+            (typeof Blob !== 'undefined' && value instanceof Blob) ||
+            (typeof value.arrayBuffer === 'function' && typeof value.slice === 'function');
+
+        return (
+            isBlobLike &&
+            ALLOWED_SCREENSHOT_TYPES.includes(type) &&
+            Number.isFinite(size) &&
+            size > 0 &&
+            size <= MAX_SCREENSHOT_BYTES
+        );
+    }
+
+    function buildSubmissionRequestInit(submission) {
+        if (!submission.screenshot) {
+            return {
+                method: 'POST',
+                mode: 'cors',
+                credentials: 'omit',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(submission),
+            };
+        }
+
+        const formData = new FormData();
+        formData.append('message', submission.message);
+
+        if (typeof submission.turnstile_token === 'string') {
+            formData.append('turnstile_token', submission.turnstile_token);
+        }
+
+        if (typeof submission.email === 'string') {
+            formData.append('email', submission.email);
+        }
+
+        if (typeof submission.category === 'string') {
+            formData.append('category', submission.category);
+        }
+
+        if (submission.reply_consent === true) {
+            formData.append('reply_consent', 'true');
+        }
+
+        if (submission.reproduction_context) {
+            const context = submission.reproduction_context;
+            if (typeof context.page_path === 'string') {
+                formData.append('reproduction_context[page_path]', context.page_path);
+            }
+            if (typeof context.app_version === 'string') {
+                formData.append('reproduction_context[app_version]', context.app_version);
+            }
+            if (context.viewport) {
+                formData.append('reproduction_context[viewport][width]', String(context.viewport.width));
+                formData.append('reproduction_context[viewport][height]', String(context.viewport.height));
+            }
+        }
+
+        const filename =
+            typeof submission.screenshot.name === 'string' && submission.screenshot.name.trim() !== ''
+                ? submission.screenshot.name
+                : 'screenshot';
+        formData.append('screenshot', submission.screenshot, filename);
+
+        return {
+            method: 'POST',
+            mode: 'cors',
+            credentials: 'omit',
+            body: formData,
+        };
     }
 
     function isWidgetContextRequest(event, iframeWindow, origin) {

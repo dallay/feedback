@@ -187,6 +187,35 @@ const pairedMessages = {
     'feedback.reproductionPathOmitted': reproductionContextLabels.pathOmitted,
     'feedback.reproductionAppVersion': reproductionContextLabels.appVersion,
     'feedback.reproductionViewport': reproductionContextLabels.viewport,
+    'feedback.screenshotTitle': ['Bug screenshot', 'Captura del error'],
+    'feedback.screenshotAlt': ['Attached bug screenshot', 'Captura adjunta del error'],
+    'feedback.screenshotDelete': ['Delete screenshot', 'Eliminar captura'],
+    'feedback.screenshotDeleting': ['Deleting…', 'Eliminando…'],
+    'feedback.screenshotDeleted': ['Screenshot permanently deleted.', 'La captura se eliminó permanentemente.'],
+    'feedback.screenshotDeleteFailed': [
+        'Could not delete the screenshot. Try again.',
+        'No se pudo eliminar la captura. Inténtalo de nuevo.',
+    ],
+    'feedback.screenshotDimensions': ['Dimensions', 'Dimensiones'],
+    'feedback.screenshotSize': ['File size', 'Tamaño'],
+    'widget.screenshotLabel': ['Screenshot (optional)', 'Captura de pantalla (opcional)'],
+    'widget.screenshotDescription': [
+        'Attach or paste one PNG, JPEG, or WebP image up to 5 MiB. Only the image you choose is sent.',
+        'Adjunta o pega una imagen PNG, JPEG o WebP de hasta 5 MiB. Solo se envía la imagen que elijas.',
+    ],
+    'widget.screenshotChoose': ['Choose image', 'Elegir imagen'],
+    'widget.screenshotPasteHint': [
+        'Or paste a screenshot here (Ctrl+V / Cmd+V)',
+        'O pega una captura aquí (Ctrl+V / Cmd+V)',
+    ],
+    'widget.screenshotPreviewAlt': ['Selected bug screenshot preview', 'Vista previa de la captura seleccionada'],
+    'widget.screenshotRemove': ['Remove screenshot', 'Quitar captura'],
+    'widget.screenshotInvalidType': ['Choose a PNG, JPEG, or WebP image.', 'Elige una imagen PNG, JPEG o WebP.'],
+    'widget.screenshotTooLarge': ['Screenshot must be 5 MiB or smaller.', 'La captura debe pesar 5 MiB o menos.'],
+    'error.feedbackScreenshot': [
+        'Attach a PNG, JPEG, or WebP screenshot up to 5 MiB for bug reports.',
+        'Adjunta una captura PNG, JPEG o WebP de hasta 5 MiB para reportes de error.',
+    ],
     'projectShow.verifyInstructions': [
         'Open each authorized website in a new tab. Then refresh the status to see when the widget last loaded.',
         'Abre cada sitio autorizado en una pestaña nueva. Luego actualiza el estado para ver cuándo cargó el widget por última vez.',
@@ -686,7 +715,8 @@ export type FieldError =
     | 'appearanceWidth'
     | 'feedbackMessage'
     | 'feedbackEmail'
-    | 'feedbackCategory';
+    | 'feedbackCategory'
+    | 'feedbackScreenshot';
 
 const fieldErrorKeys: Record<FieldError, TranslationKey> = {
     email: 'error.email',
@@ -702,6 +732,7 @@ const fieldErrorKeys: Record<FieldError, TranslationKey> = {
     feedbackMessage: 'error.feedbackMessage',
     feedbackEmail: 'error.feedbackEmail',
     feedbackCategory: 'error.feedbackCategory',
+    feedbackScreenshot: 'error.feedbackScreenshot',
 };
 
 const dateTimeOptions: Intl.DateTimeFormatOptions = {
