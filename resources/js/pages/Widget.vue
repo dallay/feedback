@@ -13,6 +13,12 @@ import type { FeedbackCategory, ReproductionContext, WidgetAppearance } from '@/
 import { normalizeLocale, setLocale, t, translateFieldError } from '@/i18n';
 import { createWidgetAppearanceMessage, panelThemeStyles, resolveWidgetAppearance } from '@/widget/appearance';
 import { isFeedbackCategory } from '@/widget/category';
+import {
+    extractClipboardImage,
+    formatFileSize,
+    validateScreenshotFile,
+    type AllowedScreenshotMime,
+} from '@/widget/screenshot';
 import { verifyWidgetVisitor } from '@/widget/turnstile';
 import { registerTools, type ToolRegistration, type WebMCPTool } from '@/webmcp/register-tools';
 
@@ -44,6 +50,7 @@ const accentStyle: CSSProperties = {
 
 const panelDialog = ref<HTMLDialogElement | null>(null);
 const turnstileContainer = ref<HTMLElement | null>(null);
+const screenshotInput = ref<HTMLInputElement | null>(null);
 const parentOrigin = ref<string | null>(null);
 const roomyComposer = ref(false);
 const message = ref('');
@@ -53,6 +60,9 @@ const selectedCategory = ref<FeedbackCategory | ''>('');
 const includeReproductionContext = ref(false);
 const reproductionContext = shallowRef<ReproductionContext | null>(null);
 const isLoadingReproductionContext = ref(false);
+const selectedScreenshot = shallowRef<{ file: File; mimeType: AllowedScreenshotMime } | null>(null);
+const screenshotPreviewUrl = ref<string | null>(null);
+const screenshotError = ref('');
 const messageError = ref('');
 const emailError = ref('');
 const categoryError = ref('');
@@ -67,7 +77,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null;
 }
 
-function hasFieldError(payload: Record<string, unknown>, field: 'message' | 'email' | 'category'): boolean {
+function hasFieldError(
+    payload: Record<string, unknown>,
+    field: 'message' | 'email' | 'category' | 'screenshot',
+): boolean {
     if (!isRecord(payload.errors) || !Array.isArray(payload.errors[field])) {
         return false;
     }
@@ -147,6 +160,70 @@ function resetReproductionContext(): void {
     isLoadingReproductionContext.value = false;
 }
 
+function revokeScreenshotPreview(): void {
+    if (screenshotPreviewUrl.value) {
+        URL.revokeObjectURL(screenshotPreviewUrl.value);
+        screenshotPreviewUrl.value = null;
+    }
+}
+
+function clearScreenshot(): void {
+    revokeScreenshotPreview();
+    selectedScreenshot.value = null;
+    screenshotError.value = '';
+    if (screenshotInput.value) {
+        screenshotInput.value.value = '';
+    }
+}
+
+function selectScreenshotFile(file: File): void {
+    const validation = validateScreenshotFile(file);
+    if (!validation.ok) {
+        revokeScreenshotPreview();
+        selectedScreenshot.value = null;
+        if (screenshotInput.value) {
+            screenshotInput.value.value = '';
+        }
+        screenshotError.value =
+            validation.error === 'tooLarge' ? t('widget.screenshotTooLarge') : t('widget.screenshotInvalidType');
+        return;
+    }
+
+    revokeScreenshotPreview();
+    selectedScreenshot.value = { file, mimeType: validation.mimeType };
+    screenshotPreviewUrl.value = URL.createObjectURL(file);
+    screenshotError.value = '';
+}
+
+function handleScreenshotChange(event: Event): void {
+    const target = event.currentTarget;
+    if (!(target instanceof HTMLInputElement)) {
+        return;
+    }
+
+    const file = target.files?.[0];
+    if (!file) {
+        clearScreenshot();
+        return;
+    }
+
+    selectScreenshotFile(file);
+}
+
+function handlePaste(event: ClipboardEvent): void {
+    if (selectedCategory.value !== 'bug' || isSubmitting.value) {
+        return;
+    }
+
+    const file = extractClipboardImage(event.clipboardData);
+    if (!file) {
+        return;
+    }
+
+    event.preventDefault();
+    selectScreenshotFile(file);
+}
+
 function openPanel(): void {
     const dialog = panelDialog.value;
     if (!dialog) {
@@ -223,6 +300,7 @@ function updateCategory(value: unknown): void {
     categoryError.value = '';
     if (value !== 'bug') {
         resetReproductionContext();
+        clearScreenshot();
     }
 }
 
@@ -265,6 +343,10 @@ function fillFeedbackForm(input: unknown): string {
     }
 
     selectedCategory.value = input.category;
+    if (input.category !== 'bug') {
+        resetReproductionContext();
+        clearScreenshot();
+    }
     message.value = input.message;
     if (typeof input.email === 'string') {
         email.value = input.email;
@@ -374,17 +456,21 @@ function handleFeedbackResponse(data: Record<string, unknown>, ok: boolean): voi
         replyConsent.value = false;
         selectedCategory.value = '';
         resetReproductionContext();
+        clearScreenshot();
         return;
     }
 
     messageError.value = hasFieldError(data, 'message') ? translateFieldError('feedbackMessage') : '';
     emailError.value = hasFieldError(data, 'email') ? translateFieldError('feedbackEmail') : '';
     categoryError.value = hasFieldError(data, 'category') ? translateFieldError('feedbackCategory') : '';
+    screenshotError.value = hasFieldError(data, 'screenshot') ? t('widget.screenshotServerInvalid') : '';
     if (isRecord(data.errors) && Array.isArray(data.errors.turnstile_token)) {
         requestError.value = t('widget.verificationFailed');
     } else {
         requestError.value =
-            messageError.value || emailError.value || categoryError.value ? '' : t('widget.requestFailed');
+            messageError.value || emailError.value || categoryError.value || screenshotError.value
+                ? ''
+                : t('widget.requestFailed');
     }
 }
 
@@ -454,6 +540,7 @@ async function submit(): Promise<void> {
     messageError.value = '';
     emailError.value = '';
     categoryError.value = '';
+    screenshotError.value = '';
     requestError.value = '';
     successMessage.value = '';
 
@@ -465,6 +552,7 @@ async function submit(): Promise<void> {
         replyConsent: replyConsent.value,
         reproductionContext: includeReproductionContext.value ? (reproductionContext.value ?? undefined) : undefined,
     };
+    const screenshotSelection = selectedCategory.value === 'bug' ? selectedScreenshot.value : null;
 
     let turnstileToken: string | undefined;
     if (props.turnstileSiteKey) {
@@ -480,14 +568,36 @@ async function submit(): Promise<void> {
         }
     }
 
-    window.parent.postMessage(
-        {
-            type: 'feedback:submit',
-            ...submission,
-            turnstileToken,
-        },
-        targetOrigin,
-    );
+    let screenshotPayload: { name: string; type: AllowedScreenshotMime; bytes: Uint8Array } | undefined;
+    const transferables: Transferable[] = [];
+    if (screenshotSelection) {
+        try {
+            const buffer = await screenshotSelection.file.arrayBuffer();
+            screenshotPayload = {
+                name: screenshotSelection.file.name || 'screenshot',
+                type: screenshotSelection.mimeType,
+                bytes: new Uint8Array(buffer),
+            };
+            transferables.push(buffer);
+        } catch {
+            isSubmitting.value = false;
+            screenshotError.value = t('widget.screenshotServerInvalid');
+            return;
+        }
+    }
+
+    const messagePayload = {
+        type: 'feedback:submit',
+        ...submission,
+        screenshot: screenshotPayload,
+        turnstileToken,
+    };
+
+    if (transferables.length > 0) {
+        window.parent.postMessage(messagePayload, targetOrigin, transferables);
+    } else {
+        window.parent.postMessage(messagePayload, targetOrigin);
+    }
 
     responseTimeout = setTimeout(() => {
         isSubmitting.value = false;
@@ -512,6 +622,7 @@ onUnmounted(() => {
         clearTimeout(responseTimeout);
     }
     clearReproductionContextTimeout();
+    revokeScreenshotPreview();
 });
 </script>
 
@@ -541,7 +652,7 @@ onUnmounted(() => {
                     <output v-if="!parentOrigin" aria-live="polite" class="text-sm text-muted-foreground">
                         {{ t('widget.openAllowed') }}
                     </output>
-                    <form v-else class="flex flex-col gap-5" @submit.prevent="submit">
+                    <form v-else class="flex flex-col gap-5" @submit.prevent="submit" @paste="handlePaste">
                         <FieldGroup>
                             <Field :data-invalid="categoryError ? 'true' : undefined">
                                 <FieldLabel for="feedback-category">{{ t('widget.categoryLabel') }}</FieldLabel>
@@ -578,6 +689,53 @@ onUnmounted(() => {
                                     @update:model-value="message = String($event)"
                                 />
                                 <FieldError v-if="messageError">{{ messageError }}</FieldError>
+                            </Field>
+                            <Field v-if="selectedCategory === 'bug'">
+                                <FieldLabel for="feedback-screenshot">{{ t('widget.screenshotLabel') }}</FieldLabel>
+                                <p id="feedback-screenshot-description" class="text-sm text-muted-foreground">
+                                    {{ t('widget.screenshotDescription') }}
+                                </p>
+                                <input
+                                    id="feedback-screenshot"
+                                    ref="screenshotInput"
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/webp"
+                                    :disabled="isSubmitting"
+                                    :aria-invalid="Boolean(screenshotError)"
+                                    aria-describedby="feedback-screenshot-description feedback-screenshot-paste-hint"
+                                    class="block w-full text-sm file:mr-3 file:rounded-md file:border file:border-input file:bg-background file:px-3 file:py-1.5 file:text-sm file:font-medium hover:file:bg-accent"
+                                    @change="handleScreenshotChange"
+                                />
+                                <p id="feedback-screenshot-paste-hint" class="text-xs text-muted-foreground">
+                                    {{ t('widget.screenshotPasteHint') }}
+                                </p>
+                                <div
+                                    v-if="selectedScreenshot && screenshotPreviewUrl"
+                                    class="mt-2 flex flex-col gap-2 rounded-md border p-3"
+                                >
+                                    <img
+                                        :src="screenshotPreviewUrl"
+                                        :alt="t('widget.screenshotPreviewAlt')"
+                                        class="max-h-40 w-full rounded border bg-muted/30 object-contain"
+                                    />
+                                    <div class="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                                        <span class="truncate">
+                                            {{ selectedScreenshot.file.name || 'screenshot' }} ·
+                                            {{ formatFileSize(selectedScreenshot.file.size) }}
+                                        </span>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            class="shrink-0"
+                                            :disabled="isSubmitting"
+                                            @click="clearScreenshot"
+                                        >
+                                            {{ t('widget.screenshotRemove') }}
+                                        </Button>
+                                    </div>
+                                </div>
+                                <FieldError v-if="screenshotError">{{ screenshotError }}</FieldError>
                             </Field>
                             <Field v-if="selectedCategory === 'bug'">
                                 <div class="flex items-start gap-3">

@@ -133,12 +133,12 @@
         }
 
         try {
+            const requestInit = buildSubmissionRequest(submission);
             const response = await fetch(`${applicationOrigin}/api/feedback/${encodeURIComponent(projectId)}`, {
                 method: 'POST',
                 mode: 'cors',
                 credentials: 'omit',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(submission),
+                ...requestInit,
             });
             const body = await response.json().catch(() => ({}));
 
@@ -227,6 +227,7 @@
         const replyConsent = data.replyConsent;
         const reproductionContext = data.reproductionContext;
         const turnstileToken = data.turnstileToken;
+        const screenshot = data.screenshot;
 
         if (
             data.type !== 'feedback:submit' ||
@@ -240,7 +241,8 @@
                 (typeof turnstileToken !== 'string' || turnstileToken.length > 2048 || turnstileToken.trim() === '')) ||
             (reproductionContext !== undefined &&
                 category === 'bug' &&
-                !isValidReproductionContext(reproductionContext))
+                !isValidReproductionContext(reproductionContext)) ||
+            (screenshot !== undefined && (category !== 'bug' || !isValidScreenshotPayload(screenshot)))
         ) {
             return null;
         }
@@ -267,7 +269,83 @@
             submission.reproduction_context = reproductionContext;
         }
 
+        if (category === 'bug' && screenshot !== undefined) {
+            submission.screenshot = screenshot;
+        }
+
         return submission;
+    }
+
+    function isValidScreenshotPayload(value) {
+        if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+            return false;
+        }
+
+        const allowedTypes = ['image/png', 'image/jpeg', 'image/webp'];
+        const maxBytes = 5 * 1024 * 1024;
+        if (
+            typeof value.name !== 'string' ||
+            value.name.trim() === '' ||
+            value.name.length > 255 ||
+            typeof value.type !== 'string' ||
+            !allowedTypes.includes(value.type)
+        ) {
+            return false;
+        }
+
+        const bytes = value.bytes;
+        const isBuffer =
+            bytes instanceof Uint8Array ||
+            bytes instanceof ArrayBuffer ||
+            (typeof ArrayBuffer !== 'undefined' && ArrayBuffer.isView(bytes));
+        if (!isBuffer) {
+            return false;
+        }
+
+        return bytes.byteLength > 0 && bytes.byteLength <= maxBytes;
+    }
+
+    function buildSubmissionRequest(submission) {
+        if (!submission.screenshot) {
+            return {
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(submission),
+            };
+        }
+
+        const formData = new FormData();
+        formData.append('message', submission.message);
+
+        if (submission.category) {
+            formData.append('category', submission.category);
+        }
+        if (submission.email) {
+            formData.append('email', submission.email);
+        }
+        if (submission.reply_consent === true) {
+            formData.append('reply_consent', 'true');
+        }
+        if (submission.turnstile_token) {
+            formData.append('turnstile_token', submission.turnstile_token);
+        }
+        if (submission.reproduction_context) {
+            const context = submission.reproduction_context;
+            if (typeof context.page_path === 'string') {
+                formData.append('reproduction_context[page_path]', context.page_path);
+            }
+            if (typeof context.app_version === 'string') {
+                formData.append('reproduction_context[app_version]', context.app_version);
+            }
+            if (context.viewport) {
+                formData.append('reproduction_context[viewport][width]', String(context.viewport.width));
+                formData.append('reproduction_context[viewport][height]', String(context.viewport.height));
+            }
+        }
+
+        const blob = new Blob([submission.screenshot.bytes], { type: submission.screenshot.type });
+        formData.append('screenshot', blob, submission.screenshot.name);
+
+        return { body: formData };
     }
 
     function isWidgetContextRequest(event, iframeWindow, origin) {

@@ -54,6 +54,7 @@ mod tests {
             email: None,
             reply_consent: false,
             reproduction_context: None,
+            screenshot: None,
         }
     }
 

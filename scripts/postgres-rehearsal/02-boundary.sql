@@ -23,6 +23,7 @@ BEGIN
         ('feedback_notes', feedbacks_table_name, feedback_id_column_name),
         ('feedback_status_events', feedbacks_table_name, feedback_id_column_name),
         ('feedback_replies', feedbacks_table_name, feedback_id_column_name),
+        ('feedback_attachments', feedbacks_table_name, feedback_id_column_name),
         ('webhook_deliveries', 'project_webhooks', 'project_webhook_id')
     LOOP
         EXECUTE format(
@@ -52,7 +53,7 @@ BEGIN
 
     FOREACH t IN ARRAY ARRAY[
         projects_table_name, 'project_origins', feedbacks_table_name, 'feedback_notes', 'feedback_status_events', 'feedback_replies',
-        project_webhooks_table_name, 'webhook_deliveries'
+        'feedback_attachments', project_webhooks_table_name, 'webhook_deliveries'
     ]
     LOOP
         EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);

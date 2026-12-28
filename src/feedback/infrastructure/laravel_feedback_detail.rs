@@ -20,11 +20,20 @@ pub(crate) struct RelatedFeedback {
     created_at: Timestamp,
 }
 
+#[derive(FromRow, Serialize)]
+pub(crate) struct FeedbackAttachmentSummary {
+    id: u64,
+    mime_type: String,
+    byte_size: i64,
+    created_at: Timestamp,
+}
+
 /// Private page projection. Related reports expose only their summary, not their contact or notes.
 pub(crate) struct LaravelFeedbackSnapshot {
     pub(crate) project_name: String,
     pub(crate) feedback: Feedback,
     pub(crate) reproduction_context: Option<ReproductionContext>,
+    pub(crate) attachment: Option<FeedbackAttachmentSummary>,
     pub(crate) canonical_feedback_id: u64,
     pub(crate) related_feedback: Vec<RelatedFeedback>,
     pub(crate) notes: Vec<FeedbackNote>,
@@ -89,9 +98,19 @@ impl FeedbackDetailReader for LaravelFeedbackDetail {
                 .order_by(FeedbackReply::id.desc())
                 .get()
                 .await?;
+            let attachment = db::table("feedback_attachments")
+                .select(["id", "mime_type", "byte_size", "created_at"])
+                .filter(
+                    col("feedback_id").eq(feedback.id)
+                        & col("project_id").eq(self.project_id)
+                        & col("workspace_id").eq(self.workspace_id),
+                )
+                .first::<FeedbackAttachmentSummary>()
+                .await?;
             Ok(LaravelFeedbackSnapshot {
                 project_name: project.name,
                 reproduction_context: feedback.reproduction_context(),
+                attachment,
                 feedback,
                 canonical_feedback_id,
                 related_feedback,

@@ -127,7 +127,17 @@ function startLoader(fetcher: (...args: unknown[]) => Promise<unknown>, options:
         language: options.language ?? 'en-US',
     };
 
-    runInNewContext(source, { document, fetch: fetcher, navigator, URL, window });
+    runInNewContext(source, {
+        ArrayBuffer,
+        Blob,
+        document,
+        fetch: fetcher,
+        FormData,
+        navigator,
+        Uint8Array,
+        URL,
+        window,
+    });
 
     const container = elements[0];
     const iframe = container?.children[0];
@@ -914,4 +924,111 @@ void test('relays the Turnstile proof in the authorized iframe submission', asyn
         data: { type: 'feedback:submit', message: 'A helpful comment.', turnstileToken: 'synthetic-proof' },
     });
     assert.deepEqual(bodies, [{ message: 'A helpful comment.', turnstile_token: 'synthetic-proof' }]);
+});
+
+void test('relays a bug report screenshot as multipart/form-data with optional reproduction context', async () => {
+    const requests: { input: unknown; init: Record<string, unknown> }[] = [];
+    const loader = startLoader(async (input, init) => {
+        requests.push({ input, init: init as Record<string, unknown> });
+        return { ok: true, json: async () => ({}) };
+    });
+    const iframe = loader.iframe;
+    assert.ok(iframe);
+
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: {
+            type: 'feedback:submit',
+            message: 'Broken layout on settings page.',
+            email: 'bug@example.com',
+            category: 'bug',
+            replyConsent: true,
+            reproductionContext: {
+                page_path: '/settings',
+                app_version: '1.2.3',
+                viewport: { width: 1200, height: 800 },
+            },
+            screenshot: {
+                name: 'broken.png',
+                type: 'image/png',
+                bytes: pngBytes,
+            },
+        },
+    });
+
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0]?.input, `${applicationOrigin}/api/feedback/42`);
+    const init = requests[0]?.init;
+    assert.ok(init);
+    assert.equal(init.method, 'POST');
+    assert.equal(init.mode, 'cors');
+    assert.equal(init.credentials, 'omit');
+    assert.equal(init.headers, undefined);
+    assert.ok(init.body instanceof FormData);
+
+    const form = init.body;
+    assert.equal(form.get('message'), 'Broken layout on settings page.');
+    assert.equal(form.get('email'), 'bug@example.com');
+    assert.equal(form.get('category'), 'bug');
+    assert.equal(form.get('reply_consent'), 'true');
+    assert.equal(form.get('reproduction_context[page_path]'), '/settings');
+    assert.equal(form.get('reproduction_context[app_version]'), '1.2.3');
+    assert.equal(form.get('reproduction_context[viewport][width]'), '1200');
+    assert.equal(form.get('reproduction_context[viewport][height]'), '800');
+
+    const file = form.get('screenshot');
+    assert.ok(file instanceof Blob);
+    assert.equal(file.type, 'image/png');
+    assert.equal(file.size, pngBytes.byteLength);
+});
+
+void test('rejects invalid or non-bug screenshots without sending a request', async () => {
+    let requestCount = 0;
+    const loader = startLoader(async () => {
+        requestCount += 1;
+        return { ok: true, json: async () => ({}) };
+    });
+    const iframe = loader.iframe;
+    assert.ok(iframe);
+
+    const validBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: {
+            type: 'feedback:submit',
+            message: 'Feature with screenshot should be rejected.',
+            category: 'feature',
+            screenshot: { name: 'shot.png', type: 'image/png', bytes: validBytes },
+        },
+    });
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: {
+            type: 'feedback:submit',
+            message: 'SVG should be rejected.',
+            category: 'bug',
+            screenshot: { name: 'vector.svg', type: 'image/svg+xml', bytes: validBytes },
+        },
+    });
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: {
+            type: 'feedback:submit',
+            message: 'Oversized screenshot should be rejected.',
+            category: 'bug',
+            screenshot: {
+                name: 'huge.png',
+                type: 'image/png',
+                bytes: new Uint8Array(5 * 1024 * 1024 + 1),
+            },
+        },
+    });
+
+    assert.equal(requestCount, 0);
 });

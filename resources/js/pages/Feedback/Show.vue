@@ -15,6 +15,7 @@ import { replyFailureCallbacks } from './reply-submission';
 import {
     FEEDBACK_REPLY_STATUS,
     FEEDBACK_STATUS,
+    type FeedbackAttachment,
     type FeedbackCategory,
     type FeedbackMessage,
     type FeedbackNote,
@@ -25,6 +26,7 @@ import {
     type ReproductionContext,
 } from '@/types/feedback';
 import { formatDate, t, type TranslationKey } from '@/i18n';
+import { formatFileSize } from '@/widget/screenshot';
 import { useWorkspacePath } from '@/workspaces/paths';
 import { registerTools, type ToolRegistration, type WebMCPTool } from '@/webmcp/register-tools';
 
@@ -34,6 +36,7 @@ const page = usePage();
 const props = defineProps<{
     projectName: string;
     feedback: FeedbackMessage;
+    attachment: FeedbackAttachment | null;
     reproductionContext: ReproductionContext | null;
     canonicalFeedbackId: number;
     duplicateCount: number;
@@ -84,6 +87,9 @@ const replyForm = useForm({ body: '', idempotency_key: '' });
 const replyPreview = ref<string | null>(null);
 const replyFormError = ref('');
 const replyStatusMessage = ref('');
+const deletingAttachment = ref(false);
+const attachmentDeleted = ref(false);
+const attachmentDeleteError = ref('');
 let webMcpRegistration: ToolRegistration | undefined;
 const statusKeys: Record<FeedbackStatus, TranslationKey> = {
     [FEEDBACK_STATUS.New]: 'status.new',
@@ -113,6 +119,9 @@ const replyBodyError = computed(
 );
 const replyUrl = computed(() =>
     workspacePath(`/projects/${props.feedback.project_id}/feedback/${props.feedback.id}/replies`),
+);
+const attachmentUrl = computed(() =>
+    workspacePath(`/projects/${props.feedback.project_id}/feedback/${props.feedback.id}/attachment`),
 );
 const duplicateGroupUrl = computed(() =>
     workspacePath(`/projects/${props.feedback.project_id}/feedback/${props.canonicalFeedbackId}/duplicates`),
@@ -167,6 +176,27 @@ function linkDuplicate(callbacks?: InertiaToolCallbacks): void {
 
 function unlinkDuplicate(feedbackId: number, callbacks?: InertiaToolCallbacks): void {
     router.delete(`${duplicateGroupUrl.value}/${feedbackId}`, { preserveScroll: true, ...callbacks });
+}
+
+function deleteScreenshot(): void {
+    if (!props.attachment || deletingAttachment.value) {
+        return;
+    }
+
+    deletingAttachment.value = true;
+    attachmentDeleteError.value = '';
+    router.delete(attachmentUrl.value, {
+        preserveScroll: true,
+        onSuccess: () => {
+            attachmentDeleted.value = true;
+        },
+        onError: () => {
+            attachmentDeleteError.value = t('feedback.screenshotDeleteFailed');
+        },
+        onFinish: () => {
+            deletingAttachment.value = false;
+        },
+    });
 }
 
 function runToolAction(action: (callbacks: InertiaToolCallbacks) => void): Promise<string> {
@@ -577,6 +607,50 @@ onUnmounted(() => {
                                 </ToggleGroupItem>
                             </ToggleGroup>
                         </CardFooter>
+                    </Card>
+
+                    <Card v-if="props.attachment || attachmentDeleted" size="sm">
+                        <CardHeader class="gap-3 sm:flex-row sm:items-start sm:justify-between">
+                            <div class="flex flex-col gap-1">
+                                <CardTitle>{{ t('feedback.screenshotTitle') }}</CardTitle>
+                                <CardDescription v-if="props.attachment">
+                                    {{ props.attachment.mime_type }} · {{ formatFileSize(props.attachment.byte_size) }}
+                                </CardDescription>
+                            </div>
+                            <Button
+                                v-if="props.attachment"
+                                type="button"
+                                variant="destructive"
+                                size="sm"
+                                class="w-fit shrink-0"
+                                :disabled="deletingAttachment"
+                                @click="deleteScreenshot"
+                            >
+                                {{
+                                    deletingAttachment
+                                        ? t('feedback.screenshotDeleting')
+                                        : t('feedback.screenshotDelete')
+                                }}
+                            </Button>
+                        </CardHeader>
+                        <CardContent class="flex flex-col gap-3">
+                            <img
+                                v-if="props.attachment"
+                                :src="attachmentUrl"
+                                :alt="t('feedback.screenshotAlt')"
+                                class="max-h-[28rem] w-full rounded-md border bg-muted/30 object-contain"
+                            />
+                            <output
+                                v-else-if="attachmentDeleted"
+                                aria-live="polite"
+                                class="text-sm text-muted-foreground"
+                            >
+                                {{ t('feedback.screenshotDeleted') }}
+                            </output>
+                            <p v-if="attachmentDeleteError" role="alert" class="text-sm text-destructive">
+                                {{ attachmentDeleteError }}
+                            </p>
+                        </CardContent>
                     </Card>
 
                     <Card v-if="props.canReply || props.replies.length > 0" size="sm">
