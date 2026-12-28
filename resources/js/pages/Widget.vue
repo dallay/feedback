@@ -344,7 +344,6 @@ function fillFeedbackForm(input: unknown): string {
 
     selectedCategory.value = input.category;
     if (input.category !== 'bug') {
-        resetReproductionContext();
         clearScreenshot();
     }
     message.value = input.message;
