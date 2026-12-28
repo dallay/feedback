@@ -89,7 +89,7 @@ impl SanitizedScreenshot {
         }
 
         if let Some(filename) = client_filename
-            && let Some(ext) = Path::new(filename).extension().and_then(|value| value.to_str())
+            && let Some(ext) = Path::new(filename).extension().and_then(std::ffi::OsStr::to_str)
             && !ext.is_empty()
             && !format.matches_extension(ext)
         {
@@ -212,6 +212,48 @@ fn is_jpeg_sof_marker(marker: u8) -> bool {
     )
 }
 
+fn read_jpeg_marker(bytes: &[u8], cursor: &mut usize) -> Result<u8, AttachmentError> {
+    if bytes.get(*cursor) != Some(&0xFF) {
+        return Err(AttachmentError::InvalidImage);
+    }
+    while bytes.get(*cursor) == Some(&0xFF) {
+        *cursor += 1;
+    }
+    let marker = *bytes.get(*cursor).ok_or(AttachmentError::InvalidImage)?;
+    *cursor += 1;
+    Ok(marker)
+}
+
+fn validate_jpeg_sof_dimensions(segment_body: &[u8]) -> Result<(), AttachmentError> {
+    if segment_body.len() < 7 {
+        return Err(AttachmentError::InvalidImage);
+    }
+    let height = u32::from(read_u16_be(&segment_body[3..5]).ok_or(AttachmentError::InvalidImage)?);
+    let width = u32::from(read_u16_be(&segment_body[5..7]).ok_or(AttachmentError::InvalidImage)?);
+    if width == 0 || height == 0 || width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION {
+        return Err(AttachmentError::InvalidImage);
+    }
+    Ok(())
+}
+
+fn advance_jpeg_entropy_scan(bytes: &[u8], mut cursor: usize) -> Result<usize, AttachmentError> {
+    while cursor < bytes.len() {
+        if bytes[cursor] != 0xFF {
+            cursor += 1;
+            continue;
+        }
+        let next = *bytes.get(cursor + 1).ok_or(AttachmentError::InvalidImage)?;
+        if next == 0x00 || (0xD0..=0xD7).contains(&next) {
+            cursor += 2;
+        } else if next == 0xFF {
+            cursor += 1;
+        } else {
+            break;
+        }
+    }
+    Ok(cursor)
+}
+
 fn strip_jpeg_metadata(bytes: &[u8]) -> Result<Vec<u8>, AttachmentError> {
     if bytes.len() < 4 || bytes[0..2] != JPEG_SOI {
         return Err(AttachmentError::InvalidImage);
@@ -225,14 +267,7 @@ fn strip_jpeg_metadata(bytes: &[u8]) -> Result<Vec<u8>, AttachmentError> {
     let mut saw_sos = false;
 
     while cursor < bytes.len() {
-        if bytes[cursor] != 0xFF {
-            return Err(AttachmentError::InvalidImage);
-        }
-        while cursor < bytes.len() && bytes[cursor] == 0xFF {
-            cursor += 1;
-        }
-        let marker = *bytes.get(cursor).ok_or(AttachmentError::InvalidImage)?;
-        cursor += 1;
+        let marker = read_jpeg_marker(bytes, &mut cursor)?;
 
         if marker == 0xD9 {
             output.extend_from_slice(&JPEG_EOI);
@@ -257,20 +292,12 @@ fn strip_jpeg_metadata(bytes: &[u8]) -> Result<Vec<u8>, AttachmentError> {
         let segment_body = bytes.get(cursor..seg_end).ok_or(AttachmentError::InvalidImage)?;
 
         if is_jpeg_sof_marker(marker) {
-            if segment_body.len() < 7 {
-                return Err(AttachmentError::InvalidImage);
-            }
-            let height = u32::from(read_u16_be(&segment_body[3..5]).ok_or(AttachmentError::InvalidImage)?);
-            let width = u32::from(read_u16_be(&segment_body[5..7]).ok_or(AttachmentError::InvalidImage)?);
-            if width == 0 || height == 0 || width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION {
-                return Err(AttachmentError::InvalidImage);
-            }
+            validate_jpeg_sof_dimensions(segment_body)?;
             saw_sof = true;
         }
 
         // Strip APP1 (EXIF/XMP), APP13 (IPTC/Photoshop), and COM (comments).
-        let is_metadata = matches!(marker, 0xE1 | 0xED | 0xFE);
-        if !is_metadata {
+        if !matches!(marker, 0xE1 | 0xED | 0xFE) {
             output.push(0xFF);
             output.push(marker);
             output.extend_from_slice(segment_body);
@@ -280,23 +307,8 @@ fn strip_jpeg_metadata(bytes: &[u8]) -> Result<Vec<u8>, AttachmentError> {
 
         if marker == 0xDA {
             saw_sos = true;
-            // Scan entropy-coded data until the next non-stuffed marker (or EOI).
             let scan_start = cursor;
-            while cursor < bytes.len() {
-                if bytes[cursor] == 0xFF {
-                    let next = *bytes.get(cursor + 1).ok_or(AttachmentError::InvalidImage)?;
-                    if next == 0x00 || (0xD0..=0xD7).contains(&next) {
-                        cursor += 2;
-                        continue;
-                    }
-                    if next == 0xFF {
-                        cursor += 1;
-                        continue;
-                    }
-                    break;
-                }
-                cursor += 1;
-            }
+            cursor = advance_jpeg_entropy_scan(bytes, cursor)?;
             output.extend_from_slice(bytes.get(scan_start..cursor).ok_or(AttachmentError::InvalidImage)?);
         }
     }

@@ -60,29 +60,36 @@ export function formatFileSize(bytes: number): string {
     return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
 }
 
+function extractImageFromItems(items: DataTransferItemList | undefined): File | null {
+    if (!items) {
+        return null;
+    }
+
+    for (const item of Array.from(items)) {
+        if (item.kind !== 'file' || !item.type.startsWith('image/')) {
+            continue;
+        }
+        const file = item.getAsFile();
+        if (file) {
+            return file;
+        }
+    }
+
+    return null;
+}
+
+function extractImageFromFiles(files: FileList | undefined): File | null {
+    if (!files) {
+        return null;
+    }
+
+    return Array.from(files).find((file) => file.type.startsWith('image/')) ?? null;
+}
+
 export function extractClipboardImage(clipboardData: DataTransfer | null): File | null {
     if (!clipboardData) {
         return null;
     }
 
-    if (clipboardData.items) {
-        for (const item of Array.from(clipboardData.items)) {
-            if (item.kind === 'file' && item.type.startsWith('image/')) {
-                const file = item.getAsFile();
-                if (file) {
-                    return file;
-                }
-            }
-        }
-    }
-
-    if (clipboardData.files) {
-        for (const file of Array.from(clipboardData.files)) {
-            if (file.type.startsWith('image/')) {
-                return file;
-            }
-        }
-    }
-
-    return null;
+    return extractImageFromItems(clipboardData.items) ?? extractImageFromFiles(clipboardData.files);
 }

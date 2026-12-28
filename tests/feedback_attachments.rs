@@ -481,9 +481,12 @@ async fn related_duplicate_view_does_not_expose_storage_paths_or_other_attachmen
     let canonical_page = app
         .get(format!("/w/att-dup/projects/{}/feedback/{}", project.id, canonical.id))
         .acting_as(&owner)
-        .header("x-inertia", "true")
         .await;
-    canonical_page.assert_ok();
+    canonical_page
+        .assert_ok()
+        .assert_inertia()
+        .component("Feedback/Show")
+        .missing("relatedFeedback.0.storage_path");
     let canonical_body = canonical_page.text();
     assert!(!canonical_body.contains(&duplicate_key));
     assert!(!canonical_body.contains("storage_path"));
@@ -492,11 +495,14 @@ async fn related_duplicate_view_does_not_expose_storage_paths_or_other_attachmen
     let duplicate_page = app
         .get(format!("/w/att-dup/projects/{}/feedback/{duplicate_id}", project.id))
         .acting_as(&owner)
-        .header("x-inertia", "true")
         .await;
-    duplicate_page.assert_ok();
+    duplicate_page
+        .assert_ok()
+        .assert_inertia()
+        .component("Feedback/Show")
+        .equals("attachment.mime_type", "image/png")
+        .missing("attachment.storage_path");
     let duplicate_body = duplicate_page.text();
-    assert!(duplicate_body.contains("image/png"));
     assert!(!duplicate_body.contains(&duplicate_key));
     assert!(!duplicate_body.contains("storage_path"));
 

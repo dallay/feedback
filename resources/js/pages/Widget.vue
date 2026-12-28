@@ -500,39 +500,92 @@ function toggleReproductionContext(event: Event): void {
     }, 5000);
 }
 
+function validateSubmission(targetOrigin: string | null): targetOrigin is string {
+    if (!targetOrigin || !props.allowedOrigins.includes(targetOrigin)) {
+        requestError.value = t('widget.openAllowed');
+        return false;
+    }
+
+    if (!isFeedbackCategory(selectedCategory.value)) {
+        categoryError.value = t('error.feedbackCategory');
+        return false;
+    }
+
+    if (!message.value.trim()) {
+        messageError.value = t('widget.messageRequired');
+        return false;
+    }
+
+    if (message.value.length > 2000) {
+        messageError.value = t('widget.messageTooLong');
+        return false;
+    }
+
+    if (email.value.length > 254) {
+        emailError.value = t('widget.emailTooLong');
+        return false;
+    }
+
+    if (replyConsent.value && !email.value.trim()) {
+        emailError.value = t('widget.replyEmailRequired');
+        return false;
+    }
+
+    return true;
+}
+
+async function resolveTurnstileToken(): Promise<{ ok: true; token?: string } | { ok: false }> {
+    if (!props.turnstileSiteKey) {
+        return { ok: true };
+    }
+
+    try {
+        if (!turnstileContainer.value) {
+            throw new Error('Verification unavailable.');
+        }
+        const token = await verifyWidgetVisitor(turnstileContainer.value, props.turnstileSiteKey, widgetLocale);
+        return { ok: true, token };
+    } catch {
+        requestError.value = t('widget.verificationFailed');
+        return { ok: false };
+    }
+}
+
+async function prepareScreenshotPayload(selection: { file: File; mimeType: AllowedScreenshotMime } | null): Promise<
+    | {
+          ok: true;
+          payload?: { name: string; type: AllowedScreenshotMime; bytes: Uint8Array };
+          transferables: Transferable[];
+      }
+    | { ok: false }
+> {
+    if (!selection) {
+        return { ok: true, transferables: [] };
+    }
+
+    try {
+        const buffer = await selection.file.arrayBuffer();
+        return {
+            ok: true,
+            payload: {
+                name: selection.file.name || 'screenshot',
+                type: selection.mimeType,
+                bytes: new Uint8Array(buffer),
+            },
+            transferables: [buffer],
+        };
+    } catch {
+        screenshotError.value = t('widget.screenshotServerInvalid');
+        return { ok: false };
+    }
+}
+
 async function submit(): Promise<void> {
     if (isSubmitting.value) {
         return;
     }
     const targetOrigin = parentOrigin.value;
-
-    if (!targetOrigin || !props.allowedOrigins.includes(targetOrigin)) {
-        requestError.value = t('widget.openAllowed');
-        return;
-    }
-
-    if (!isFeedbackCategory(selectedCategory.value)) {
-        categoryError.value = t('error.feedbackCategory');
-        return;
-    }
-
-    if (!message.value.trim()) {
-        messageError.value = t('widget.messageRequired');
-        return;
-    }
-
-    if (message.value.length > 2000) {
-        messageError.value = t('widget.messageTooLong');
-        return;
-    }
-
-    if (email.value.length > 254) {
-        emailError.value = t('widget.emailTooLong');
-        return;
-    }
-
-    if (replyConsent.value && !email.value.trim()) {
-        emailError.value = t('widget.replyEmailRequired');
+    if (!validateSubmission(targetOrigin)) {
         return;
     }
 
@@ -554,47 +607,27 @@ async function submit(): Promise<void> {
     };
     const screenshotSelection = selectedCategory.value === 'bug' ? selectedScreenshot.value : null;
 
-    let turnstileToken: string | undefined;
-    if (props.turnstileSiteKey) {
-        try {
-            if (!turnstileContainer.value) {
-                throw new Error('Verification unavailable.');
-            }
-            turnstileToken = await verifyWidgetVisitor(turnstileContainer.value, props.turnstileSiteKey, widgetLocale);
-        } catch {
-            isSubmitting.value = false;
-            requestError.value = t('widget.verificationFailed');
-            return;
-        }
+    const turnstileResult = await resolveTurnstileToken();
+    if (!turnstileResult.ok) {
+        isSubmitting.value = false;
+        return;
     }
 
-    let screenshotPayload: { name: string; type: AllowedScreenshotMime; bytes: Uint8Array } | undefined;
-    const transferables: Transferable[] = [];
-    if (screenshotSelection) {
-        try {
-            const buffer = await screenshotSelection.file.arrayBuffer();
-            screenshotPayload = {
-                name: screenshotSelection.file.name || 'screenshot',
-                type: screenshotSelection.mimeType,
-                bytes: new Uint8Array(buffer),
-            };
-            transferables.push(buffer);
-        } catch {
-            isSubmitting.value = false;
-            screenshotError.value = t('widget.screenshotServerInvalid');
-            return;
-        }
+    const screenshotResult = await prepareScreenshotPayload(screenshotSelection);
+    if (!screenshotResult.ok) {
+        isSubmitting.value = false;
+        return;
     }
 
     const messagePayload = {
         type: 'feedback:submit',
         ...submission,
-        screenshot: screenshotPayload,
-        turnstileToken,
+        screenshot: screenshotResult.payload,
+        turnstileToken: turnstileResult.token,
     };
 
-    if (transferables.length > 0) {
-        window.parent.postMessage(messagePayload, targetOrigin, transferables);
+    if (screenshotResult.transferables.length > 0) {
+        window.parent.postMessage(messagePayload, targetOrigin, screenshotResult.transferables);
     } else {
         window.parent.postMessage(messagePayload, targetOrigin);
     }
@@ -691,7 +724,12 @@ onUnmounted(() => {
                                 <FieldError v-if="messageError">{{ messageError }}</FieldError>
                             </Field>
                             <Field v-if="selectedCategory === 'bug'">
-                                <FieldLabel for="feedback-screenshot">{{ t('widget.screenshotLabel') }}</FieldLabel>
+                                <label
+                                    for="feedback-screenshot"
+                                    class="flex w-fit items-center gap-2 text-sm leading-snug font-medium select-none"
+                                >
+                                    {{ t('widget.screenshotLabel') }}
+                                </label>
                                 <p id="feedback-screenshot-description" class="text-sm text-muted-foreground">
                                     {{ t('widget.screenshotDescription') }}
                                 </p>

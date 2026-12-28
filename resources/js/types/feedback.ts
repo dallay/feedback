@@ -49,7 +49,7 @@ export interface ReproductionContext {
 
 export interface FeedbackAttachment {
     id: number;
-    mime_type: 'image/png' | 'image/jpeg' | 'image/webp' | string;
+    mime_type: 'image/png' | 'image/jpeg' | 'image/webp';
     byte_size: number;
     created_at: string;
 }
