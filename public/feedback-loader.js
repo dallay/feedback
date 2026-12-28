@@ -6,7 +6,18 @@
         return;
     }
 
-    const applicationOrigin = new URL(script.src, document.baseURI).origin;
+    let applicationUrl;
+    try {
+        applicationUrl = new URL(script.src);
+    } catch {
+        return;
+    }
+
+    if (applicationUrl.protocol !== 'https:' && applicationUrl.protocol !== 'http:') {
+        return;
+    }
+
+    const applicationOrigin = applicationUrl.origin;
     const browserLanguages =
         typeof navigator === 'undefined' ? [] : [...(navigator.languages ?? []), navigator.language ?? ''];
     const locale = resolveLocale(script.dataset.locale, browserLanguages);
@@ -30,7 +41,7 @@
         ['top-left', { top: '24px', right: 'auto', bottom: 'auto', left: '24px' }],
     ]);
     const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
-    const ALLOWED_SCREENSHOT_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+    const ALLOWED_SCREENSHOT_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
     let openLabel = copy[locale].open;
     const container = document.createElement('div');
     const button = document.createElement('button');
@@ -220,56 +231,87 @@
             return null;
         }
 
-        const data = event.data;
-        const email = data.email;
-        const category = data.category;
-        const replyConsent = data.replyConsent;
-        const reproductionContext = data.reproductionContext;
-        const turnstileToken = data.turnstileToken;
-        const screenshot = data.screenshot;
-
-        if (
-            data.type !== 'feedback:submit' ||
-            typeof data.message !== 'string' ||
-            data.message.trim() === '' ||
-            data.message.length > 2000 ||
-            (email !== undefined && email !== null && (typeof email !== 'string' || email.length > 254)) ||
-            (category !== undefined && category !== null && !isFeedbackCategory(category)) ||
-            (replyConsent !== undefined && replyConsent !== null && typeof replyConsent !== 'boolean') ||
-            (turnstileToken !== undefined &&
-                (typeof turnstileToken !== 'string' || turnstileToken.length > 2048 || turnstileToken.trim() === '')) ||
-            (reproductionContext !== undefined &&
-                category === 'bug' &&
-                !isValidReproductionContext(reproductionContext)) ||
-            (screenshot !== undefined && screenshot !== null && (category !== 'bug' || !isValidScreenshot(screenshot)))
-        ) {
+        if (!isValidSubmissionPayload(event.data)) {
             return null;
         }
 
+        return buildSubmissionPayload(event.data);
+    }
+
+    function isValidOptionalEmail(email) {
+        return email === undefined || email === null || (typeof email === 'string' && email.length <= 254);
+    }
+
+    function isValidOptionalTurnstileToken(token) {
+        return token === undefined || (typeof token === 'string' && token.length <= 2048 && token.trim() !== '');
+    }
+
+    function isValidOptionalReplyConsent(replyConsent) {
+        return replyConsent === undefined || replyConsent === null || typeof replyConsent === 'boolean';
+    }
+
+    function isValidOptionalScreenshot(category, screenshot) {
+        return screenshot === undefined || screenshot === null || (category === 'bug' && isValidScreenshot(screenshot));
+    }
+
+    function isValidSubmissionPayload(data) {
+        if (data.type !== 'feedback:submit' || typeof data.message !== 'string') {
+            return false;
+        }
+
+        if (data.message.trim() === '' || data.message.length > 2000) {
+            return false;
+        }
+
+        const category = data.category;
+        if (category !== undefined && category !== null && !isFeedbackCategory(category)) {
+            return false;
+        }
+
+        if (
+            !isValidOptionalEmail(data.email) ||
+            !isValidOptionalTurnstileToken(data.turnstileToken) ||
+            !isValidOptionalReplyConsent(data.replyConsent)
+        ) {
+            return false;
+        }
+
+        if (
+            data.reproductionContext !== undefined &&
+            category === 'bug' &&
+            !isValidReproductionContext(data.reproductionContext)
+        ) {
+            return false;
+        }
+
+        return isValidOptionalScreenshot(category, data.screenshot);
+    }
+
+    function buildSubmissionPayload(data) {
         const submission = { message: data.message };
 
-        if (typeof turnstileToken === 'string') {
-            submission.turnstile_token = turnstileToken;
+        if (typeof data.turnstileToken === 'string') {
+            submission.turnstile_token = data.turnstileToken;
         }
 
-        if (typeof email === 'string' && email.trim() !== '') {
-            submission.email = email;
+        if (typeof data.email === 'string' && data.email.trim() !== '') {
+            submission.email = data.email;
         }
 
-        if (isFeedbackCategory(category)) {
-            submission.category = category;
+        if (isFeedbackCategory(data.category)) {
+            submission.category = data.category;
         }
 
-        if (replyConsent === true) {
+        if (data.replyConsent === true) {
             submission.reply_consent = true;
         }
 
-        if (category === 'bug' && reproductionContext !== undefined) {
-            submission.reproduction_context = reproductionContext;
+        if (data.category === 'bug' && data.reproductionContext !== undefined) {
+            submission.reproduction_context = data.reproductionContext;
         }
 
-        if (category === 'bug' && screenshot !== undefined && screenshot !== null) {
-            submission.screenshot = screenshot;
+        if (data.category === 'bug' && data.screenshot !== undefined && data.screenshot !== null) {
+            submission.screenshot = data.screenshot;
         }
 
         return submission;
@@ -288,7 +330,7 @@
 
         return (
             isBlobLike &&
-            ALLOWED_SCREENSHOT_TYPES.includes(type) &&
+            ALLOWED_SCREENSHOT_TYPES.has(type) &&
             Number.isFinite(size) &&
             size > 0 &&
             size <= MAX_SCREENSHOT_BYTES

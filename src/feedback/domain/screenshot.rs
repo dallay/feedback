@@ -256,6 +256,50 @@ fn is_jpeg_metadata_marker(marker: u8) -> bool {
     matches!(marker, 0xE1..=0xEF | 0xFE)
 }
 
+fn read_next_jpeg_marker(bytes: &[u8], offset: &mut usize) -> Result<u8, InvalidScreenshot> {
+    if *bytes.get(*offset).ok_or(InvalidScreenshot::CorruptImage)? != 0xFF {
+        return Err(InvalidScreenshot::CorruptImage);
+    }
+    while *offset < bytes.len() && bytes[*offset] == 0xFF {
+        *offset += 1;
+    }
+    let &marker = bytes.get(*offset).ok_or(InvalidScreenshot::CorruptImage)?;
+    *offset += 1;
+    Ok(marker)
+}
+
+fn parse_jpeg_sof_dimensions(segment_body: &[u8]) -> Result<(u32, u32), InvalidScreenshot> {
+    if segment_body.len() < 7 {
+        return Err(InvalidScreenshot::CorruptImage);
+    }
+    let height = u32::from(read_be_u16(segment_body, 3).ok_or(InvalidScreenshot::CorruptImage)?);
+    let width = u32::from(read_be_u16(segment_body, 5).ok_or(InvalidScreenshot::CorruptImage)?);
+    Ok((width, height))
+}
+
+fn copy_jpeg_entropy_scan(bytes: &[u8], offset: &mut usize, out: &mut Vec<u8>) -> Result<(), InvalidScreenshot> {
+    // Copy entropy-coded scan data until the next non-stuffed, non-restart marker.
+    let scan_start = *offset;
+    while *offset < bytes.len() {
+        if bytes[*offset] != 0xFF {
+            *offset += 1;
+            continue;
+        }
+        let &next = bytes.get(*offset + 1).ok_or(InvalidScreenshot::CorruptImage)?;
+        if next == 0x00 || (0xD0..=0xD7).contains(&next) {
+            *offset += 2;
+            continue;
+        }
+        if next == 0xFF {
+            *offset += 1;
+            continue;
+        }
+        out.extend_from_slice(bytes.get(scan_start..*offset).ok_or(InvalidScreenshot::CorruptImage)?);
+        return Ok(());
+    }
+    Err(InvalidScreenshot::CorruptImage)
+}
+
 fn strip_jpeg_metadata(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), InvalidScreenshot> {
     if bytes.len() < 4 || &bytes[..2] != JPEG_SOI {
         return Err(InvalidScreenshot::CorruptImage);
@@ -272,16 +316,7 @@ fn strip_jpeg_metadata(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), InvalidScree
     let mut saw_eoi = false;
 
     while offset < bytes.len() {
-        if bytes[offset] != 0xFF {
-            return Err(InvalidScreenshot::CorruptImage);
-        }
-        while offset < bytes.len() && bytes[offset] == 0xFF {
-            offset += 1;
-        }
-        let Some(&marker) = bytes.get(offset) else {
-            return Err(InvalidScreenshot::CorruptImage);
-        };
-        offset += 1;
+        let marker = read_next_jpeg_marker(bytes, &mut offset)?;
 
         if marker == 0xD9 {
             out.extend_from_slice(&[0xFF, 0xD9]);
@@ -302,11 +337,7 @@ fn strip_jpeg_metadata(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), InvalidScree
         let segment_body = bytes.get(offset..segment_end).ok_or(InvalidScreenshot::CorruptImage)?;
 
         if is_jpeg_sof_marker(marker) {
-            if segment_body.len() < 7 {
-                return Err(InvalidScreenshot::CorruptImage);
-            }
-            height = u32::from(read_be_u16(segment_body, 3).ok_or(InvalidScreenshot::CorruptImage)?);
-            width = u32::from(read_be_u16(segment_body, 5).ok_or(InvalidScreenshot::CorruptImage)?);
+            (width, height) = parse_jpeg_sof_dimensions(segment_body)?;
             saw_sof = true;
         }
 
@@ -315,32 +346,7 @@ fn strip_jpeg_metadata(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), InvalidScree
             out.extend_from_slice(&[0xFF, marker]);
             out.extend_from_slice(segment_body);
             offset = segment_end;
-
-            // Copy entropy-coded scan data until the next non-stuffed, non-restart marker.
-            let scan_start = offset;
-            let mut found_next_marker = false;
-            while offset < bytes.len() {
-                if bytes[offset] == 0xFF {
-                    let Some(&next) = bytes.get(offset + 1) else {
-                        return Err(InvalidScreenshot::CorruptImage);
-                    };
-                    if next == 0x00 || (0xD0..=0xD7).contains(&next) {
-                        offset += 2;
-                        continue;
-                    }
-                    if next == 0xFF {
-                        offset += 1;
-                        continue;
-                    }
-                    out.extend_from_slice(bytes.get(scan_start..offset).ok_or(InvalidScreenshot::CorruptImage)?);
-                    found_next_marker = true;
-                    break;
-                }
-                offset += 1;
-            }
-            if !found_next_marker {
-                return Err(InvalidScreenshot::CorruptImage);
-            }
+            copy_jpeg_entropy_scan(bytes, &mut offset, &mut out)?;
             continue;
         }
 
@@ -357,6 +363,43 @@ fn strip_jpeg_metadata(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), InvalidScree
     }
 
     Ok((out, width, height))
+}
+
+fn parse_webp_vp8_dimensions(payload: &[u8]) -> Result<(u32, u32), InvalidScreenshot> {
+    // Lossy WebP bitstream: 3-byte frame tag + 3-byte start code 0x9D 0x01 0x2A + 2-byte width + 2-byte height.
+    if payload.len() < 10 || payload[3] != 0x9D || payload[4] != 0x01 || payload[5] != 0x2A {
+        return Err(InvalidScreenshot::CorruptImage);
+    }
+    let width = u32::from(u16::from_le_bytes([payload[6], payload[7]]) & 0x3FFF);
+    let height = u32::from(u16::from_le_bytes([payload[8], payload[9]]) & 0x3FFF);
+    Ok((width, height))
+}
+
+fn parse_webp_vp8l_dimensions(payload: &[u8]) -> Result<(u32, u32), InvalidScreenshot> {
+    // Lossless WebP bitstream: signature byte 0x2F followed by 14-bit width-1 and 14-bit height-1.
+    if payload.len() < 5 || payload[0] != 0x2F {
+        return Err(InvalidScreenshot::CorruptImage);
+    }
+    let bits = u32::from_le_bytes([payload[1], payload[2], payload[3], payload[4]]);
+    let width = (bits & 0x3FFF) + 1;
+    let height = ((bits >> 14) & 0x3FFF) + 1;
+    Ok((width, height))
+}
+
+fn sanitize_webp_vp8x(payload: &[u8], out: &mut Vec<u8>) -> Result<(u32, u32), InvalidScreenshot> {
+    if payload.len() != 10 {
+        return Err(InvalidScreenshot::CorruptImage);
+    }
+    let mut modified = [0u8; 10];
+    modified.copy_from_slice(payload);
+    // Clear EXIF (bit 3 = 0x08) and XMP (bit 2 = 0x04) flags.
+    modified[0] &= !(0x08 | 0x04);
+    let width = read_le_u24(&modified, 4).ok_or(InvalidScreenshot::CorruptImage)? + 1;
+    let height = read_le_u24(&modified, 7).ok_or(InvalidScreenshot::CorruptImage)? + 1;
+    out.extend_from_slice(b"VP8X");
+    out.extend_from_slice(&10u32.to_le_bytes());
+    out.extend_from_slice(&modified);
+    Ok((width, height))
 }
 
 fn strip_webp_metadata(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), InvalidScreenshot> {
@@ -403,43 +446,23 @@ fn strip_webp_metadata(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), InvalidScree
 
         match fourcc {
             b"VP8 " => {
-                // Lossy WebP bitstream: 3-byte frame tag + 3-byte start code 0x9D 0x01 0x2A + 2-byte width + 2-byte height.
-                if payload.len() < 10 || payload[3] != 0x9D || payload[4] != 0x01 || payload[5] != 0x2A {
-                    return Err(InvalidScreenshot::CorruptImage);
-                }
+                let (w, h) = parse_webp_vp8_dimensions(payload)?;
                 if width == 0 && height == 0 {
-                    width = u32::from(u16::from_le_bytes([payload[6], payload[7]]) & 0x3FFF);
-                    height = u32::from(u16::from_le_bytes([payload[8], payload[9]]) & 0x3FFF);
+                    (width, height) = (w, h);
                 }
                 saw_image_chunk = true;
                 out.extend_from_slice(padded_chunk);
             }
             b"VP8L" => {
-                // Lossless WebP bitstream: signature byte 0x2F followed by 14-bit width-1 and 14-bit height-1.
-                if payload.len() < 5 || payload[0] != 0x2F {
-                    return Err(InvalidScreenshot::CorruptImage);
-                }
+                let (w, h) = parse_webp_vp8l_dimensions(payload)?;
                 if width == 0 && height == 0 {
-                    let bits = u32::from_le_bytes([payload[1], payload[2], payload[3], payload[4]]);
-                    width = (bits & 0x3FFF) + 1;
-                    height = ((bits >> 14) & 0x3FFF) + 1;
+                    (width, height) = (w, h);
                 }
                 saw_image_chunk = true;
                 out.extend_from_slice(padded_chunk);
             }
             b"VP8X" => {
-                if payload.len() != 10 {
-                    return Err(InvalidScreenshot::CorruptImage);
-                }
-                let mut modified = [0u8; 10];
-                modified.copy_from_slice(payload);
-                // Clear EXIF (bit 3 = 0x08) and XMP (bit 2 = 0x04) flags.
-                modified[0] &= !(0x08 | 0x04);
-                width = read_le_u24(&modified, 4).ok_or(InvalidScreenshot::CorruptImage)? + 1;
-                height = read_le_u24(&modified, 7).ok_or(InvalidScreenshot::CorruptImage)? + 1;
-                out.extend_from_slice(b"VP8X");
-                out.extend_from_slice(&10u32.to_le_bytes());
-                out.extend_from_slice(&modified);
+                (width, height) = sanitize_webp_vp8x(payload, &mut out)?;
             }
             b"EXIF" | b"XMP " => {
                 // Strip EXIF and XMP metadata chunks.

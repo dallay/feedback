@@ -629,7 +629,7 @@ onUnmounted(() => {
                     <output v-if="!parentOrigin" aria-live="polite" class="text-sm text-muted-foreground">
                         {{ t('widget.openAllowed') }}
                     </output>
-                    <form v-else class="flex flex-col gap-5" @submit.prevent="submit">
+                    <form v-else class="flex flex-col gap-5" @submit.prevent="submit" @paste="handleScreenshotPaste">
                         <FieldGroup>
                             <Field :data-invalid="categoryError ? 'true' : undefined">
                                 <FieldLabel for="feedback-category">{{ t('widget.categoryLabel') }}</FieldLabel>
@@ -729,16 +729,16 @@ onUnmounted(() => {
                                 </div>
                             </Field>
                             <Field v-if="selectedCategory === 'bug'">
-                                <FieldLabel for="feedback-screenshot">{{ t('widget.screenshotLabel') }}</FieldLabel>
+                                <label
+                                    for="feedback-screenshot"
+                                    class="flex w-fit items-center gap-2 text-sm leading-snug font-medium select-none"
+                                >
+                                    {{ t('widget.screenshotLabel') }}
+                                </label>
                                 <p id="feedback-screenshot-description" class="text-sm text-muted-foreground">
                                     {{ t('widget.screenshotDescription') }}
                                 </p>
-                                <div
-                                    tabindex="0"
-                                    class="flex flex-col gap-3 rounded-md border border-dashed p-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                    aria-describedby="feedback-screenshot-description"
-                                    @paste="handleScreenshotPaste"
-                                >
+                                <div class="flex flex-col gap-3 rounded-md border border-dashed p-3 text-sm">
                                     <div class="flex flex-wrap items-center gap-2">
                                         <input
                                             id="feedback-screenshot"
