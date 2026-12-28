@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { Link, router, useForm, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
+import DuplicateReportPicker from '@/components/DuplicateReportPicker.vue';
 import TriageDisclosure from '@/components/TriageDisclosure.vue';
 import { triageHref, triageReturn } from '@/lib/triage-navigation';
 import { Badge, type BadgeVariants } from '@/components/ui/badge';
@@ -117,6 +118,7 @@ const replyUrl = computed(() =>
 const duplicateGroupUrl = computed(() =>
     workspacePath(`/projects/${props.feedback.project_id}/feedback/${props.canonicalFeedbackId}/duplicates`),
 );
+const duplicateCandidatesUrl = computed(() => `${duplicateGroupUrl.value}/candidates`);
 const isCanonicalFeedback = computed(() => props.feedback.id === props.canonicalFeedbackId);
 
 function addNote(callbacks?: InertiaToolCallbacks): void {
@@ -151,6 +153,11 @@ function saveIssueLink(callbacks?: InertiaToolCallbacks): void {
             ...callbacks,
         },
     );
+}
+
+function linkSelectedDuplicate(candidateId: number): void {
+    duplicateForm.related_feedback_id = String(candidateId);
+    linkDuplicate();
 }
 
 function linkDuplicate(callbacks?: InertiaToolCallbacks): void {
@@ -784,44 +791,14 @@ onUnmounted(() => {
                                 </li>
                             </ol>
 
-                            <form
+                            <DuplicateReportPicker
                                 v-if="isCanonicalFeedback"
-                                class="flex flex-col gap-4"
-                                @submit.prevent="linkDuplicate()"
-                            >
-                                <FieldGroup>
-                                    <Field
-                                        :data-invalid="duplicateForm.errors.related_feedback_id ? 'true' : undefined"
-                                    >
-                                        <FieldLabel for="related-feedback-id"
-                                            >{{ t('feedback.duplicateIdLabel') }}
-                                        </FieldLabel>
-                                        <Input
-                                            id="related-feedback-id"
-                                            v-model="duplicateForm.related_feedback_id"
-                                            :aria-describedby="
-                                                duplicateForm.errors.related_feedback_id
-                                                    ? 'related-feedback-id-error'
-                                                    : undefined
-                                            "
-                                            :aria-invalid="Boolean(duplicateForm.errors.related_feedback_id)"
-                                            :aria-label="t('feedback.duplicateIdLabel')"
-                                            min="1"
-                                            required
-                                            type="number"
-                                        />
-                                        <FieldError
-                                            v-if="duplicateForm.errors.related_feedback_id"
-                                            id="related-feedback-id-error"
-                                        >
-                                            {{ duplicateForm.errors.related_feedback_id }}
-                                        </FieldError>
-                                    </Field>
-                                </FieldGroup>
-                                <Button :disabled="duplicateForm.processing" type="submit" variant="outline">
-                                    {{ t('feedback.linkDuplicate') }}
-                                </Button>
-                            </form>
+                                :candidates-url="duplicateCandidatesUrl"
+                                :error="duplicateForm.errors.related_feedback_id"
+                                :processing="duplicateForm.processing"
+                                :refresh-key="props.duplicateCount"
+                                @submit="linkSelectedDuplicate"
+                            />
 
                             <p v-else class="text-sm text-muted-foreground">
                                 {{ t('feedback.duplicateMember') }}

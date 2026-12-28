@@ -50,6 +50,7 @@ export interface ReproductionContext {
 export interface FeedbackMessage {
     id: number;
     project_id: number;
+    project_name?: string;
     canonical_feedback_id: number | null;
     message: string;
     category: FeedbackCategory | null;
@@ -59,6 +60,13 @@ export interface FeedbackMessage {
     status: FeedbackStatus;
     created_at: string;
     updated_at: string;
+}
+
+export interface DuplicateCandidate {
+    id: number;
+    message: string;
+    status: FeedbackStatus;
+    created_at: string;
 }
 
 export interface FeedbackReply {

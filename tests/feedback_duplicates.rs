@@ -230,3 +230,94 @@ async fn concurrent_links_to_different_canonical_reports_have_one_winner(app: Ap
     assert!(canonical_ids.contains(&parent_id.expect("one canonical report wins")));
     Ok(())
 }
+
+#[laravel::test]
+async fn duplicate_candidate_search_returns_only_eligible_same_project_summaries(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
+    let other_project = app::testing::legacy_project().await?;
+
+    let canonical = create_feedback(project.id, "Checkout button fails on Safari").await?;
+    let eligible_match = create!(Feedback {
+        project_id: project.id,
+        workspace_id: project.workspace_id,
+        message: "Safari checkout spinner never stops",
+        email: Some("private-visitor@example.test"),
+        status: "in progress",
+    })
+    .await?;
+    let eligible_other = create_feedback(project.id, "Dark mode toggle flickers").await?;
+    let group_parent = create_feedback(project.id, "Checkout error on Firefox").await?;
+    let group_child = create_feedback(project.id, "Firefox checkout fails too").await?;
+    let other_project_report = create_feedback(other_project.id, "Checkout broken on other site").await?;
+
+    // Link group_child under group_parent so neither is eligible as a duplicate candidate.
+    link_feedback(&app, &owner, project.id, group_parent.id, group_child.id)
+        .await
+        .assert_redirect();
+
+    let candidates_url = format!("{}/duplicates/candidates", feedback_path(project.id, canonical.id));
+
+    // Unfiltered search returns only the two eligible root reports in this project.
+    let response = app.get(&candidates_url).acting_as(&owner).await;
+    response.assert_ok();
+    let payload: serde_json::Value = response.json();
+    let candidates = payload["candidates"].as_array().expect("candidates array");
+    let candidate_ids: Vec<u64> = candidates
+        .iter()
+        .map(|item| item["id"].as_u64().expect("numeric id"))
+        .collect();
+    assert_eq!(candidate_ids, vec![eligible_other.id, eligible_match.id]);
+    assert!(!candidate_ids.contains(&canonical.id));
+    assert!(!candidate_ids.contains(&group_parent.id));
+    assert!(!candidate_ids.contains(&group_child.id));
+    assert!(!candidate_ids.contains(&other_project_report.id));
+
+    // Summary projection omits contact details and private fields.
+    let matched = candidates
+        .iter()
+        .find(|item| item["id"].as_u64() == Some(eligible_match.id))
+        .expect("eligible match present");
+    let keys: Vec<&str> = matched
+        .as_object()
+        .expect("candidate object")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert!(keys.contains(&"id"));
+    assert!(keys.contains(&"message"));
+    assert!(keys.contains(&"status"));
+    assert!(keys.contains(&"created_at"));
+    assert_eq!(keys.len(), 4);
+    assert!(matched.get("email").is_none());
+
+    // Substring query filters by message text.
+    let filtered = app.get(format!("{candidates_url}?q=checkout")).acting_as(&owner).await;
+    filtered.assert_ok();
+    let filtered_payload: serde_json::Value = filtered.json();
+    let filtered_candidates = filtered_payload["candidates"].as_array().expect("filtered array");
+    assert_eq!(filtered_candidates.len(), 1);
+    assert_eq!(filtered_candidates[0]["id"].as_u64(), Some(eligible_match.id));
+    assert_eq!(filtered_candidates[0]["status"].as_str(), Some("in progress"));
+
+    // Non-canonical duplicate report returns 409; cross-project returns 404; guest redirects to login.
+    app.get(format!(
+        "{}/duplicates/candidates",
+        feedback_path(project.id, group_child.id)
+    ))
+    .acting_as(&owner)
+    .await
+    .assert_status(409);
+    app.get(format!(
+        "{}/duplicates/candidates",
+        feedback_path(project.id, other_project_report.id)
+    ))
+    .acting_as(&owner)
+    .await
+    .assert_not_found();
+    app.get(&candidates_url).await.assert_redirect_to("/login");
+
+    Ok(())
+}

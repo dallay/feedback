@@ -129,8 +129,31 @@ const pairedMessages = {
     'feedback.duplicateEmpty': ['No related reports yet.', 'Aún no hay reportes relacionados.'],
     'feedback.duplicateReport': ['Report', 'Reporte'],
     'feedback.duplicateIdLabel': ['Report ID to link', 'ID del reporte para vincular'],
+    'feedback.duplicateSearchLabel': ['Find a report to link', 'Buscar un reporte para vincular'],
+    'feedback.duplicateSearchPlaceholder': ['Search reports in this project…', 'Buscar reportes en este proyecto…'],
+    'feedback.duplicateSearching': ['Searching reports…', 'Buscando reportes…'],
+    'feedback.duplicateNoCandidates': [
+        'No eligible reports match your search.',
+        'Ningún reporte elegible coincide con la búsqueda.',
+    ],
+    'feedback.duplicateSearchFailed': [
+        'Could not load matching reports. Try again.',
+        'No se pudieron cargar los reportes. Inténtalo de nuevo.',
+    ],
+    'feedback.duplicateSelected': ['Selected report', 'Reporte seleccionado'],
+    'feedback.duplicateClearSelection': ['Clear selection', 'Quitar selección'],
+    'feedback.duplicateSelectRequired': ['Select a report to link.', 'Selecciona un reporte para vincular.'],
     'feedback.linkDuplicate': ['Link report', 'Vincular reporte'],
     'feedback.unlinkDuplicate': ['Unlink', 'Desvincular'],
+    'feedback.statusSaving': ['Saving…', 'Guardando…'],
+    'feedback.statusRateLimited': [
+        'Too many status updates. Wait a moment and try again.',
+        'Demasiados cambios de estado. Espera un momento e inténtalo de nuevo.',
+    ],
+    'feedback.statusUpdateFailed': [
+        'Could not update status. Try again.',
+        'No se pudo actualizar el estado. Inténtalo de nuevo.',
+    ],
     'feedback.duplicateMember': [
         'This report is part of the group for report',
         'Este reporte forma parte del grupo del reporte',

@@ -1,4 +1,6 @@
-use laravel::db::{self, Condition, col};
+use std::collections::HashMap;
+
+use laravel::db::{self, Condition, FromRow, col};
 use laravel::pagination::Paginator;
 
 use crate::feedback::application::load_dashboard::{DashboardReader, InboxCategory, InboxFilters, MetricsRange};
@@ -9,12 +11,24 @@ use super::postgres_workspace;
 
 const INBOX_PAGE_SIZE: u64 = 25;
 
+#[derive(FromRow)]
+struct ProjectNameRow {
+    id: u64,
+    name: String,
+}
+
+pub(crate) struct DashboardSnapshot {
+    pub(crate) page: Paginator<Feedback>,
+    pub(crate) metrics: DashboardMetrics,
+    pub(crate) project_names: HashMap<u64, String>,
+}
+
 pub(crate) struct LaravelDashboard {
     pub(crate) workspace_id: u64,
 }
 
 impl DashboardReader for LaravelDashboard {
-    type Snapshot = (Paginator<Feedback>, DashboardMetrics);
+    type Snapshot = DashboardSnapshot;
     type Error = laravel::Error;
 
     async fn read(&self, filters: &InboxFilters<'_>, range: MetricsRange) -> laravel::Result<Self::Snapshot> {
@@ -25,7 +39,19 @@ impl DashboardReader for LaravelDashboard {
                 .filter(col("workspace_id").eq(self.workspace_id));
             let metrics = dashboard_metrics::load(projects.clone(), range).await?;
             let page = inbox_page(Feedback::project_id.is_in(projects), filters).await?;
-            Ok((page, metrics))
+            let project_names = db::table("projects")
+                .select(["id", "name"])
+                .filter(col("workspace_id").eq(self.workspace_id))
+                .get::<ProjectNameRow>()
+                .await?
+                .into_iter()
+                .map(|row| (row.id, row.name))
+                .collect();
+            Ok(DashboardSnapshot {
+                page,
+                metrics,
+                project_names,
+            })
         })
         .await
     }
