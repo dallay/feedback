@@ -129,6 +129,15 @@ const pairedMessages = {
     'feedback.duplicateEmpty': ['No related reports yet.', 'Aún no hay reportes relacionados.'],
     'feedback.duplicateReport': ['Report', 'Reporte'],
     'feedback.duplicateIdLabel': ['Report ID to link', 'ID del reporte para vincular'],
+    'feedback.duplicateSearchLabel': ['Find a report to link', 'Buscar un reporte para vincular'],
+    'feedback.duplicateSearchPlaceholder': ['Search by message or #ID…', 'Buscar por mensaje o #ID…'],
+    'feedback.duplicateSearching': ['Searching reports…', 'Buscando reportes…'],
+    'feedback.duplicateNoCandidates': ['No eligible reports found.', 'No se encontraron reportes elegibles.'],
+    'feedback.duplicateSearchError': [
+        'Could not load reports. Try again.',
+        'No se pudieron cargar los reportes. Inténtalo de nuevo.',
+    ],
+    'feedback.duplicateClearSelection': ['Clear selection', 'Quitar selección'],
     'feedback.linkDuplicate': ['Link report', 'Vincular reporte'],
     'feedback.unlinkDuplicate': ['Unlink', 'Desvincular'],
     'feedback.duplicateMember': [

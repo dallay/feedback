@@ -9,8 +9,10 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { cn } from '@/lib/utils';
 import { replyFailureCallbacks } from './reply-submission';
 import {
     FEEDBACK_REPLY_STATUS,
@@ -80,6 +82,16 @@ interface InertiaToolCallbacks {
 const noteForm = useForm({ body: '' });
 const issueLinkForm = useForm({ external_issue_url: props.feedback.external_issue_url ?? '' });
 const duplicateForm = useForm({ related_feedback_id: '' });
+const duplicateSearchQuery = ref('');
+const duplicateCandidates = ref<RelatedFeedback[]>([]);
+const selectedDuplicateCandidate = ref<RelatedFeedback | null>(null);
+const duplicatePickerOpen = ref(false);
+const duplicateSearchLoading = ref(false);
+const duplicateSearchError = ref('');
+const activeDuplicateIndex = ref(-1);
+const duplicatePickerContainer = ref<HTMLElement | null>(null);
+let duplicateSearchTimer: ReturnType<typeof setTimeout> | undefined;
+let duplicateSearchController: AbortController | undefined;
 const replyForm = useForm({ body: '', idempotency_key: '' });
 const replyPreview = ref<string | null>(null);
 const replyFormError = ref('');
@@ -117,7 +129,12 @@ const replyUrl = computed(() =>
 const duplicateGroupUrl = computed(() =>
     workspacePath(`/projects/${props.feedback.project_id}/feedback/${props.canonicalFeedbackId}/duplicates`),
 );
+const duplicateCandidatesUrl = computed(() => `${duplicateGroupUrl.value}/candidates`);
 const isCanonicalFeedback = computed(() => props.feedback.id === props.canonicalFeedbackId);
+const activeDuplicateOptionId = computed(() => {
+    const candidate = duplicateCandidates.value[activeDuplicateIndex.value];
+    return candidate ? `duplicate-candidate-${candidate.id}` : undefined;
+});
 
 function addNote(callbacks?: InertiaToolCallbacks): void {
     noteForm.post(workspacePath(`/projects/${props.feedback.project_id}/feedback/${props.feedback.id}/notes`), {
@@ -153,11 +170,158 @@ function saveIssueLink(callbacks?: InertiaToolCallbacks): void {
     );
 }
 
+async function fetchDuplicateCandidates(query: string): Promise<void> {
+    duplicateSearchController?.abort();
+    const controller = new AbortController();
+    duplicateSearchController = controller;
+    duplicateSearchLoading.value = true;
+    duplicateSearchError.value = '';
+
+    try {
+        const trimmed = query.trim();
+        const endpoint = trimmed
+            ? `${duplicateCandidatesUrl.value}?q=${encodeURIComponent(trimmed)}`
+            : duplicateCandidatesUrl.value;
+        const response = await fetch(endpoint, {
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+            signal: controller.signal,
+        });
+        if (!response.ok) {
+            throw new Error(`Candidate search failed (${response.status})`);
+        }
+        const payload = (await response.json()) as { candidates?: RelatedFeedback[] };
+        const items = Array.isArray(payload.candidates) ? payload.candidates : [];
+        duplicateCandidates.value = items;
+        activeDuplicateIndex.value = items.length > 0 ? 0 : -1;
+    } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') {
+            return;
+        }
+        duplicateCandidates.value = [];
+        activeDuplicateIndex.value = -1;
+        duplicateSearchError.value = t('feedback.duplicateSearchError');
+    } finally {
+        if (duplicateSearchController === controller) {
+            duplicateSearchLoading.value = false;
+        }
+    }
+}
+
+function scheduleDuplicateSearch(query: string, immediate = false): void {
+    if (duplicateSearchTimer !== undefined) {
+        clearTimeout(duplicateSearchTimer);
+        duplicateSearchTimer = undefined;
+    }
+
+    if (immediate) {
+        void fetchDuplicateCandidates(query);
+        return;
+    }
+
+    duplicateSearchTimer = setTimeout(() => {
+        duplicateSearchTimer = undefined;
+        void fetchDuplicateCandidates(query);
+    }, 200);
+}
+
+function openDuplicatePicker(): void {
+    duplicatePickerOpen.value = true;
+    scheduleDuplicateSearch(duplicateSearchQuery.value, true);
+}
+
+function onDuplicateSearchInput(value: string | number): void {
+    const next = String(value);
+    duplicateSearchQuery.value = next;
+    if (selectedDuplicateCandidate.value !== null) {
+        selectedDuplicateCandidate.value = null;
+        duplicateForm.related_feedback_id = '';
+    }
+    duplicateForm.clearErrors('related_feedback_id');
+    duplicatePickerOpen.value = true;
+    scheduleDuplicateSearch(next);
+}
+
+function selectDuplicateCandidate(candidate: RelatedFeedback): void {
+    selectedDuplicateCandidate.value = candidate;
+    duplicateForm.related_feedback_id = String(candidate.id);
+    duplicateForm.clearErrors('related_feedback_id');
+    duplicateSearchQuery.value = `#${candidate.id}`;
+    duplicatePickerOpen.value = false;
+    activeDuplicateIndex.value = -1;
+}
+
+function clearDuplicateSelection(): void {
+    selectedDuplicateCandidate.value = null;
+    duplicateForm.related_feedback_id = '';
+    duplicateForm.clearErrors('related_feedback_id');
+    duplicateSearchQuery.value = '';
+    duplicatePickerOpen.value = true;
+    scheduleDuplicateSearch('', true);
+}
+
+function onDuplicateSearchKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+        duplicatePickerOpen.value = false;
+        activeDuplicateIndex.value = -1;
+        return;
+    }
+
+    if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        if (!duplicatePickerOpen.value) {
+            openDuplicatePicker();
+            return;
+        }
+        if (duplicateCandidates.value.length > 0) {
+            activeDuplicateIndex.value = (activeDuplicateIndex.value + 1) % duplicateCandidates.value.length;
+        }
+        return;
+    }
+
+    if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        if (duplicateCandidates.value.length > 0) {
+            activeDuplicateIndex.value =
+                activeDuplicateIndex.value <= 0 ? duplicateCandidates.value.length - 1 : activeDuplicateIndex.value - 1;
+        }
+        return;
+    }
+
+    if (event.key === 'Enter' && duplicatePickerOpen.value && activeDuplicateIndex.value >= 0) {
+        const candidate = duplicateCandidates.value[activeDuplicateIndex.value];
+        if (candidate) {
+            event.preventDefault();
+            selectDuplicateCandidate(candidate);
+        }
+    }
+}
+
+function handleDocumentPointerDown(event: PointerEvent): void {
+    if (
+        duplicatePickerOpen.value &&
+        duplicatePickerContainer.value &&
+        event.target instanceof Node &&
+        !duplicatePickerContainer.value.contains(event.target)
+    ) {
+        duplicatePickerOpen.value = false;
+        activeDuplicateIndex.value = -1;
+    }
+}
+
 function linkDuplicate(callbacks?: InertiaToolCallbacks): void {
+    if (!duplicateForm.related_feedback_id) {
+        return;
+    }
     duplicateForm.post(duplicateGroupUrl.value, {
         preserveScroll: true,
         onSuccess: () => {
             duplicateForm.reset();
+            selectedDuplicateCandidate.value = null;
+            duplicateSearchQuery.value = '';
+            duplicateCandidates.value = [];
+            duplicatePickerOpen.value = false;
+            activeDuplicateIndex.value = -1;
             callbacks?.onSuccess();
         },
         onError: callbacks?.onError,
@@ -513,11 +677,17 @@ onMounted(() => {
     desktopLayout = window.matchMedia('(min-width: 80rem)');
     syncContext();
     desktopLayout.addEventListener('change', syncContext);
+    document.addEventListener('pointerdown', handleDocumentPointerDown);
     webMcpRegistration = registerTools(feedbackTools);
 });
 
 onUnmounted(() => {
     desktopLayout?.removeEventListener('change', syncContext);
+    document.removeEventListener('pointerdown', handleDocumentPointerDown);
+    if (duplicateSearchTimer !== undefined) {
+        clearTimeout(duplicateSearchTimer);
+    }
+    duplicateSearchController?.abort();
     webMcpRegistration?.dispose();
 });
 </script>
@@ -793,23 +963,143 @@ onUnmounted(() => {
                                     <Field
                                         :data-invalid="duplicateForm.errors.related_feedback_id ? 'true' : undefined"
                                     >
-                                        <FieldLabel for="related-feedback-id"
-                                            >{{ t('feedback.duplicateIdLabel') }}
+                                        <FieldLabel for="related-feedback-search"
+                                            >{{ t('feedback.duplicateSearchLabel') }}
                                         </FieldLabel>
-                                        <Input
-                                            id="related-feedback-id"
-                                            v-model="duplicateForm.related_feedback_id"
-                                            :aria-describedby="
-                                                duplicateForm.errors.related_feedback_id
-                                                    ? 'related-feedback-id-error'
-                                                    : undefined
-                                            "
-                                            :aria-invalid="Boolean(duplicateForm.errors.related_feedback_id)"
-                                            :aria-label="t('feedback.duplicateIdLabel')"
-                                            min="1"
-                                            required
-                                            type="number"
-                                        />
+                                        <div ref="duplicatePickerContainer" class="relative flex flex-col gap-2">
+                                            <Input
+                                                id="related-feedback-search"
+                                                :aria-activedescendant="activeDuplicateOptionId"
+                                                :aria-controls="
+                                                    duplicatePickerOpen ? 'duplicate-candidates-listbox' : undefined
+                                                "
+                                                :aria-describedby="
+                                                    duplicateForm.errors.related_feedback_id
+                                                        ? 'related-feedback-id-error'
+                                                        : undefined
+                                                "
+                                                :aria-expanded="duplicatePickerOpen"
+                                                :aria-invalid="Boolean(duplicateForm.errors.related_feedback_id)"
+                                                :aria-label="t('feedback.duplicateSearchLabel')"
+                                                :model-value="duplicateSearchQuery"
+                                                :placeholder="t('feedback.duplicateSearchPlaceholder')"
+                                                aria-autocomplete="list"
+                                                autocomplete="off"
+                                                role="combobox"
+                                                type="search"
+                                                @focus="openDuplicatePicker"
+                                                @keydown="onDuplicateSearchKeydown"
+                                                @update:model-value="onDuplicateSearchInput"
+                                            />
+                                            <div
+                                                v-if="duplicatePickerOpen"
+                                                id="duplicate-candidates-listbox"
+                                                :aria-label="t('feedback.duplicateSearchLabel')"
+                                                class="max-h-64 overflow-y-auto rounded-md border bg-popover text-popover-foreground shadow-md"
+                                                role="listbox"
+                                            >
+                                                <div
+                                                    v-if="duplicateSearchLoading"
+                                                    class="flex items-center gap-2 px-3 py-2.5 text-sm text-muted-foreground"
+                                                >
+                                                    <Spinner />
+                                                    <span>{{ t('feedback.duplicateSearching') }}</span>
+                                                </div>
+                                                <p
+                                                    v-else-if="duplicateSearchError"
+                                                    class="px-3 py-2.5 text-sm text-destructive"
+                                                    role="alert"
+                                                >
+                                                    {{ duplicateSearchError }}
+                                                </p>
+                                                <p
+                                                    v-else-if="duplicateCandidates.length === 0"
+                                                    class="px-3 py-2.5 text-sm text-muted-foreground"
+                                                >
+                                                    {{ t('feedback.duplicateNoCandidates') }}
+                                                </p>
+                                                <ul v-else class="flex flex-col divide-y">
+                                                    <li
+                                                        v-for="(candidate, index) in duplicateCandidates"
+                                                        :id="`duplicate-candidate-${candidate.id}`"
+                                                        :key="candidate.id"
+                                                        :aria-selected="selectedDuplicateCandidate?.id === candidate.id"
+                                                        role="option"
+                                                    >
+                                                        <button
+                                                            :class="
+                                                                cn(
+                                                                    'flex w-full flex-col gap-1.5 px-3 py-2.5 text-left transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:outline-none',
+                                                                    index === activeDuplicateIndex &&
+                                                                        'bg-accent text-accent-foreground',
+                                                                )
+                                                            "
+                                                            type="button"
+                                                            @click="selectDuplicateCandidate(candidate)"
+                                                            @mousedown.prevent
+                                                        >
+                                                            <div
+                                                                class="flex flex-wrap items-center justify-between gap-2"
+                                                            >
+                                                                <span class="font-mono text-xs font-medium"
+                                                                    >#{{ candidate.id }}</span
+                                                                >
+                                                                <div class="flex flex-wrap items-center gap-1.5">
+                                                                    <Badge :variant="statusVariant(candidate.status)">
+                                                                        {{ statusLabel(candidate.status) }}
+                                                                    </Badge>
+                                                                    <time
+                                                                        :datetime="candidate.created_at"
+                                                                        class="text-xs text-muted-foreground"
+                                                                    >
+                                                                        {{ formatDate(candidate.created_at) }}
+                                                                    </time>
+                                                                </div>
+                                                            </div>
+                                                            <p
+                                                                class="line-clamp-2 break-words text-sm leading-5 text-foreground"
+                                                            >
+                                                                {{ candidate.message }}
+                                                            </p>
+                                                        </button>
+                                                    </li>
+                                                </ul>
+                                            </div>
+                                            <div
+                                                v-if="selectedDuplicateCandidate"
+                                                class="flex flex-col gap-1.5 rounded-md border bg-muted/40 p-3 text-sm"
+                                            >
+                                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                                    <div class="flex flex-wrap items-center gap-1.5">
+                                                        <Badge variant="outline" class="font-mono"
+                                                            >#{{ selectedDuplicateCandidate.id }}</Badge
+                                                        >
+                                                        <Badge
+                                                            :variant="statusVariant(selectedDuplicateCandidate.status)"
+                                                        >
+                                                            {{ statusLabel(selectedDuplicateCandidate.status) }}
+                                                        </Badge>
+                                                    </div>
+                                                    <Button
+                                                        size="sm"
+                                                        type="button"
+                                                        variant="ghost"
+                                                        @click="clearDuplicateSelection"
+                                                    >
+                                                        {{ t('feedback.duplicateClearSelection') }}
+                                                    </Button>
+                                                </div>
+                                                <p class="line-clamp-2 break-words leading-5">
+                                                    {{ selectedDuplicateCandidate.message }}
+                                                </p>
+                                                <time
+                                                    :datetime="selectedDuplicateCandidate.created_at"
+                                                    class="text-xs text-muted-foreground"
+                                                >
+                                                    {{ formatDate(selectedDuplicateCandidate.created_at) }}
+                                                </time>
+                                            </div>
+                                        </div>
                                         <FieldError
                                             v-if="duplicateForm.errors.related_feedback_id"
                                             id="related-feedback-id-error"
@@ -818,7 +1108,11 @@ onUnmounted(() => {
                                         </FieldError>
                                     </Field>
                                 </FieldGroup>
-                                <Button :disabled="duplicateForm.processing" type="submit" variant="outline">
+                                <Button
+                                    :disabled="duplicateForm.processing || !duplicateForm.related_feedback_id"
+                                    type="submit"
+                                    variant="outline"
+                                >
                                     {{ t('feedback.linkDuplicate') }}
                                 </Button>
                             </form>

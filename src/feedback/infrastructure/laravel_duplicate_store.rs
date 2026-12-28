@@ -1,9 +1,11 @@
+use laravel::db::{self, col};
 use laravel::model::update;
 
 use crate::feedback::application::group_duplicates::DuplicateStore;
-use crate::feedback::domain::duplicate::{DuplicateAction, DuplicateEdit};
+use crate::feedback::domain::duplicate::{DuplicateAction, DuplicateCandidateSearch, DuplicateEdit};
 use crate::models::{Feedback, Project};
 
+use super::laravel_feedback_detail::RelatedFeedback;
 use super::postgres_workspace;
 
 pub(crate) struct LaravelDuplicateStore {
@@ -12,6 +14,7 @@ pub(crate) struct LaravelDuplicateStore {
 }
 
 impl DuplicateStore for LaravelDuplicateStore {
+    type Candidate = RelatedFeedback;
     type Error = laravel::Error;
 
     async fn apply(&self, edit: DuplicateEdit) -> laravel::Result<()> {
@@ -48,6 +51,56 @@ impl DuplicateStore for LaravelDuplicateStore {
             })
             .await?;
             Ok(())
+        })
+        .await
+    }
+
+    async fn search_candidates(
+        &self,
+        canonical_id: u64,
+        search: &DuplicateCandidateSearch,
+    ) -> laravel::Result<Vec<Self::Candidate>> {
+        postgres_workspace::transaction(self.workspace_id, async || {
+            Project::first_where(Project::id.eq(self.project_id) & Project::workspace_id.eq(Some(self.workspace_id)))
+                .await?
+                .ok_or_else(|| laravel::abort(404))?;
+            let open_report = Feedback::first_where(
+                Feedback::project_id.eq(self.project_id)
+                    & Feedback::workspace_id.eq(Some(self.workspace_id))
+                    & Feedback::id.eq(canonical_id),
+            )
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+            if open_report.canonical_feedback_id.is_some() {
+                return Ok(Vec::new());
+            }
+
+            let existing_roots = db::table("feedbacks")
+                .select(["canonical_feedback_id"])
+                .filter(col("project_id").eq(self.project_id))
+                .filter(col("workspace_id").eq(self.workspace_id))
+                .filter(col("canonical_feedback_id").is_not_null());
+
+            let mut query = db::table("feedbacks")
+                .select(["id", "message", "status", "created_at"])
+                .filter(col("project_id").eq(self.project_id))
+                .filter(col("workspace_id").eq(self.workspace_id))
+                .filter(col("id").ne(canonical_id))
+                .filter(col("canonical_feedback_id").is_null())
+                .filter(col("id").is_not_in(existing_roots));
+
+            if let (Some(exact_id), Some(text)) = (search.exact_id, search.text.as_deref()) {
+                query = query.filter(col("id").eq(exact_id) | col("message").contains(text));
+            } else if let Some(text) = search.text.as_deref() {
+                query = query.filter(col("message").contains(text));
+            }
+
+            query
+                .order_by(col("created_at").desc())
+                .order_by(col("id").desc())
+                .limit(DuplicateCandidateSearch::MAX_RESULTS)
+                .get::<RelatedFeedback>()
+                .await
         })
         .await
     }

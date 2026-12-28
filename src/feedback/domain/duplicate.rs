@@ -1,3 +1,30 @@
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DuplicateCandidateSearch {
+    pub(crate) text: Option<String>,
+    pub(crate) exact_id: Option<u64>,
+}
+
+impl DuplicateCandidateSearch {
+    pub(crate) const MAX_RESULTS: u64 = 20;
+
+    pub(crate) fn parse(raw: Option<&str>) -> Self {
+        let Some(trimmed) = raw.map(str::trim).filter(|value| !value.is_empty()) else {
+            return Self {
+                text: None,
+                exact_id: None,
+            };
+        };
+
+        let id_candidate = trimmed.strip_prefix('#').unwrap_or(trimmed);
+        let exact_id = id_candidate.parse::<u64>().ok().filter(|id| *id >= 1);
+
+        Self {
+            text: Some(trimmed.to_owned()),
+            exact_id,
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DuplicateAction {
     Group,
@@ -68,5 +95,58 @@ mod tests {
         assert!(!ungroup.allows_current_parents(None, None));
         assert!(!ungroup.allows_current_parents(Some(5), Some(15)));
         assert_eq!(ungroup.new_parent(), None);
+    }
+
+    #[test]
+    fn candidate_search_parses_empty_text_and_hash_prefixed_ids() {
+        assert_eq!(
+            DuplicateCandidateSearch::parse(None),
+            DuplicateCandidateSearch {
+                text: None,
+                exact_id: None,
+            }
+        );
+        assert_eq!(
+            DuplicateCandidateSearch::parse(Some("   ")),
+            DuplicateCandidateSearch {
+                text: None,
+                exact_id: None,
+            }
+        );
+        assert_eq!(
+            DuplicateCandidateSearch::parse(Some("  blank screen  ")),
+            DuplicateCandidateSearch {
+                text: Some("blank screen".to_owned()),
+                exact_id: None,
+            }
+        );
+        assert_eq!(
+            DuplicateCandidateSearch::parse(Some("42")),
+            DuplicateCandidateSearch {
+                text: Some("42".to_owned()),
+                exact_id: Some(42),
+            }
+        );
+        assert_eq!(
+            DuplicateCandidateSearch::parse(Some(" #42 ")),
+            DuplicateCandidateSearch {
+                text: Some("#42".to_owned()),
+                exact_id: Some(42),
+            }
+        );
+        assert_eq!(
+            DuplicateCandidateSearch::parse(Some("#0")),
+            DuplicateCandidateSearch {
+                text: Some("#0".to_owned()),
+                exact_id: None,
+            }
+        );
+        assert_eq!(
+            DuplicateCandidateSearch::parse(Some("#")),
+            DuplicateCandidateSearch {
+                text: Some("#".to_owned()),
+                exact_id: None,
+            }
+        );
     }
 }
