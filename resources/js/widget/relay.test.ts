@@ -537,6 +537,36 @@ void test('retries presence after a network error and records storage once a ret
     assert.equal(presenceCount, 2);
 });
 
+void test('recovers from a synchronous fetch throw during presence and retries cleanly on widget open', async () => {
+    let presenceCount = 0;
+    const sharedStorage = createMemoryStorage();
+    const currentTime = 2_500_000;
+
+    const fetcher = (url: unknown) => {
+        if (String(url).includes('/api/widget-presence/')) {
+            presenceCount += 1;
+            if (presenceCount === 1) {
+                throw new TypeError('Synchronous fetch failure');
+            }
+            return Promise.resolve({ ok: true, status: 204, json: async () => ({}) });
+        }
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+    };
+
+    const loader = startLoader(fetcher, { sessionStorage: sharedStorage, now: () => currentTime });
+    loader.flushIdle();
+    await flushMicrotasks();
+    assert.equal(presenceCount, 1);
+    assert.equal(sharedStorage.getItem(`margindrop:presence:${applicationOrigin}:42`), null);
+
+    // Opening the widget retries presence after clearing presenceInFlight and records 204.
+    const iframe = loader.open();
+    assert.ok(iframe);
+    await flushMicrotasks();
+    assert.equal(presenceCount, 2);
+    assert.equal(sharedStorage.getItem(`margindrop:presence:${applicationOrigin}:42`), String(currentTime));
+});
+
 void test('deduplicates concurrent in-flight presence requests from idle, open, and feedback:ready', async () => {
     let presenceCount = 0;
     let resolvePresence!: (value: unknown) => void;

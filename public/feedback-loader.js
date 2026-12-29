@@ -516,40 +516,33 @@
         }
     }
 
+    async function sendWidgetPresence() {
+        try {
+            const response = await fetch(`${applicationOrigin}/api/widget-presence/${numericProjectId}`, {
+                method: 'POST',
+                mode: 'cors',
+                credentials: 'omit',
+                cache: 'no-store',
+                keepalive: true,
+            });
+            if (response?.status === 204) {
+                presenceSent = true;
+                markPresenceRecorded();
+            }
+        } catch {
+            // Bounded retry remains available on subsequent interaction or reload.
+        }
+    }
+
     function recordWidgetPresence() {
         if (presenceSent || presenceInFlight || presenceAttempts >= maxPresenceAttempts || !shouldRecordPresence()) {
             return;
         }
 
         presenceAttempts += 1;
-        let request;
-        try {
-            request = Promise.resolve(
-                fetch(`${applicationOrigin}/api/widget-presence/${numericProjectId}`, {
-                    method: 'POST',
-                    mode: 'cors',
-                    credentials: 'omit',
-                    cache: 'no-store',
-                    keepalive: true,
-                }),
-            );
-        } catch {
-            return;
-        }
-
-        presenceInFlight = request
-            .then((response) => {
-                if (response?.status === 204) {
-                    presenceSent = true;
-                    markPresenceRecorded();
-                }
-            })
-            .catch(() => {
-                // Bounded retry remains available on subsequent interaction or reload.
-            })
-            .finally(() => {
-                presenceInFlight = null;
-            });
+        presenceInFlight = sendWidgetPresence().finally(() => {
+            presenceInFlight = null;
+        });
     }
 
     async function loadWidgetAppearanceConfig() {
