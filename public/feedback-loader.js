@@ -34,26 +34,42 @@
     const button = document.createElement('button');
     const iframe = document.createElement('iframe');
     let widgetOpen = false;
+    let hostKeydownAttached = false;
     let lastTrigger = button;
+    let buttonBackgroundColor = '#18181b';
+    let buttonTextColor = '#ffffff';
 
     container.style.position = 'fixed';
     container.style.right = '24px';
     container.style.bottom = '24px';
     container.style.zIndex = '2147483000';
     container.style.display = 'flex';
-    container.style.flexDirection = 'column';
+    container.style.flexDirection = 'column-reverse';
     container.style.alignItems = 'flex-end';
     container.style.gap = '8px';
 
     button.type = 'button';
     button.textContent = copy[locale].open;
     button.setAttribute('aria-expanded', 'false');
+    button.setAttribute('data-margindrop-launcher', '');
     button.style.border = '0';
     button.style.borderRadius = '9999px';
     button.style.padding = '12px 18px';
-    button.style.background = '#18181b';
-    button.style.color = '#ffffff';
+    button.style.background = buttonBackgroundColor;
+    button.style.color = buttonTextColor;
     button.style.cursor = 'pointer';
+    button.addEventListener('focus', () => {
+        if (isButtonFocusVisible()) {
+            button.style.outline = '2px solid #000000';
+            button.style.outlineOffset = '2px';
+            button.style.boxShadow = '0 0 0 2px #ffffff, 0 0 0 4px #000000';
+        }
+    });
+    button.addEventListener('blur', () => {
+        button.style.outline = '';
+        button.style.outlineOffset = '';
+        button.style.boxShadow = '';
+    });
 
     iframe.title = copy[locale].open;
     iframe.setAttribute('id', `margindrop-widget-${projectId}`);
@@ -86,9 +102,10 @@
         }
     });
 
-    container.appendChild(iframe);
     container.appendChild(button);
+    container.appendChild(iframe);
     document.body.appendChild(container);
+    injectLauncherFocusStyles();
 
     window.addEventListener('margindrop:open', (event) => {
         if (!widgetOpen) {
@@ -164,12 +181,29 @@
         }
     });
 
+    function handleHostKeydown(event) {
+        if (!widgetOpen || event.key !== 'Escape' || event.defaultPrevented) {
+            return;
+        }
+
+        event.preventDefault?.();
+        setWidgetOpen(false, button, true);
+    }
+
     function setWidgetOpen(open, trigger = button, restoreFocus = false) {
         if (open && !widgetOpen) {
             lastTrigger = isFocusableTrigger(trigger) ? trigger : button;
         }
 
         widgetOpen = open;
+        if (open && !hostKeydownAttached) {
+            window.addEventListener('keydown', handleHostKeydown);
+            hostKeydownAttached = true;
+        } else if (!open && hostKeydownAttached) {
+            window.removeEventListener?.('keydown', handleHostKeydown);
+            hostKeydownAttached = false;
+        }
+
         iframe.hidden = !open;
         button.textContent = open ? copy[locale].close : openLabel;
         button.setAttribute('aria-expanded', String(open));
@@ -180,6 +214,39 @@
 
         if (!open && restoreFocus) {
             lastTrigger.focus();
+        }
+    }
+
+    function isButtonFocusVisible() {
+        if (typeof button.matches !== 'function') {
+            return true;
+        }
+
+        try {
+            return button.matches(':focus-visible');
+        } catch {
+            return true;
+        }
+    }
+
+    function injectLauncherFocusStyles() {
+        try {
+            if (
+                typeof document.getElementById === 'function' &&
+                document.getElementById('margindrop-launcher-styles')
+            ) {
+                return;
+            }
+
+            const style = document.createElement('style');
+            style.setAttribute('id', 'margindrop-launcher-styles');
+            style.textContent =
+                'button[data-margindrop-launcher]:focus-visible{outline:2px solid #000000 !important;outline-offset:2px !important;box-shadow:0 0 0 2px #ffffff,0 0 0 4px #000000 !important;}';
+            const target =
+                document.head && typeof document.head.appendChild === 'function' ? document.head : document.body;
+            target.appendChild(style);
+        } catch {
+            // Strict CSP environments may block injected <style> elements; inline focus/blur handlers remain active.
         }
     }
 
@@ -452,11 +519,13 @@
         iframe.title = openLabel;
 
         if (isColor(appearance.button_background_color)) {
-            button.style.background = appearance.button_background_color;
+            buttonBackgroundColor = appearance.button_background_color;
+            button.style.background = buttonBackgroundColor;
         }
         if (isColor(appearance.button_text_color)) {
-            button.style.color = appearance.button_text_color;
+            buttonTextColor = appearance.button_text_color;
         }
+        button.style.color = ensureContrastColor(buttonTextColor, buttonBackgroundColor, 4.5);
 
         const radius = radiusStyles.get(appearance.button_radius);
         if (radius) {
@@ -469,7 +538,7 @@
             container.style.right = position.right;
             container.style.bottom = position.bottom;
             container.style.left = position.left;
-            container.style.flexDirection = appearance.button_position.startsWith('top-') ? 'column-reverse' : 'column';
+            container.style.flexDirection = appearance.button_position.startsWith('top-') ? 'column' : 'column-reverse';
             container.style.alignItems = appearance.button_position.endsWith('-left') ? 'flex-start' : 'flex-end';
         }
 
@@ -488,5 +557,43 @@
 
     function isColor(value) {
         return typeof value === 'string' && /^#[\da-f]{6}$/i.test(value);
+    }
+
+    function relativeLuminance(color) {
+        const channelLuminance = (channel) => {
+            const normalized = channel / 255;
+            return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+        };
+        const red = channelLuminance(Number.parseInt(color.slice(1, 3), 16));
+        const green = channelLuminance(Number.parseInt(color.slice(3, 5), 16));
+        const blue = channelLuminance(Number.parseInt(color.slice(5, 7), 16));
+
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    }
+
+    function contrastRatio(foreground, background) {
+        if (!isColor(foreground) || !isColor(background)) {
+            return null;
+        }
+
+        const foregroundLuminance = relativeLuminance(foreground);
+        const backgroundLuminance = relativeLuminance(background);
+        const lighter = Math.max(foregroundLuminance, backgroundLuminance);
+        const darker = Math.min(foregroundLuminance, backgroundLuminance);
+
+        return (lighter + 0.05) / (darker + 0.05);
+    }
+
+    function contrastingTextColor(backgroundColor) {
+        return relativeLuminance(backgroundColor) > 0.179 ? '#000000' : '#ffffff';
+    }
+
+    function ensureContrastColor(foreground, background, minRatio) {
+        const ratio = contrastRatio(foreground, background);
+        if (ratio !== null && ratio < minRatio) {
+            return contrastingTextColor(background);
+        }
+
+        return foreground;
     }
 })();

@@ -5,6 +5,8 @@ import {
     buttonLabelForLocale,
     buttonPositionStyles,
     buttonRadiusStyle,
+    contrastRatio,
+    panelThemeStyles,
     resolveWidgetAppearance,
 } from './appearance.ts';
 import type { WidgetAppearance } from '../types/feedback.ts';
@@ -151,4 +153,64 @@ void test('places the preview panel inside the frame from each button corner', a
     assert.deepEqual(appearance.panelPositionStyles('bottom-left'), { bottom: '76px', left: '24px' });
     assert.deepEqual(appearance.panelPositionStyles('top-right'), { top: '76px', right: '24px' });
     assert.deepEqual(appearance.panelPositionStyles('top-left'), { top: '76px', left: '24px' });
+});
+
+void test('computes WCAG 2.2 relative-luminance contrast ratios for hex pairs', () => {
+    assert.equal(contrastRatio('#000000', '#ffffff'), 21);
+    assert.equal(contrastRatio('#ffffff', '#000000'), 21);
+    assert.equal(contrastRatio('#777777', '#777777'), 1);
+    assert.equal(contrastRatio('var(--foreground)', '#ffffff'), null);
+    assert.equal(contrastRatio('#000000', 'var(--background)'), null);
+
+    const lowRatio = contrastRatio('#e5e5e5', '#ffffff');
+    assert.ok(lowRatio !== null && lowRatio < 4.5);
+});
+
+void test('falls back to high-contrast foreground colors when tenant button or panel colors fail WCAG thresholds', () => {
+    const lightLowContrast = resolveWidgetAppearance(
+        createAppearance({
+            button_background_color: '#ffffff',
+            button_text_color: '#e5e5e5',
+            panel_background_color: '#ffffff',
+            panel_text_color: '#e5e5e5',
+            panel_accent_color: '#e5e5e5',
+        }),
+    );
+
+    assert.equal(lightLowContrast.button_background_color, '#ffffff');
+    assert.equal(lightLowContrast.button_text_color, '#000000');
+    assert.equal(lightLowContrast.panel_background_color, '#ffffff');
+    assert.equal(lightLowContrast.panel_text_color, '#000000');
+
+    const lightStyles = panelThemeStyles(lightLowContrast);
+    assert.equal(lightStyles['--foreground'], '#000000');
+    assert.equal(lightStyles['--card-foreground'], '#000000');
+    assert.equal(lightStyles['--muted-foreground'], '#000000');
+    assert.equal(lightStyles['--ring'], '#000000');
+
+    const darkLowContrast = resolveWidgetAppearance(
+        createAppearance({
+            button_background_color: '#111111',
+            button_text_color: '#222222',
+            panel_background_color: '#111111',
+            panel_text_color: '#222222',
+            panel_accent_color: '#222222',
+        }),
+    );
+
+    assert.equal(darkLowContrast.button_text_color, '#ffffff');
+    assert.equal(darkLowContrast.panel_text_color, '#ffffff');
+    assert.equal(panelThemeStyles(darkLowContrast)['--ring'], '#ffffff');
+
+    // Direct call to panelThemeStyles with unguarded low-contrast colors also enforces 4.5:1 text and 3:1 ring.
+    const unguardedStyles = panelThemeStyles({
+        ...lightLowContrast,
+        panel_background_color: '#ffffff',
+        panel_text_color: '#cccccc',
+        panel_accent_color: '#dddddd',
+    });
+    assert.equal(unguardedStyles['--foreground'], '#000000');
+    assert.equal(unguardedStyles['--card-foreground'], '#000000');
+    assert.equal(unguardedStyles['--muted-foreground'], '#000000');
+    assert.equal(unguardedStyles['--ring'], '#000000');
 });

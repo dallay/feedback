@@ -85,21 +85,46 @@ function isColor(value: string | null | undefined): value is string {
     return typeof value === 'string' && /^#[\da-f]{6}$/i.test(value);
 }
 
+function relativeLuminance(color: string): number {
+    const channelLuminance = (channel: number): number => {
+        const normalized = channel / 255;
+        return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+    };
+    const red = channelLuminance(Number.parseInt(color.slice(1, 3), 16));
+    const green = channelLuminance(Number.parseInt(color.slice(3, 5), 16));
+    const blue = channelLuminance(Number.parseInt(color.slice(5, 7), 16));
+
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+export function contrastRatio(foreground: string, background: string): number | null {
+    if (!isColor(foreground) || !isColor(background)) {
+        return null;
+    }
+
+    const foregroundLuminance = relativeLuminance(foreground);
+    const backgroundLuminance = relativeLuminance(background);
+    const lighter = Math.max(foregroundLuminance, backgroundLuminance);
+    const darker = Math.min(foregroundLuminance, backgroundLuminance);
+
+    return (lighter + 0.05) / (darker + 0.05);
+}
+
 export function contrastingTextColor(backgroundColor: string): string {
     if (!isColor(backgroundColor)) {
         return 'var(--primary-foreground)';
     }
 
-    const channelLuminance = (channel: number): number => {
-        const normalized = channel / 255;
-        return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
-    };
-    const red = channelLuminance(Number.parseInt(backgroundColor.slice(1, 3), 16));
-    const green = channelLuminance(Number.parseInt(backgroundColor.slice(3, 5), 16));
-    const blue = channelLuminance(Number.parseInt(backgroundColor.slice(5, 7), 16));
-    const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    return relativeLuminance(backgroundColor) > 0.179 ? '#000000' : '#ffffff';
+}
 
-    return luminance > 0.179 ? '#000000' : '#ffffff';
+function ensureContrastColor(foreground: string, background: string, minRatio: number): string {
+    const ratio = contrastRatio(foreground, background);
+    if (ratio !== null && ratio < minRatio) {
+        return contrastingTextColor(background);
+    }
+
+    return foreground;
 }
 
 function isButtonRadius(value: string | null | undefined): value is ButtonRadius {
@@ -119,15 +144,16 @@ export function panelThemeStyles(appearance: ResolvedWidgetAppearance): PanelThe
     }
 
     if (isColor(appearance.panel_text_color)) {
-        styles['--foreground'] = appearance.panel_text_color;
-        styles['--card-foreground'] = appearance.panel_text_color;
-        styles['--muted-foreground'] = appearance.panel_text_color;
+        const panelTextColor = ensureContrastColor(appearance.panel_text_color, appearance.panel_background_color, 4.5);
+        styles['--foreground'] = panelTextColor;
+        styles['--card-foreground'] = panelTextColor;
+        styles['--muted-foreground'] = panelTextColor;
     }
 
     if (isColor(appearance.panel_accent_color)) {
         styles['--primary'] = appearance.panel_accent_color;
         styles['--primary-foreground'] = contrastingTextColor(appearance.panel_accent_color);
-        styles['--ring'] = appearance.panel_accent_color;
+        styles['--ring'] = ensureContrastColor(appearance.panel_accent_color, appearance.panel_background_color, 3);
     }
 
     return styles;
@@ -143,27 +169,33 @@ function buttonLabel(value: string | null): string | null {
 
 export function resolveWidgetAppearance(appearance: WidgetAppearance | null): ResolvedWidgetAppearance {
     const values: Partial<WidgetAppearance> = appearance ?? {};
-    const buttonBackgroundColor = values.button_background_color;
-    const buttonTextColor = values.button_text_color;
+    const buttonBackgroundColor = isColor(values.button_background_color)
+        ? values.button_background_color
+        : DEFAULT_APPEARANCE.button_background_color;
+    const rawButtonTextColor = isColor(values.button_text_color)
+        ? values.button_text_color
+        : DEFAULT_APPEARANCE.button_text_color;
+    const buttonTextColor = ensureContrastColor(rawButtonTextColor, buttonBackgroundColor, 4.5);
     const buttonRadius = values.button_radius;
     const buttonPosition = values.button_position;
-    const panelBackgroundColor = values.panel_background_color;
-    const panelTextColor = values.panel_text_color;
+    const panelBackgroundColor = isColor(values.panel_background_color)
+        ? values.panel_background_color
+        : DEFAULT_APPEARANCE.panel_background_color;
+    const rawPanelTextColor = isColor(values.panel_text_color)
+        ? values.panel_text_color
+        : DEFAULT_APPEARANCE.panel_text_color;
+    const panelTextColor = ensureContrastColor(rawPanelTextColor, panelBackgroundColor, 4.5);
     const panelAccentColor = values.panel_accent_color;
 
     return {
         button_label_en: buttonLabel(values.button_label_en ?? null),
         button_label_es: buttonLabel(values.button_label_es ?? null),
-        button_background_color: isColor(buttonBackgroundColor)
-            ? buttonBackgroundColor
-            : DEFAULT_APPEARANCE.button_background_color,
-        button_text_color: isColor(buttonTextColor) ? buttonTextColor : DEFAULT_APPEARANCE.button_text_color,
+        button_background_color: buttonBackgroundColor,
+        button_text_color: buttonTextColor,
         button_radius: isButtonRadius(buttonRadius) ? buttonRadius : DEFAULT_APPEARANCE.button_radius,
         button_position: isButtonPosition(buttonPosition) ? buttonPosition : DEFAULT_APPEARANCE.button_position,
-        panel_background_color: isColor(panelBackgroundColor)
-            ? panelBackgroundColor
-            : DEFAULT_APPEARANCE.panel_background_color,
-        panel_text_color: isColor(panelTextColor) ? panelTextColor : DEFAULT_APPEARANCE.panel_text_color,
+        panel_background_color: panelBackgroundColor,
+        panel_text_color: panelTextColor,
         panel_accent_color: isColor(panelAccentColor) ? panelAccentColor : DEFAULT_APPEARANCE.panel_accent_color,
         panel_width:
             typeof values.panel_width === 'number' &&

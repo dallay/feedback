@@ -295,7 +295,7 @@ test('WebMCP fills only public fields for the authorized origin and keeps submis
 
     const contextConsent = widget.getByRole('checkbox', { name: 'Include reproduction context' });
     await contextConsent.check();
-    await expect(widget.locator('fieldset[aria-label]')).toBeVisible();
+    await expect(widget.locator('section[aria-label]')).toBeVisible();
     await widgetFrame.evaluate(
         async ({ message, email }) => {
             const registration = window.__webMcpRegistrations.find(({ tool }) => tool.name === 'fill_feedback_form');
@@ -304,7 +304,7 @@ test('WebMCP fills only public fields for the authorized origin and keeps submis
         { message, email },
     );
     await expect(widget.getByRole('combobox')).toHaveText('Feature request');
-    await expect(widget.locator('fieldset[aria-label]')).toHaveCount(0);
+    await expect(widget.locator('section[aria-label]')).toHaveCount(0);
     await widgetFrame.evaluate(
         async ({ message, email }) => {
             const registration = window.__webMcpRegistrations.find(({ tool }) => tool.name === 'fill_feedback_form');
@@ -313,7 +313,7 @@ test('WebMCP fills only public fields for the authorized origin and keeps submis
         { message, email },
     );
     await expect(contextConsent).toBeChecked();
-    await expect(widget.locator('fieldset[aria-label]')).toBeVisible();
+    await expect(widget.locator('section[aria-label]')).toBeVisible();
     await expect(widget.getByRole('checkbox', { name: 'I would like a reply by email.' })).not.toBeChecked();
 
     const submission = page.waitForResponse(
