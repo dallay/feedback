@@ -108,7 +108,7 @@ fn private_routes(route: &mut Router) {
         .middleware(Throttle::per_minute(60).bucket("feedback-status"));
     route.get(
         "/projects/{project_id}/feedback/{feedback_id}/duplicates/candidates",
-        feedback::duplicate_candidates,
+        feedback::search_duplicate_candidates,
     );
     route.post(
         "/projects/{project_id}/feedback/{feedback_id}/duplicates",

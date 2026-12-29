@@ -1,5 +1,5 @@
-use app::models::{Feedback, Project};
-use laravel::db::{self, col};
+use app::models::{Feedback, FeedbackNote, Project, User};
+use laravel::db::{self, col, values};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -231,93 +231,240 @@ async fn concurrent_links_to_different_canonical_reports_have_one_winner(app: Ap
     Ok(())
 }
 
+async fn workspace_owner(slug: &str) -> laravel::Result<(User, u64)> {
+    let user = User::factory().create().await?;
+    let workspace_id = db::table("workspaces")
+        .insert_get_id(values! { name: slug, slug: slug }, "id")
+        .await?;
+    db::table("workspace_memberships")
+        .insert(values! { workspace_id: workspace_id, user_id: user.id, role: "owner" })
+        .await?;
+    Ok((user, u64::try_from(workspace_id).expect("positive workspace id")))
+}
+
+fn json_items(response: &laravel::testing::TestResponse) -> Vec<serde_json::Value> {
+    response.json().as_array().expect("candidate array").clone()
+}
+
 #[laravel::test]
-async fn duplicate_candidate_search_returns_only_eligible_same_project_summaries(
-    app: Application,
-) -> laravel::Result<()> {
+async fn duplicate_candidate_search_filters_by_text_id_and_eligibility(app: Application) -> laravel::Result<()> {
     let owner = app::testing::legacy_owner().await?;
     let project = app::testing::legacy_project().await?;
     let other_project = app::testing::legacy_project().await?;
 
-    let canonical = create_feedback(project.id, "Checkout button fails on Safari").await?;
-    let eligible_match = create!(Feedback {
+    let open = create_feedback(project.id, "Open canonical report").await?;
+    let eligible_old = create!(Feedback {
         project_id: project.id,
         workspace_id: project.workspace_id,
-        message: "Safari checkout spinner never stops",
-        email: Some("private-visitor@example.test"),
-        status: "in progress",
+        message: "Checkout button fails on Safari",
+        email: Some("secret-visitor@example.test"),
+        status: "in_progress",
     })
     .await?;
-    let eligible_other = create_feedback(project.id, "Dark mode toggle flickers").await?;
-    let group_parent = create_feedback(project.id, "Checkout error on Firefox").await?;
-    let group_child = create_feedback(project.id, "Firefox checkout fails too").await?;
-    let other_project_report = create_feedback(other_project.id, "Checkout broken on other site").await?;
+    create!(FeedbackNote {
+        feedback_id: eligible_old.id,
+        workspace_id: project.workspace_id,
+        body: "secret-private-note-token",
+    })
+    .await?;
+    let eligible_new = create_feedback(project.id, "Export CSV stalls after clicking download").await?;
+    let group_root = create_feedback(project.id, "Existing root with duplicates").await?;
+    let group_member = create_feedback(project.id, "Already linked duplicate member").await?;
+    let _other_project_report = create_feedback(other_project.id, "Export CSV in another project").await?;
 
-    // Link group_child under group_parent so neither is eligible as a duplicate candidate.
-    link_feedback(&app, &owner, project.id, group_parent.id, group_child.id)
+    link_feedback(&app, &owner, project.id, group_root.id, group_member.id)
         .await
         .assert_redirect();
 
-    let candidates_url = format!("{}/duplicates/candidates", feedback_path(project.id, canonical.id));
+    let candidates_url = format!("{}/duplicates/candidates", feedback_path(project.id, open.id));
 
-    // Unfiltered search returns only the two eligible root reports in this project.
-    let response = app.get(&candidates_url).acting_as(&owner).await;
+    // Empty query returns only eligible same-project ungrouped roots, newest first, with no private fields.
+    let all_candidates = app.get(&candidates_url).acting_as(&owner).await;
+    all_candidates.assert_ok();
+    let items = json_items(&all_candidates);
+    let ids: Vec<u64> = items.iter().map(|item| item["id"].as_u64().unwrap()).collect();
+    assert_eq!(ids, vec![eligible_new.id, eligible_old.id]);
+    for item in &items {
+        let keys: Vec<&str> = item
+            .as_object()
+            .expect("candidate object")
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(keys.len(), 4);
+        assert!(item.get("id").is_some());
+        assert!(item.get("message").is_some());
+        assert!(item.get("status").is_some());
+        assert!(item.get("created_at").is_some());
+        assert!(item.get("email").is_none());
+        assert!(item.get("workspace_id").is_none());
+    }
+
+    // Text search matches message content.
+    let by_text = app.get(format!("{candidates_url}?q=Safari")).acting_as(&owner).await;
+    by_text.assert_ok();
+    let by_text_items = json_items(&by_text);
+    assert_eq!(by_text_items.len(), 1);
+    assert_eq!(by_text_items[0]["id"].as_u64(), Some(eligible_old.id));
+    assert_eq!(by_text_items[0]["status"].as_str(), Some("in_progress"));
+
+    // Email and private notes are never matched or exposed.
+    let by_email = app
+        .get(format!("{candidates_url}?q=secret-visitor"))
+        .acting_as(&owner)
+        .await;
+    by_email.assert_ok();
+    assert!(json_items(&by_email).is_empty());
+
+    let by_note = app
+        .get(format!("{candidates_url}?q=secret-private-note-token"))
+        .acting_as(&owner)
+        .await;
+    by_note.assert_ok();
+    assert!(json_items(&by_note).is_empty());
+
+    // Exact numeric ID search works with and without leading '#'.
+    let by_id = app
+        .get(format!("{candidates_url}?q={}", eligible_old.id))
+        .acting_as(&owner)
+        .await;
+    by_id.assert_ok();
+    let by_id_items = json_items(&by_id);
+    assert_eq!(by_id_items.len(), 1);
+    assert_eq!(by_id_items[0]["id"].as_u64(), Some(eligible_old.id));
+
+    let by_hash_id = app
+        .get(format!("{candidates_url}?q=%23{}", eligible_old.id))
+        .acting_as(&owner)
+        .await;
+    by_hash_id.assert_ok();
+    let by_hash_items = json_items(&by_hash_id);
+    assert_eq!(by_hash_items.len(), 1);
+    assert_eq!(by_hash_items[0]["id"].as_u64(), Some(eligible_old.id));
+
+    // Ineligible IDs (self, root with duplicates, linked member) are never returned even when searched by exact ID.
+    for excluded_id in [open.id, group_root.id, group_member.id] {
+        let response = app
+            .get(format!("{candidates_url}?q=%23{excluded_id}"))
+            .acting_as(&owner)
+            .await;
+        response.assert_ok();
+        assert!(json_items(&response).is_empty());
+    }
+
+    // Querying candidates for a report that is already linked to a canonical report returns empty.
+    let member_candidates = app
+        .get(format!(
+            "{}/duplicates/candidates",
+            feedback_path(project.id, group_member.id)
+        ))
+        .acting_as(&owner)
+        .await;
+    member_candidates.assert_ok();
+    assert!(json_items(&member_candidates).is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn duplicate_candidate_search_caps_results_at_twenty_newest_first(app: Application) -> laravel::Result<()> {
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
+    let open = create_feedback(project.id, "Open canonical report").await?;
+
+    let mut created_ids = Vec::new();
+    for index in 0..25 {
+        let message = format!("Eligible candidate report #{index}");
+        let created = create!(Feedback {
+            project_id: project.id,
+            workspace_id: project.workspace_id,
+            message,
+            status: "new",
+        })
+        .await?;
+        created_ids.push(created.id);
+    }
+
+    let response = app
+        .get(format!("{}/duplicates/candidates", feedback_path(project.id, open.id)))
+        .acting_as(&owner)
+        .await;
     response.assert_ok();
-    let payload: serde_json::Value = response.json();
-    let candidates = payload["candidates"].as_array().expect("candidates array");
-    let candidate_ids: Vec<u64> = candidates
-        .iter()
-        .map(|item| item["id"].as_u64().expect("numeric id"))
-        .collect();
-    assert_eq!(candidate_ids, vec![eligible_other.id, eligible_match.id]);
-    assert!(!candidate_ids.contains(&canonical.id));
-    assert!(!candidate_ids.contains(&group_parent.id));
-    assert!(!candidate_ids.contains(&group_child.id));
-    assert!(!candidate_ids.contains(&other_project_report.id));
+    let items = json_items(&response);
+    assert_eq!(items.len(), 20);
 
-    // Summary projection omits contact details and private fields.
-    let matched = candidates
-        .iter()
-        .find(|item| item["id"].as_u64() == Some(eligible_match.id))
-        .expect("eligible match present");
-    let keys: Vec<&str> = matched
-        .as_object()
-        .expect("candidate object")
-        .keys()
-        .map(String::as_str)
-        .collect();
-    assert!(keys.contains(&"id"));
-    assert!(keys.contains(&"message"));
-    assert!(keys.contains(&"status"));
-    assert!(keys.contains(&"created_at"));
-    assert_eq!(keys.len(), 4);
-    assert!(matched.get("email").is_none());
+    let returned_ids: Vec<u64> = items.iter().map(|item| item["id"].as_u64().unwrap()).collect();
+    let expected_newest: Vec<u64> = created_ids.into_iter().rev().take(20).collect();
+    assert_eq!(returned_ids, expected_newest);
 
-    // Substring query filters by message text.
-    let filtered = app.get(format!("{candidates_url}?q=checkout")).acting_as(&owner).await;
-    filtered.assert_ok();
-    let filtered_payload: serde_json::Value = filtered.json();
-    let filtered_candidates = filtered_payload["candidates"].as_array().expect("filtered array");
-    assert_eq!(filtered_candidates.len(), 1);
-    assert_eq!(filtered_candidates[0]["id"].as_u64(), Some(eligible_match.id));
-    assert_eq!(filtered_candidates[0]["status"].as_str(), Some("in progress"));
+    Ok(())
+}
 
-    // Non-canonical duplicate report returns 409; cross-project returns 404; guest redirects to login.
+#[laravel::test]
+async fn duplicate_candidate_search_enforces_workspace_isolation(app: Application) -> laravel::Result<()> {
+    let (north_owner, north_ws) = workspace_owner("north-dup").await?;
+    let (south_owner, south_ws) = workspace_owner("south-dup").await?;
+
+    let north_project = Project::factory()
+        .state(move |project, _| project.workspace_id(Some(north_ws)))
+        .create()
+        .await?;
+    let south_project = Project::factory()
+        .state(move |project, _| project.workspace_id(Some(south_ws)))
+        .create()
+        .await?;
+
+    let north_open = create_feedback(north_project.id, "North open report").await?;
+    let north_candidate = create_feedback(north_project.id, "Shared search phrase in north").await?;
+    let south_open = create_feedback(south_project.id, "South open report").await?;
+    let _south_candidate = create_feedback(south_project.id, "Shared search phrase in south").await?;
+
+    // Unauthenticated access is redirected to login.
     app.get(format!(
-        "{}/duplicates/candidates",
-        feedback_path(project.id, group_child.id)
+        "/w/north-dup/projects/{}/feedback/{}/duplicates/candidates",
+        north_project.id, north_open.id
     ))
-    .acting_as(&owner)
     .await
-    .assert_status(409);
+    .assert_redirect_to("/login");
+
+    // North owner sees only north candidates.
+    let north_response = app
+        .get(format!(
+            "/w/north-dup/projects/{}/feedback/{}/duplicates/candidates?q=Shared",
+            north_project.id, north_open.id
+        ))
+        .acting_as(&north_owner)
+        .await;
+    north_response.assert_ok();
+    let north_items = json_items(&north_response);
+    assert_eq!(north_items.len(), 1);
+    assert_eq!(north_items[0]["id"].as_u64(), Some(north_candidate.id));
+
+    // North owner cannot query south workspace or south project.
     app.get(format!(
-        "{}/duplicates/candidates",
-        feedback_path(project.id, other_project_report.id)
+        "/w/south-dup/projects/{}/feedback/{}/duplicates/candidates",
+        south_project.id, south_open.id
     ))
-    .acting_as(&owner)
+    .acting_as(&north_owner)
     .await
     .assert_not_found();
-    app.get(&candidates_url).await.assert_redirect_to("/login");
+
+    app.get(format!(
+        "/w/north-dup/projects/{}/feedback/{}/duplicates/candidates",
+        south_project.id, south_open.id
+    ))
+    .acting_as(&north_owner)
+    .await
+    .assert_not_found();
+
+    // South owner cannot query north workspace.
+    app.get(format!(
+        "/w/north-dup/projects/{}/feedback/{}/duplicates/candidates",
+        north_project.id, north_open.id
+    ))
+    .acting_as(&south_owner)
+    .await
+    .assert_not_found();
 
     Ok(())
 }

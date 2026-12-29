@@ -62,13 +62,6 @@ export interface FeedbackMessage {
     updated_at: string;
 }
 
-export interface DuplicateCandidate {
-    id: number;
-    message: string;
-    status: FeedbackStatus;
-    created_at: string;
-}
-
 export interface FeedbackReply {
     id: number;
     feedback_id: number;

@@ -3,18 +3,16 @@ use laravel::http::{Json, Query, Redirect};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::routing::Params;
-use serde_json::json;
 
 use super::workspace::{DuplicateFeedbackParams, FeedbackParams, PrivateWorkspace};
 use crate::feedback::application::annotate_feedback::{add_private_note, set_issue_link};
 use crate::feedback::application::change_status::change_status;
 use crate::feedback::application::feedback_detail::load_feedback_detail;
-use crate::feedback::application::group_duplicates::{group_duplicate, ungroup_duplicate};
+use crate::feedback::application::group_duplicates::{find_duplicate_candidates, group_duplicate, ungroup_duplicate};
 use crate::feedback::application::schedule_reply::schedule_reply;
-use crate::feedback::application::search_duplicate_candidates::search_duplicate_candidates;
 use crate::feedback::domain::reply_request::ReplyDraft;
 use crate::feedback::domain::status::FeedbackStatus;
-use crate::feedback::infrastructure::laravel_duplicate_store::LaravelDuplicateStore;
+use crate::feedback::infrastructure::laravel_duplicate_store::{DuplicateCandidate, LaravelDuplicateStore};
 use crate::feedback::infrastructure::laravel_feedback_annotations::LaravelFeedbackAnnotations;
 use crate::feedback::infrastructure::laravel_feedback_detail::LaravelFeedbackDetail;
 use crate::feedback::infrastructure::laravel_feedback_status::LaravelFeedbackStatus;
@@ -26,6 +24,11 @@ use crate::models::User;
 pub struct UpdateFeedbackStatus {
     #[validate(required)]
     pub status: String,
+}
+
+#[laravel::query]
+pub struct DuplicateCandidateSearch {
+    q: Option<String>,
 }
 
 #[laravel::input]
@@ -192,22 +195,17 @@ async fn annotation_store(user_id: u64, params: &FeedbackParams) -> laravel::Res
     })
 }
 
-#[laravel::query]
-pub struct DuplicateCandidateQuery {
-    q: Option<String>,
-}
-
-pub(crate) async fn duplicate_candidates(
+pub(crate) async fn search_duplicate_candidates(
     Authenticated(user): Authenticated<User>,
     Params(params): Params<FeedbackParams>,
-    Query(query): Query<DuplicateCandidateQuery>,
-) -> laravel::Result<Json<serde_json::Value>> {
+    Query(query): Query<DuplicateCandidateSearch>,
+) -> laravel::Result<Json<Vec<DuplicateCandidate>>> {
     let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
     let store = LaravelDuplicateStore {
         workspace_id: workspace.verified_id(),
         project_id: params.project_id,
     };
-    let candidates = search_duplicate_candidates(&store, params.feedback_id, query.q.as_deref()).await?;
+    let candidates = find_duplicate_candidates(&store, params.feedback_id, query.q.as_deref()).await?;
 
-    Ok(Json(json!({ "candidates": candidates })))
+    Ok(Json(candidates))
 }
