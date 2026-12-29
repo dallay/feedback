@@ -1,12 +1,23 @@
-use laravel::db::{self, col};
+use laravel::db::{self, FromRow, col};
 use laravel::model::update;
+use laravel::time::Timestamp;
+use serde::Serialize;
 
-use crate::feedback::application::group_duplicates::DuplicateStore;
-use crate::feedback::domain::duplicate::{DuplicateAction, DuplicateCandidateSearch, DuplicateEdit};
+use crate::feedback::application::group_duplicates::{DuplicateStore, parse_candidate_id};
+use crate::feedback::domain::duplicate::{DuplicateAction, DuplicateEdit};
 use crate::models::{Feedback, Project};
 
-use super::laravel_feedback_detail::RelatedFeedback;
 use super::postgres_workspace;
+
+const MAX_DUPLICATE_CANDIDATES: u64 = 20;
+
+#[derive(FromRow, Serialize)]
+pub(crate) struct DuplicateCandidate {
+    id: u64,
+    message: String,
+    status: String,
+    created_at: Timestamp,
+}
 
 pub(crate) struct LaravelDuplicateStore {
     pub(crate) workspace_id: u64,
@@ -14,7 +25,7 @@ pub(crate) struct LaravelDuplicateStore {
 }
 
 impl DuplicateStore for LaravelDuplicateStore {
-    type Candidate = RelatedFeedback;
+    type Candidate = DuplicateCandidate;
     type Error = laravel::Error;
 
     async fn apply(&self, edit: DuplicateEdit) -> laravel::Result<()> {
@@ -55,19 +66,15 @@ impl DuplicateStore for LaravelDuplicateStore {
         .await
     }
 
-    async fn search_candidates(
-        &self,
-        canonical_id: u64,
-        search: &DuplicateCandidateSearch,
-    ) -> laravel::Result<Vec<Self::Candidate>> {
+    async fn candidates(&self, canonical_id: u64, query: Option<&str>) -> laravel::Result<Vec<DuplicateCandidate>> {
         postgres_workspace::transaction(self.workspace_id, async || {
             Project::first_where(Project::id.eq(self.project_id) & Project::workspace_id.eq(Some(self.workspace_id)))
                 .await?
                 .ok_or_else(|| laravel::abort(404))?;
             let open_report = Feedback::first_where(
-                Feedback::project_id.eq(self.project_id)
-                    & Feedback::workspace_id.eq(Some(self.workspace_id))
-                    & Feedback::id.eq(canonical_id),
+                Feedback::id.eq(canonical_id)
+                    & Feedback::project_id.eq(self.project_id)
+                    & Feedback::workspace_id.eq(Some(self.workspace_id)),
             )
             .await?
             .ok_or_else(|| laravel::abort(404))?;
@@ -75,31 +82,33 @@ impl DuplicateStore for LaravelDuplicateStore {
                 return Ok(Vec::new());
             }
 
-            let existing_roots = db::table("feedbacks")
+            let parents_with_duplicates = db::table("feedbacks")
                 .select(["canonical_feedback_id"])
                 .filter(col("project_id").eq(self.project_id))
                 .filter(col("workspace_id").eq(self.workspace_id))
                 .filter(col("canonical_feedback_id").is_not_null());
 
-            let mut query = db::table("feedbacks")
+            let mut candidates = db::table("feedbacks")
                 .select(["id", "message", "status", "created_at"])
                 .filter(col("project_id").eq(self.project_id))
                 .filter(col("workspace_id").eq(self.workspace_id))
                 .filter(col("id").ne(canonical_id))
                 .filter(col("canonical_feedback_id").is_null())
-                .filter(col("id").is_not_in(existing_roots));
+                .filter(col("id").is_not_in(parents_with_duplicates));
 
-            if let (Some(exact_id), Some(text)) = (search.exact_id, search.text.as_deref()) {
-                query = query.filter(col("id").eq(exact_id) | col("message").contains(text));
-            } else if let Some(text) = search.text.as_deref() {
-                query = query.filter(col("message").contains(text));
+            if let Some(search) = query {
+                if let Some(exact_id) = parse_candidate_id(search) {
+                    candidates = candidates.filter(col("id").eq(exact_id) | col("message").contains(search));
+                } else {
+                    candidates = candidates.filter(col("message").contains(search));
+                }
             }
 
-            query
+            candidates
                 .order_by(col("created_at").desc())
                 .order_by(col("id").desc())
-                .limit(DuplicateCandidateSearch::MAX_RESULTS)
-                .get::<RelatedFeedback>()
+                .limit(MAX_DUPLICATE_CANDIDATES)
+                .get::<DuplicateCandidate>()
                 .await
         })
         .await

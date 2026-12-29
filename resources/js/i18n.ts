@@ -128,16 +128,18 @@ const pairedMessages = {
     'feedback.duplicateCount': ['Reports in this group', 'Reportes en este grupo'],
     'feedback.duplicateEmpty': ['No related reports yet.', 'Aún no hay reportes relacionados.'],
     'feedback.duplicateReport': ['Report', 'Reporte'],
-    'feedback.duplicateIdLabel': ['Report ID to link', 'ID del reporte para vincular'],
-    'feedback.duplicateSearchLabel': ['Find a report to link', 'Buscar un reporte para vincular'],
-    'feedback.duplicateSearchPlaceholder': ['Search by message or #ID…', 'Buscar por mensaje o #ID…'],
-    'feedback.duplicateSearching': ['Searching reports…', 'Buscando reportes…'],
-    'feedback.duplicateNoCandidates': ['No eligible reports found.', 'No se encontraron reportes elegibles.'],
-    'feedback.duplicateSearchError': [
-        'Could not load reports. Try again.',
-        'No se pudieron cargar los reportes. Inténtalo de nuevo.',
+    'feedback.duplicateIdLabel': ['Find a report to link', 'Buscar un reporte para vincular'],
+    'feedback.duplicateSearchPlaceholder': ['Search by message text or #ID…', 'Buscar por texto del mensaje o #ID…'],
+    'feedback.duplicateSearching': ['Searching eligible reports…', 'Buscando reportes elegibles…'],
+    'feedback.duplicateNoCandidates': [
+        'No eligible reports match your search.',
+        'Ningún reporte elegible coincide con tu búsqueda.',
     ],
-    'feedback.duplicateClearSelection': ['Clear selection', 'Quitar selección'],
+    'feedback.duplicateSearchFailed': [
+        'Could not load candidate reports. Try again.',
+        'No se pudieron cargar los reportes candidatos. Inténtalo de nuevo.',
+    ],
+    'feedback.duplicateClearSelection': ['Clear selected report', 'Quitar reporte seleccionado'],
     'feedback.linkDuplicate': ['Link report', 'Vincular reporte'],
     'feedback.unlinkDuplicate': ['Unlink', 'Desvincular'],
     'feedback.duplicateMember': [

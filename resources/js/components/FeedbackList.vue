@@ -110,7 +110,7 @@ function categoryLabel(category: FeedbackCategory | null): string {
                     </TableCell>
                     <TableCell class="min-w-0 whitespace-normal xl:min-w-60 xl:max-w-xl">
                         <div class="flex flex-col gap-1">
-                            <div class="flex flex-wrap items-center gap-1.5">
+                            <div class="flex flex-wrap items-center gap-2">
                                 <Badge variant="outline" class="shrink-0 font-mono">#{{ message.id }}</Badge>
                                 <p class="break-all text-xs font-medium text-muted-foreground">
                                     {{ message.email || t('feedback.anonymous') }}

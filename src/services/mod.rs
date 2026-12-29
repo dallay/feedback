@@ -10,3 +10,16 @@ pub use crate::webhooks::application::{
     WebhookAddressFuture, WebhookAddressResolver, WebhookDeliveryOutcome, WebhookDeliveryService, WebhookRequest,
     WebhookTransport, WebhookTransportError, WebhookTransportFuture,
 };
+
+#[cfg(test)]
+pub(crate) async fn ensure_postgres_migrated(app: &laravel::Application) {
+    use laravel::testing::prelude::*;
+    use tokio::sync::OnceCell;
+
+    static MIGRATED: OnceCell<()> = OnceCell::const_new();
+    MIGRATED
+        .get_or_init(|| async {
+            app.command("migrate").await.assert_successful();
+        })
+        .await;
+}
