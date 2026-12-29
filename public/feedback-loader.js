@@ -50,14 +50,17 @@
         'panel_accent_color',
         'panel_width',
     ];
-    const presenceStorageKey = `margindrop:presence:${projectId}`;
+    const presenceStorageKey = `margindrop:presence:${applicationOrigin}:${projectId}`;
     const presenceTtlMs = 30 * 60 * 1000;
+    const maxPresenceAttempts = 3;
     const widgetId = `margindrop-widget-${projectId}`;
     let openLabel = copy[locale].open;
     let currentAppearance = null;
     let iframe = null;
     let preconnected = false;
     let presenceSent = false;
+    let presenceInFlight = null;
+    let presenceAttempts = 0;
     const container = document.createElement('div');
     const button = document.createElement('button');
     let widgetOpen = false;
@@ -248,6 +251,10 @@
             frame.focus();
         }
         frame?.contentWindow?.postMessage({ type: open ? 'feedback:open' : 'feedback:close' }, applicationOrigin);
+
+        if (open) {
+            recordWidgetPresence();
+        }
 
         if (!open && restoreFocus) {
             lastTrigger.focus();
@@ -510,20 +517,39 @@
     }
 
     function recordWidgetPresence() {
-        if (presenceSent || !shouldRecordPresence()) {
+        if (presenceSent || presenceInFlight || presenceAttempts >= maxPresenceAttempts || !shouldRecordPresence()) {
             return;
         }
 
-        presenceSent = true;
-        markPresenceRecorded();
+        presenceAttempts += 1;
+        let request;
+        try {
+            request = Promise.resolve(
+                fetch(`${applicationOrigin}/api/widget-presence/${numericProjectId}`, {
+                    method: 'POST',
+                    mode: 'cors',
+                    credentials: 'omit',
+                    cache: 'no-store',
+                    keepalive: true,
+                }),
+            );
+        } catch {
+            return;
+        }
 
-        void fetch(`${applicationOrigin}/api/widget-presence/${numericProjectId}`, {
-            method: 'POST',
-            mode: 'cors',
-            credentials: 'omit',
-            cache: 'no-store',
-            keepalive: true,
-        }).catch(() => {});
+        presenceInFlight = request
+            .then((response) => {
+                if (response?.status === 204) {
+                    presenceSent = true;
+                    markPresenceRecorded();
+                }
+            })
+            .catch(() => {
+                // Bounded retry remains available on subsequent interaction or reload.
+            })
+            .finally(() => {
+                presenceInFlight = null;
+            });
     }
 
     async function loadWidgetAppearanceConfig() {

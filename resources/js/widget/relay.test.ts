@@ -114,6 +114,7 @@ function createMemoryStorage(): FakeStorage {
 }
 
 interface LoaderOptions {
+    applicationOrigin?: string;
     locale?: string;
     composer?: string;
     languages?: string[];
@@ -128,7 +129,14 @@ interface LoaderOptions {
     now?: () => number;
 }
 
+async function flushMicrotasks() {
+    for (let i = 0; i < 6; i += 1) {
+        await Promise.resolve();
+    }
+}
+
 function startLoader(fetcher: (...args: unknown[]) => Promise<unknown>, options: LoaderOptions = {}) {
+    const loaderOrigin = options.applicationOrigin ?? applicationOrigin;
     const elements: FakeElement[] = [];
     const headElements: FakeElement[] = [];
     const idleCallbacks: Array<() => void> = [];
@@ -137,7 +145,7 @@ function startLoader(fetcher: (...args: unknown[]) => Promise<unknown>, options:
     const document = {
         baseURI: 'https://customer.example/',
         currentScript: {
-            src: `${applicationOrigin}/feedback-loader.js`,
+            src: `${loaderOrigin}/feedback-loader.js`,
             dataset: {
                 projectId: '42',
                 locale: options.locale,
@@ -385,7 +393,7 @@ void test('delegates WebMCP tools to the iframe without changing its sandbox', (
     assert.equal(iframe.attributes.get('sandbox'), 'allow-forms allow-scripts allow-same-origin');
 });
 
-void test('schedules widget presence during idle time and deduplicates across reloads within session TTL', () => {
+void test('schedules widget presence during idle time and deduplicates across reloads within session TTL after 204', async () => {
     const presenceRequests: unknown[][] = [];
     const sharedStorage = createMemoryStorage();
     let currentTime = 1_000_000;
@@ -393,8 +401,9 @@ void test('schedules widget presence during idle time and deduplicates across re
     const fetcher = async (...args: unknown[]) => {
         if (String(args[0]).includes('/api/widget-presence/')) {
             presenceRequests.push(args);
+            return { ok: true, status: 204, json: async () => ({}) };
         }
-        return { ok: true, json: async () => ({}) };
+        return { ok: true, status: 200, json: async () => ({}) };
     };
 
     const firstLoad = startLoader(fetcher, { sessionStorage: sharedStorage, now: () => currentTime });
@@ -402,24 +411,197 @@ void test('schedules widget presence during idle time and deduplicates across re
     assert.equal(firstLoad.idleCallbacks.length, 1);
 
     firstLoad.flushIdle();
+    await flushMicrotasks();
     assert.equal(presenceRequests.length, 1);
     assert.equal(presenceRequests[0]?.[0], `${applicationOrigin}/api/widget-presence/42`);
     const options = presenceRequests[0]?.[1] as FetchOptions;
     assert.equal(options.method, 'POST');
     assert.equal(options.credentials, 'omit');
     assert.equal(options.body, undefined);
+    assert.equal(sharedStorage.getItem(`margindrop:presence:${applicationOrigin}:42`), String(currentTime));
+
+    // Subsequent open and feedback:ready on same page load do not fire another ping.
+    const iframe = firstLoad.open();
+    assert.ok(iframe);
+    await firstLoad.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: { type: 'feedback:ready' },
+    });
+    await flushMicrotasks();
+    assert.equal(presenceRequests.length, 1);
 
     // Reload within 30-minute TTL should not schedule or send another presence ping.
     currentTime += 5 * 60 * 1000;
     const secondLoad = startLoader(fetcher, { sessionStorage: sharedStorage, now: () => currentTime });
     secondLoad.flushIdle();
+    await flushMicrotasks();
     assert.equal(presenceRequests.length, 1);
 
     // After 30-minute TTL expires, a new presence ping is allowed.
     currentTime += 31 * 60 * 1000;
     const thirdLoad = startLoader(fetcher, { sessionStorage: sharedStorage, now: () => currentTime });
     thirdLoad.flushIdle();
+    await flushMicrotasks();
     assert.equal(presenceRequests.length, 2);
+    assert.equal(sharedStorage.getItem(`margindrop:presence:${applicationOrigin}:42`), String(currentTime));
+});
+
+void test('does not mark presence recorded on 403, 429, or 5xx and enforces bounded retries per page load', async () => {
+    for (const status of [403, 429, 500, 503]) {
+        let presenceCount = 0;
+        const sharedStorage = createMemoryStorage();
+        const fetcher = async (url: unknown) => {
+            if (String(url).includes('/api/widget-presence/')) {
+                presenceCount += 1;
+                return { ok: false, status, json: async () => ({}) };
+            }
+            return { ok: true, status: 200, json: async () => ({}) };
+        };
+
+        const loader = startLoader(fetcher, { sessionStorage: sharedStorage });
+
+        // Attempt 1: idle callback
+        loader.flushIdle();
+        await flushMicrotasks();
+        assert.equal(presenceCount, 1);
+        assert.equal(sharedStorage.getItem(`margindrop:presence:${applicationOrigin}:42`), null);
+
+        // Attempt 2: user opens widget
+        const iframe = loader.open();
+        assert.ok(iframe);
+        await flushMicrotasks();
+        assert.equal(presenceCount, 2);
+        assert.equal(sharedStorage.getItem(`margindrop:presence:${applicationOrigin}:42`), null);
+
+        // Attempt 3: widget announces ready
+        await loader.onMessage?.({
+            source: iframe.contentWindow,
+            origin: applicationOrigin,
+            data: { type: 'feedback:ready' },
+        });
+        await flushMicrotasks();
+        assert.equal(presenceCount, 3);
+        assert.equal(sharedStorage.getItem(`margindrop:presence:${applicationOrigin}:42`), null);
+
+        // Attempt 4 on same page load must be capped (max 3 attempts per load).
+        loader.button?.listeners.get('click')?.(undefined); // close
+        loader.button?.listeners.get('click')?.(undefined); // open again
+        await flushMicrotasks();
+        assert.equal(presenceCount, 3);
+
+        // A fresh reload starts a new bounded retry budget because storage was not marked.
+        const reloaded = startLoader(fetcher, { sessionStorage: sharedStorage });
+        reloaded.flushIdle();
+        await flushMicrotasks();
+        assert.equal(presenceCount, 4);
+    }
+});
+
+void test('retries presence after a network error and records storage once a retry returns 204', async () => {
+    let presenceCount = 0;
+    const sharedStorage = createMemoryStorage();
+    const currentTime = 2_000_000;
+
+    const fetcher = async (url: unknown) => {
+        if (String(url).includes('/api/widget-presence/')) {
+            presenceCount += 1;
+            if (presenceCount === 1) {
+                throw new TypeError('Failed to fetch');
+            }
+            return { ok: true, status: 204, json: async () => ({}) };
+        }
+        return { ok: true, status: 200, json: async () => ({}) };
+    };
+
+    const loader = startLoader(fetcher, { sessionStorage: sharedStorage, now: () => currentTime });
+    loader.flushIdle();
+    await flushMicrotasks();
+    assert.equal(presenceCount, 1);
+    assert.equal(sharedStorage.getItem(`margindrop:presence:${applicationOrigin}:42`), null);
+
+    // Opening the widget retries presence and succeeds with 204.
+    const iframe = loader.open();
+    assert.ok(iframe);
+    await flushMicrotasks();
+    assert.equal(presenceCount, 2);
+    assert.equal(sharedStorage.getItem(`margindrop:presence:${applicationOrigin}:42`), String(currentTime));
+
+    // Subsequent feedback:ready does not fire another ping.
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: { type: 'feedback:ready' },
+    });
+    await flushMicrotasks();
+    assert.equal(presenceCount, 2);
+});
+
+void test('deduplicates concurrent in-flight presence requests from idle, open, and feedback:ready', async () => {
+    let presenceCount = 0;
+    let resolvePresence!: (value: unknown) => void;
+    const sharedStorage = createMemoryStorage();
+
+    const fetcher = (url: unknown) => {
+        if (String(url).includes('/api/widget-presence/')) {
+            presenceCount += 1;
+            return new Promise((resolve) => {
+                resolvePresence = resolve;
+            });
+        }
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+    };
+
+    const loader = startLoader(fetcher, { sessionStorage: sharedStorage });
+
+    // Start first request via idle callback (remains in-flight).
+    loader.flushIdle();
+    assert.equal(presenceCount, 1);
+    assert.equal(sharedStorage.getItem(`margindrop:presence:${applicationOrigin}:42`), null);
+
+    // Concurrent open + feedback:ready while first request is still in-flight must not fire duplicate POSTs.
+    const iframe = loader.open();
+    assert.ok(iframe);
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: { type: 'feedback:ready' },
+    });
+    assert.equal(presenceCount, 1);
+
+    resolvePresence({ ok: true, status: 204 });
+    await flushMicrotasks();
+    assert.ok(sharedStorage.getItem(`margindrop:presence:${applicationOrigin}:42`));
+});
+
+void test('keys presence sessionStorage by applicationOrigin and projectId so distinct origins do not collide', async () => {
+    const originA = 'https://feedback-a.example';
+    const originB = 'https://feedback-b.example';
+    const presenceOrigins: string[] = [];
+    const sharedStorage = createMemoryStorage();
+
+    const fetcher = async (url: unknown) => {
+        const target = String(url);
+        if (target.includes('/api/widget-presence/')) {
+            presenceOrigins.push(new URL(target).origin);
+            return { ok: true, status: 204, json: async () => ({}) };
+        }
+        return { ok: true, status: 200, json: async () => ({}) };
+    };
+
+    const loaderA = startLoader(fetcher, { applicationOrigin: originA, sessionStorage: sharedStorage });
+    loaderA.flushIdle();
+    await flushMicrotasks();
+    assert.deepEqual(presenceOrigins, [originA]);
+    assert.ok(sharedStorage.getItem(`margindrop:presence:${originA}:42`));
+    assert.equal(sharedStorage.getItem(`margindrop:presence:${originB}:42`), null);
+
+    // Second installation on a different applicationOrigin with the same numeric projectId (42) still pings.
+    const loaderB = startLoader(fetcher, { applicationOrigin: originB, sessionStorage: sharedStorage });
+    loaderB.flushIdle();
+    await flushMicrotasks();
+    assert.deepEqual(presenceOrigins, [originA, originB]);
+    assert.ok(sharedStorage.getItem(`margindrop:presence:${originB}:42`));
 });
 
 void test('forwards explicit reply consent to the feedback API', async () => {
@@ -1120,6 +1302,63 @@ void test('relays the Turnstile proof in the authorized iframe submission', asyn
         data: { type: 'feedback:submit', message: 'A helpful comment.', turnstileToken: 'synthetic-proof' },
     });
     assert.deepEqual(bodies, [{ message: 'A helpful comment.', turnstile_token: 'synthetic-proof' }]);
+});
+
+void test('ignores pre-mount postMessages and preserves WebMCP allow="tools" and postMessage relay after deferred mount', async () => {
+    const feedbackPosts: unknown[] = [];
+    const loader = startLoader(async (url, init) => {
+        if (String(url).includes('/api/feedback/')) {
+            feedbackPosts.push(JSON.parse((init as { body: string }).body));
+        }
+        return { ok: true, status: 201, json: async () => ({ message: 'Feedback received.' }) };
+    });
+
+    // Before iframe mount, premature postMessages must be ignored safely.
+    assert.equal(loader.iframe, undefined);
+    await loader.onMessage?.({
+        source: createElement('iframe').contentWindow,
+        origin: applicationOrigin,
+        data: { type: 'feedback:submit', message: 'Before mount', category: 'bug' },
+    });
+    assert.equal(feedbackPosts.length, 0);
+
+    // Once opened, iframe mounts with WebMCP allow="tools", matching id for aria-controls, and working relay.
+    const iframe = loader.open();
+    assert.ok(iframe);
+    assert.equal(iframe.attributes.get('allow'), 'tools');
+    assert.equal(iframe.attributes.get('sandbox'), 'allow-forms allow-scripts allow-same-origin');
+    assert.equal(iframe.attributes.get('id'), loader.button?.attributes.get('aria-controls'));
+    assert.equal(loader.button?.attributes.get('aria-expanded'), 'true');
+    assert.equal(iframe.focusCount, 1);
+
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: { type: 'feedback:ready' },
+    });
+    assert.ok(
+        iframe.contentWindow.messages.some(
+            (msg) => JSON.stringify(msg.data) === JSON.stringify({ type: 'feedback:init' }),
+        ),
+    );
+    assert.ok(
+        iframe.contentWindow.messages.some(
+            (msg) => JSON.stringify(msg.data) === JSON.stringify({ type: 'feedback:open' }),
+        ),
+    );
+
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: { type: 'feedback:submit', message: 'After deferred mount', category: 'feature' },
+    });
+    assert.deepEqual(feedbackPosts, [{ message: 'After deferred mount', category: 'feature' }]);
+    assert.deepEqual(JSON.parse(JSON.stringify(iframe.contentWindow.messages.at(-1)?.data)), {
+        type: 'feedback:response',
+        ok: true,
+        errors: null,
+        message: 'Feedback received.',
+    });
 });
 
 void test('minified feedback-loader.min.js preserves lazy mount behavior when built', () => {

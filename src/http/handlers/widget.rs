@@ -18,10 +18,9 @@ use crate::feedback::infrastructure::laravel_widget_configuration::{
 use crate::feedback::infrastructure::widget_verification::{self, VerificationError};
 use crate::services::widget_scope::WidgetScope;
 
-const EMBED_CACHE_CONTROL: &str = "public, max-age=60, stale-while-revalidate=300";
+const CONFIG_CACHE_CONTROL: &str = "public, max-age=60, stale-while-revalidate=300";
 const LOADER_CACHE_CONTROL: &str = "public, max-age=300, stale-while-revalidate=600";
 const MINIFIED_LOADER_PATH: &str = "public/build/feedback-loader.min.js";
-const BUILD_MANIFEST_PATH: &str = "public/build/manifest.json";
 const FALLBACK_LOADER_JS: &str = include_str!("../../../public/feedback-loader.js");
 
 fn weak_etag(parts: &[&[u8]]) -> String {
@@ -93,30 +92,10 @@ impl From<ReproductionContextInput> for ReproductionContext {
     }
 }
 
-pub async fn embed(Params(project_id): Params<u64>, request: Request) -> laravel::Result<Response> {
+pub async fn embed(Params(project_id): Params<u64>) -> laravel::Result<Response> {
     let widget = load_widget(&LaravelWidgetConfiguration, project_id).await?;
     let frame_ancestors = widget.frame_ancestors();
     let turnstile_site_key = widget_verification::site_key().map_err(|_| laravel::abort(503))?;
-    let props_bytes = serde_json::to_vec(&json!({
-        "projectId": widget.project_id,
-        "allowedOrigins": &widget.allowed_origins,
-        "appearance": &widget.appearance,
-        "turnstileSiteKey": &turnstile_site_key,
-    }))
-    .unwrap_or_default();
-    let manifest_bytes = tokio::fs::read(Path::new(BUILD_MANIFEST_PATH))
-        .await
-        .unwrap_or_default();
-    let etag = weak_etag(&[&props_bytes, &manifest_bytes]);
-
-    if if_none_match_matches(&request, &etag) {
-        return Ok(StatusCode::NOT_MODIFIED
-            .into_response()
-            .with_header("content-security-policy", frame_ancestors)
-            .with_header("x-content-type-options", "nosniff")
-            .with_header("cache-control", EMBED_CACHE_CONTROL)
-            .with_header("etag", etag));
-    }
 
     Ok(inertia::render(
         "Widget",
@@ -129,8 +108,7 @@ pub async fn embed(Params(project_id): Params<u64>, request: Request) -> laravel
     )
     .with_header("content-security-policy", frame_ancestors)
     .with_header("x-content-type-options", "nosniff")
-    .with_header("cache-control", EMBED_CACHE_CONTROL)
-    .with_header("etag", etag)
+    .with_header("cache-control", "no-store")
     .into_response())
 }
 
@@ -145,14 +123,14 @@ pub async fn config(Params(project_id): Params<u64>, request: Request) -> larave
             .into_response()
             .with_header("access-control-allow-origin", "*")
             .with_header("x-content-type-options", "nosniff")
-            .with_header("cache-control", EMBED_CACHE_CONTROL)
+            .with_header("cache-control", CONFIG_CACHE_CONTROL)
             .with_header("etag", etag));
     }
 
     Ok(Json(payload)
         .with_header("access-control-allow-origin", "*")
         .with_header("x-content-type-options", "nosniff")
-        .with_header("cache-control", EMBED_CACHE_CONTROL)
+        .with_header("cache-control", CONFIG_CACHE_CONTROL)
         .with_header("etag", etag))
 }
 

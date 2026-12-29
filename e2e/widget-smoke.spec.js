@@ -245,7 +245,14 @@ test('WebMCP fills only public fields for the authorized origin and keeps submis
     });
 
     await page.goto(hostUrl(allowedOrigin));
+    // Before interaction, deferred iframe is not mounted and no WebMCP tool is registered yet.
+    await expect(page.locator('iframe')).toHaveCount(0);
+    expect(page.frames().some((candidate) => candidate.url().startsWith(`${appUrl}/embed/${projectId}`))).toBe(false);
+
     await page.getByRole('button', { name: 'Share feedback' }).click();
+    const iframeElement = page.locator('iframe[title="Share feedback"]');
+    await expect(iframeElement).toHaveAttribute('allow', 'tools');
+    await expect(iframeElement).toHaveAttribute('sandbox', 'allow-forms allow-scripts allow-same-origin');
     const widget = page.frameLocator('iframe[title="Share feedback"]');
     await expect(widget.getByRole('combobox')).toBeVisible();
 
@@ -536,4 +543,64 @@ test('passive host page defers iframe and Vite chunks, applies cached config, an
     expect(assetRequests.some((url) => /\/build\/assets\/widget-.*\.js$/.test(url))).toBe(true);
     expect(assetRequests.some((url) => /\/build\/assets\/widget-.*\.css$/.test(url))).toBe(true);
     expect(assetRequests.some((url) => /\/build\/assets\/app-/.test(url))).toBe(false);
+});
+
+test('launcher keyboard and focus contract works with deferred iframe and custom triggers', async ({ page }) => {
+    await page.addInitScript(() => window.localStorage.setItem('feedback.locale', 'en'));
+    await page.goto(hostUrl(allowedOrigin));
+
+    const launcher = page.locator('button[aria-expanded]');
+    const expectedId = `margindrop-widget-${projectId}`;
+    await expect(launcher).toHaveAttribute('aria-expanded', 'false');
+    await expect(launcher).toHaveAttribute('aria-controls', expectedId);
+    await expect(page.locator('iframe')).toHaveCount(0);
+
+    // Open via Enter on the launcher button -> lazily mounts iframe and moves focus into it.
+    await launcher.focus();
+    await page.keyboard.press('Enter');
+    const iframe = page.locator(`iframe#${expectedId}`);
+    const widget = page.frameLocator(`iframe#${expectedId}`);
+    await expect(iframe).toBeVisible();
+    await expect(launcher).toHaveAttribute('aria-expanded', 'true');
+    await expect(iframe).toBeFocused();
+    await expect(widget.locator('dialog')).toBeVisible();
+
+    // Close via Escape -> hides iframe and restores focus to launcher.
+    await widget.getByLabel('Message').focus();
+    await page.keyboard.press('Escape');
+    await expect(iframe).toBeHidden();
+    await expect(launcher).toHaveAttribute('aria-expanded', 'false');
+    await expect(launcher).toBeFocused();
+
+    // Re-open via Space on launcher -> shows iframe and moves focus into it.
+    await page.keyboard.press('Space');
+    await expect(iframe).toBeVisible();
+    await expect(launcher).toHaveAttribute('aria-expanded', 'true');
+    await expect(iframe).toBeFocused();
+
+    // Close via the widget's Close button (feedback:close postMessage) -> restores focus to launcher.
+    await widget.getByRole('button', { name: 'Close' }).click();
+    await expect(iframe).toBeHidden();
+    await expect(launcher).toHaveAttribute('aria-expanded', 'false');
+    await expect(launcher).toBeFocused();
+
+    // Open via margindrop:open with a custom connected trigger -> Escape restores focus to that custom trigger.
+    await page.evaluate(() => {
+        const customTrigger = document.createElement('button');
+        customTrigger.id = 'custom-feedback-trigger';
+        customTrigger.type = 'button';
+        customTrigger.textContent = 'Custom trigger';
+        document.body.appendChild(customTrigger);
+        customTrigger.focus();
+        window.dispatchEvent(new CustomEvent('margindrop:open', { detail: { trigger: customTrigger } }));
+    });
+    await expect(iframe).toBeVisible();
+    await expect(launcher).toHaveAttribute('aria-expanded', 'true');
+    await expect(iframe).toBeFocused();
+
+    await widget.getByLabel('Message').focus();
+    await page.keyboard.press('Escape');
+    await expect(iframe).toBeHidden();
+    await expect(launcher).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('#custom-feedback-trigger')).toBeFocused();
 });
