@@ -867,7 +867,7 @@ async fn replies_to_one_feedback_item_are_capped(app: Application) -> laravel::R
         .from(&detail_path)
         .form([("body", "One reply too many."), ("idempotency_key", "reply-cap-4")])
         .await
-        .assert_redirect_back_with_errors(&["body"]);
+        .assert_redirect_back_with_errors(&["reply_limit"]);
 
     app.assert_database_count("feedback_replies", 3).await;
     app.assert_database_missing("feedback_replies", json!({ "idempotency_key": "reply-cap-4" }))

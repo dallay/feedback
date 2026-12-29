@@ -87,7 +87,7 @@ The Compose file starts only PostgreSQL and binds it to `127.0.0.1:5432`. Its na
    cargo run -- owner:provision
    ```
 
-   `owner:provision` prompts for the account details and password. There is no public signup and no default credentials. If an account password is forgotten or leaked, the operator can rotate it with `cargo run -- user:reset-password`, which also revokes that account's stored sessions; there is no self-service reset yet.
+   `owner:provision` prompts for the account details and password. There is no public signup and no default credentials. If an account password is forgotten or leaked, the operator can rotate it with `cargo run -- user:reset-password`, which also revokes that account's stored sessions when `SESSION_DRIVER=database` (with another driver it warns that existing sessions survive); there is no self-service reset yet.
 
 3. Install dependencies and start the application, the queue worker, and Vite:
 

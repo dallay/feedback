@@ -94,6 +94,37 @@ pub async fn recover_webhooks() -> laravel::Result<()> {
     Ok(())
 }
 
+/// Prompt for a new password and its confirmation, with the length rule both
+/// operator commands share. Returns the confirmed password.
+async fn prompt_new_password(
+    console: &mut laravel::console::Console,
+    label: &str,
+    confirmation_label: &str,
+) -> laravel::Result<String> {
+    let password = console
+        .password(label)
+        .required(true)
+        .validate(|password: &String| {
+            if (12..=72).contains(&password.len()) {
+                Ok(())
+            } else {
+                Err("Use a password between 12 and 72 bytes.")
+            }
+        })
+        .await?;
+    Ok(console
+        .password(confirmation_label)
+        .required(true)
+        .validate(move |confirmation: &String| {
+            if confirmation == &password {
+                Ok(())
+            } else {
+                Err("The passwords do not match.")
+            }
+        })
+        .await?)
+}
+
 #[laravel::console::command("workspaces:purge-expired")]
 pub async fn purge_expired_workspaces(console: &mut laravel::console::Console) -> laravel::Result<()> {
     let count = crate::workspace_lifecycle::laravel_adapter::purge_expired().await?;

@@ -108,9 +108,18 @@ const timeline = computed(() =>
         ...props.statusEvents.map((event) => ({ ...event, kind: 'status' as const })),
     ].sort((left, right) => left.created_at.localeCompare(right.created_at) || left.id - right.id),
 );
-const replyBodyError = computed(
-    () => replyFormError.value || (replyForm.errors.body ? t('feedback.replyBodyInvalid') : ''),
-);
+const replyBodyError = computed(() => {
+    if (replyFormError.value) {
+        return replyFormError.value;
+    }
+    // The reply cap is reported under its own error key so it is not masked
+    // by the body-length message below.
+    const errors = replyForm.errors as Record<string, string | undefined>;
+    if (errors.reply_limit) {
+        return t('feedback.replyLimitReached');
+    }
+    return replyForm.errors.body ? t('feedback.replyBodyInvalid') : '';
+});
 const replyUrl = computed(() =>
     workspacePath(`/projects/${props.feedback.project_id}/feedback/${props.feedback.id}/replies`),
 );

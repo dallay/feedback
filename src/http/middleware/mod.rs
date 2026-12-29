@@ -70,10 +70,9 @@ impl Middleware for FeedbackOrigin {
         }
 
         let is_widget_presence = request.path().starts_with("/api/widget-presence/");
-        // Aggregate caps first: when a project is saturated, a legitimate
-        // visitor does not also burn their per-IP allowance. Presence is
-        // keyed by IP so one spoofed origin cannot exhaust it for everyone,
-        // with a generous aggregate bound on its database writes.
+        // Presence is keyed by IP so one spoofed origin cannot exhaust it
+        // for everyone, with a generous aggregate bound on its database
+        // writes.
         let (aggregate_key, aggregate_limit, key, limit, error_message) = if is_widget_presence {
             (
                 format!("widget-presence-project:{workspace_id}:{project_id}"),
@@ -95,9 +94,25 @@ impl Middleware for FeedbackOrigin {
             )
         };
 
-        if rate_limit::attempt(&aggregate_key, aggregate_limit).await?.is_err()
-            || rate_limit::attempt(&key, Limit::per_minute(limit)).await?.is_err()
-        {
+        // Neither bucket may be spent on a request the other one rejects:
+        // per-IP-rejected traffic must not drain the project's aggregate
+        // quota, and a saturated project must not burn a visitor's per-IP
+        // allowance. The framework offers no multi-key atomic attempt (and
+        // no give-back), so peek at both buckets first, then count the
+        // per-IP attempt as the gate for the aggregate one. A request that
+        // either check rejects counts against neither bucket, and traffic
+        // the per-IP attempt rejects never reaches the aggregate attempt,
+        // even under concurrency. The one residue is the race between the
+        // checks and the attempts: if other requests fill the aggregate
+        // bucket in between, this request's per-IP token is spent on a 429.
+        // That is bounded to requests that passed both checks inside the
+        // race window, and the per-IP bucket refills within a minute.
+        let per_ip_limit = Limit::per_minute(limit);
+        let allowed = rate_limit::check(&aggregate_key, aggregate_limit).await?.is_ok()
+            && rate_limit::check(&key, per_ip_limit).await?.is_ok()
+            && rate_limit::attempt(&key, per_ip_limit).await?.is_ok()
+            && rate_limit::attempt(&aggregate_key, aggregate_limit).await?.is_ok();
+        if !allowed {
             return Ok(Json(json!({ "error": error_message }))
                 .with_status(StatusCode::TOO_MANY_REQUESTS)
                 .with_header("access-control-allow-origin", origin.as_str())

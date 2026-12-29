@@ -144,6 +144,10 @@ const pairedMessages = {
         'Enter a reply of no more than 2,000 characters.',
         'Escribe una respuesta de no más de 2000 caracteres.',
     ],
+    'feedback.replyLimitReached': [
+        'This feedback item has reached the reply limit for its unverified address.',
+        'Este comentario alcanzó el límite de respuestas para su dirección no verificada.',
+    ],
     'auth.welcome': ['Sign in to Margindrop', 'Accede a Margindrop'],
     'auth.description': [
         'Private owner access. There is no public sign-up.',

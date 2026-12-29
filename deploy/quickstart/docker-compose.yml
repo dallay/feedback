@@ -14,8 +14,10 @@ x-application: &application
     SESSION_SECURE_COOKIE: "${SESSION_SECURE_COOKIE:-true}"
     SESSION_ENCRYPT: "true"
     # Local trial only: production requires Turnstile keys (see README).
-    # Remove this opt-out and set WIDGET_TURNSTILE_SITE_KEY/SECRET before
-    # exposing the widget publicly.
+    # Set both keys before exposing the widget publicly; with both set,
+    # verification runs regardless of the opt-out below.
+    WIDGET_TURNSTILE_SITE_KEY: "${WIDGET_TURNSTILE_SITE_KEY:-}"
+    WIDGET_TURNSTILE_SECRET: "${WIDGET_TURNSTILE_SECRET:-}"
     WIDGET_TURNSTILE_ALLOW_DISABLED: "${WIDGET_TURNSTILE_ALLOW_DISABLED:-true}"
     CACHE_STORE: database
     QUEUE_CONNECTION: database
