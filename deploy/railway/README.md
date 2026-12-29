@@ -9,7 +9,7 @@ Railway template has been published for this repository.
 
 1. In Railway, create a new project and add a PostgreSQL service.
 2. Add three services using the published Docker image:
-   `ghcr.io/dallay/feedback:0.6.0@sha256:5dd5c306b0e5c478a913b028d7748ab13df27b5c8c8f5b6cb82228da8af3015d`.
+   `ghcr.io/dallay/feedback:0.16.1@sha256:96d374163177c73278f16d3122a1d572f5de2f6dc921c1647e3333c70f60b238`.
 3. Name the services `Margindrop`, `Worker` and `Scheduler`.
 4. Enable public HTTP networking only for `Margindrop`, route port `8000`, and set its healthcheck
    path to `/up`.
@@ -31,11 +31,17 @@ APP_KEY=base64:<generated 32-byte key>
 DB_CONNECTION=postgres
 DATABASE_URL=${{Postgres.DATABASE_URL}}
 SESSION_DRIVER=database
+SESSION_SECURE_COOKIE=true
+SESSION_ENCRYPT=true
 CACHE_STORE=database
 QUEUE_CONNECTION=database
 MAIL_MAILER=log
 APP_URL=https://<the-Margindrop-public-domain>
+WIDGET_TURNSTILE_SITE_KEY=<turnstile-site-key>
+WIDGET_TURNSTILE_SECRET=<turnstile-secret>
 ```
+
+The Turnstile keys are required in production: without them the widget fails closed.
 
 Generate a distinct `APP_KEY` for this installation and keep it secret. Use the same key for the
 web, worker and scheduler services. Set `APP_URL` to the final HTTPS domain. Do not expose the

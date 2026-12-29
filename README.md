@@ -87,7 +87,7 @@ The Compose file starts only PostgreSQL and binds it to `127.0.0.1:5432`. Its na
    cargo run -- owner:provision
    ```
 
-   `owner:provision` prompts for the account details and password. There is no public signup and no default credentials.
+   `owner:provision` prompts for the account details and password. There is no public signup and no default credentials. If an account password is forgotten or leaked, the operator can rotate it with `cargo run -- user:reset-password`, which also revokes that account's stored sessions; there is no self-service reset yet.
 
 3. Install dependencies and start the application, the queue worker, and Vite:
 
@@ -152,13 +152,17 @@ The owner must preview and explicitly send each reply. Submissions and status ch
 - There is no public signup and no default account. The initial owner is created with `cargo run -- owner:provision`.
 - Webhooks include event metadata, identifiers, category, and statuses; they do not include the feedback text, the visitor's email, or replay context.
 
-### Optional spam verification for the widget
+### Spam verification for the widget (required in production)
 
 Use a **managed Cloudflare Turnstile** widget restricted to the hostname in Margindrop's
 `APP_URL` (the hostname serving the iframe, not the websites embedding it). Set
 `WIDGET_TURNSTILE_SITE_KEY` and inject `WIDGET_TURNSTILE_SECRET` from your deployment's secret
-store into every web replica. Both empty disables verification; setting only one fails closed.
-Self-hosted installations do not need a Cloudflare account unless they enable this feature.
+store into every web replica. Setting only one fails closed. With both empty the widget also
+fails closed when `APP_ENV=production` (the default), so a forgotten variable cannot silently
+leave the public endpoint unverified; set `WIDGET_TURNSTILE_ALLOW_DISABLED=true` only as an
+explicit opt-out for local trials, accepting that rate limits are then the only spam defense.
+Submissions are additionally capped per project and hour across all client IPs
+(`WIDGET_FEEDBACK_PROJECT_HOURLY_LIMIT`, default 60).
 
 The challenge runs on **Send**, not when reading or opening the panel. Siteverify checks the
 proof, iframe hostname and `widget_feedback` action before feedback is saved. The token is
@@ -172,10 +176,11 @@ overlay is internal) and validate on staging. If a reverse proxy defines additio
 directives, allow `https://challenges.cloudflare.com` in the iframe response's
 `script-src` and `frame-src`. Never publish the secret or add the dummy test keys to production.
 
-First deploy the new image to all web replicas with verification off. Once the last replica
-serves the updated loader, wait at least 300 seconds (or the configured edge cache lifetime
-if longer) before enabling the keys on all replicas. Anyone with an embedding page already
-open must reload it after that wait to fetch the new loader before submitting.
+First deploy the new image to all web replicas with
+`WIDGET_TURNSTILE_ALLOW_DISABLED=true`. Once the last replica serves the updated loader, wait
+at least 300 seconds (or the configured edge cache lifetime if longer), then set the keys and
+remove the opt-out on all replicas. Anyone with an embedding page already open must reload it
+after that wait to fetch the new loader before submitting.
 
 See [Cloudflare's server-side validation guide](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/).
 

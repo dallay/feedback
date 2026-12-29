@@ -7,6 +7,8 @@ x-application: &application
         APP_URL: https://margindrop.profiletailors.com
         DB_CONNECTION: postgres
         SESSION_DRIVER: database
+        SESSION_SECURE_COOKIE: 'true'
+        SESSION_ENCRYPT: 'true'
         CACHE_STORE: database
         QUEUE_CONNECTION: database
         MAIL_MAILER: log
@@ -29,6 +31,10 @@ services:
         environment:
             <<: *application_env
             WORKSPACE_INVITATIONS_ENABLED: 'true'
+            # Required in production: without both keys the widget fails
+            # closed unless WIDGET_TURNSTILE_ALLOW_DISABLED=true is set.
+            WIDGET_TURNSTILE_SITE_KEY: ${WIDGET_TURNSTILE_SITE_KEY:-}
+            WIDGET_TURNSTILE_SECRET: ${WIDGET_TURNSTILE_SECRET:-}
             MARGINDROP_METRICS_TOKEN_SHA256: ${MARGINDROP_METRICS_TOKEN_SHA256:-}
         command: []
         healthcheck:
