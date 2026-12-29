@@ -1,4 +1,4 @@
-use laravel::db::{self, Condition, col};
+use laravel::db::Condition;
 use laravel::pagination::Paginator;
 
 use crate::feedback::application::load_dashboard::{DashboardReader, InboxCategory, InboxFilters, MetricsRange};
@@ -9,23 +9,28 @@ use super::postgres_workspace;
 
 const INBOX_PAGE_SIZE: u64 = 25;
 
+#[derive(Clone, Copy)]
 pub(crate) struct LaravelDashboard {
     pub(crate) workspace_id: u64,
 }
 
 impl DashboardReader for LaravelDashboard {
-    type Snapshot = (Paginator<Feedback>, DashboardMetrics);
+    type Inbox = Paginator<Feedback>;
+    type Metrics = DashboardMetrics;
     type Error = laravel::Error;
 
-    async fn read(&self, filters: &InboxFilters<'_>, range: MetricsRange) -> laravel::Result<Self::Snapshot> {
+    async fn read_inbox(&self, filters: &InboxFilters<'_>) -> laravel::Result<Self::Inbox> {
         postgres_workspace::transaction(self.workspace_id, async || {
-            // Explicit project scope also protects SQLite, where workspace RLS is not available.
-            let projects = db::table("projects")
-                .select(["id"])
-                .filter(col("workspace_id").eq(self.workspace_id));
-            let metrics = dashboard_metrics::load(projects.clone(), range).await?;
-            let page = inbox_page(Feedback::project_id.is_in(projects), filters).await?;
-            Ok((page, metrics))
+            // Explicit workspace scope also protects SQLite, where workspace RLS is not available,
+            // and lets PostgreSQL and SQLite use the `(workspace_id, created_at, id)` composite index.
+            inbox_page(Feedback::workspace_id.eq(Some(self.workspace_id)), filters).await
+        })
+        .await
+    }
+
+    async fn read_metrics(&self, range: MetricsRange) -> laravel::Result<Self::Metrics> {
+        postgres_workspace::transaction(self.workspace_id, async || {
+            dashboard_metrics::load(self.workspace_id, range).await
         })
         .await
     }

@@ -69,10 +69,12 @@ impl MetricsRange {
 }
 
 pub(crate) trait DashboardReader {
-    type Snapshot;
+    type Inbox;
+    type Metrics;
     type Error;
 
-    async fn read(&self, filters: &InboxFilters<'_>, range: MetricsRange) -> Result<Self::Snapshot, Self::Error>;
+    async fn read_inbox(&self, filters: &InboxFilters<'_>) -> Result<Self::Inbox, Self::Error>;
+    async fn read_metrics(&self, range: MetricsRange) -> Result<Self::Metrics, Self::Error>;
 }
 
 pub(crate) async fn load_dashboard<'a, R: DashboardReader>(
@@ -81,10 +83,18 @@ pub(crate) async fn load_dashboard<'a, R: DashboardReader>(
     category: Option<&'a str>,
     search: Option<&'a str>,
     days: Option<&str>,
-) -> Result<(R::Snapshot, InboxFilters<'a>), R::Error> {
+) -> Result<(R::Inbox, InboxFilters<'a>, MetricsRange), R::Error> {
     let filters = InboxFilters::from_query(status, category, search);
-    let snapshot = reader.read(&filters, MetricsRange::from(days)).await?;
-    Ok((snapshot, filters))
+    let range = MetricsRange::from(days);
+    let inbox = reader.read_inbox(&filters).await?;
+    Ok((inbox, filters, range))
+}
+
+pub(crate) async fn load_dashboard_metrics<R: DashboardReader>(
+    reader: &R,
+    range: MetricsRange,
+) -> Result<R::Metrics, R::Error> {
+    reader.read_metrics(range).await
 }
 
 #[cfg(test)]
@@ -94,13 +104,18 @@ mod tests {
     struct Reader;
 
     impl DashboardReader for Reader {
-        type Snapshot = i32;
+        type Inbox = &'static str;
+        type Metrics = i32;
         type Error = &'static str;
 
-        async fn read(&self, filters: &InboxFilters<'_>, range: MetricsRange) -> Result<i32, &'static str> {
+        async fn read_inbox(&self, filters: &InboxFilters<'_>) -> Result<&'static str, &'static str> {
             assert_eq!(filters.status, Some(FeedbackStatus::InProgress));
             assert_eq!(filters.category, InboxCategory::Uncategorized);
             assert_eq!(filters.search, Some("café"));
+            Ok("inbox")
+        }
+
+        async fn read_metrics(&self, range: MetricsRange) -> Result<i32, &'static str> {
             assert_eq!(range, MetricsRange::Quarter);
             Ok(range.days())
         }
@@ -108,7 +123,7 @@ mod tests {
 
     #[tokio::test]
     async fn normalizes_filters_before_calling_the_workspace_reader() {
-        let (days, filters) = load_dashboard(
+        let (inbox, filters, range) = load_dashboard(
             &Reader,
             Some("in progress"),
             Some("uncategorized"),
@@ -117,9 +132,35 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(days, 90);
+        assert_eq!(inbox, "inbox");
         assert_eq!(filters.selected_status(), "in progress");
         assert_eq!(filters.category.as_str(), "uncategorized");
+        assert_eq!(load_dashboard_metrics(&Reader, range).await.unwrap(), 90);
+    }
+
+    #[tokio::test]
+    async fn load_dashboard_does_not_read_metrics() {
+        struct InboxOnlyReader;
+
+        impl DashboardReader for InboxOnlyReader {
+            type Inbox = &'static str;
+            type Metrics = i32;
+            type Error = &'static str;
+
+            async fn read_inbox(&self, _filters: &InboxFilters<'_>) -> Result<&'static str, &'static str> {
+                Ok("inbox")
+            }
+
+            async fn read_metrics(&self, _range: MetricsRange) -> Result<i32, &'static str> {
+                Err("metrics should not be read during inbox-only load")
+            }
+        }
+
+        let (inbox, _, range) = load_dashboard(&InboxOnlyReader, None, None, None, Some("7"))
+            .await
+            .unwrap();
+        assert_eq!(inbox, "inbox");
+        assert_eq!(range, MetricsRange::Week);
     }
 
     #[test]

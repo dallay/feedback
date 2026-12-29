@@ -1,5 +1,5 @@
 use super::workspace::{LAST_WORKSPACE, PrivateWorkspace, WorkspaceParams};
-use crate::feedback::application::load_dashboard::load_dashboard;
+use crate::feedback::application::load_dashboard::{load_dashboard, load_dashboard_metrics};
 use crate::feedback::infrastructure::laravel_dashboard::LaravelDashboard;
 use crate::models::User;
 use laravel::auth::Authenticated;
@@ -46,7 +46,7 @@ pub(crate) async fn show(
     let reader = LaravelDashboard {
         workspace_id: workspace.verified_id(),
     };
-    let ((paginator, metrics), filters) = load_dashboard(
+    let (paginator, filters, range) = load_dashboard(
         &reader,
         filter.status.as_deref(),
         filter.category.as_deref(),
@@ -70,7 +70,7 @@ pub(crate) async fn show(
         props! {
             ownerName => &owner.name,
             messages,
-            metrics,
+            metrics => inertia::lazy(async move || load_dashboard_metrics(&reader, range).await),
             pagination,
             selectedStatus => filters.selected_status(),
             selectedCategory => filters.category.as_str(),

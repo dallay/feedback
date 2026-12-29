@@ -56,9 +56,8 @@ impl ProjectDetailReader for LaravelProjectReads {
                 .await?;
             let has_feedback = Feedback::query()
                 .filter(Feedback::project_id.eq(project.id))
-                .count()
-                .await?
-                > 0;
+                .exists()
+                .await?;
             let paginator = inbox_page(Feedback::project_id.eq(project.id), filters).await?;
             Ok(LaravelProjectSnapshot {
                 project,

@@ -1,4 +1,4 @@
-use laravel::db::{self, Builder, FromRow, col};
+use laravel::db::{self, FromRow, col};
 use laravel::time::{ToSpan, civil::Date};
 use serde::Serialize;
 
@@ -28,9 +28,11 @@ pub(crate) struct DashboardMetrics {
     activity: Vec<ActivityPoint>,
 }
 
-/// Use the authorized project's subquery on the caller's workspace-bound connection.
+/// Read workspace-scoped activity buckets on the caller's workspace-bound connection.
+/// The explicit workspace filter also protects SQLite, where workspace RLS is not available,
+/// and lets PostgreSQL and SQLite use the `(workspace_id, created_at, id)` composite index.
 /// The SQL results are bounded by calendar days and status, not report volume.
-pub(crate) async fn load(project_ids: Builder, range: MetricsRange) -> laravel::Result<DashboardMetrics> {
+pub(crate) async fn load(workspace_id: u64, range: MetricsRange) -> laravel::Result<DashboardMetrics> {
     let invalid_date = |_| laravel::abort(500);
     let today = laravel::now().start_of_day().map_err(invalid_date)?;
     let days = range.days();
@@ -38,7 +40,7 @@ pub(crate) async fn load(project_ids: Builder, range: MetricsRange) -> laravel::
     let end = today.checked_add(1.day()).map_err(invalid_date)?;
     let day = col("created_at").date();
     let buckets = db::table("feedbacks")
-        .filter(col("project_id").is_in(project_ids))
+        .filter(col("workspace_id").eq(workspace_id))
         .filter(col("created_at").ge(&start))
         .filter(col("created_at").lt(&end))
         .select([
