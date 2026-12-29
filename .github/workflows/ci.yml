@@ -3,6 +3,8 @@ name: CI
 on:
     pull_request:
         branches: [main]
+    merge_group:
+        types: [checks_requested]
     push:
         branches: [main]
 
@@ -76,7 +78,7 @@ jobs:
                   install: false
 
             - name: Set up Rust
-              uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+              uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
               with:
                   toolchain: stable
 
@@ -291,7 +293,7 @@ jobs:
             - name: Rehearse production upgrade with existing tenants
               shell: bash
               env:
-                  BASE_COMMIT: ${{ github.event.pull_request.base.sha || github.event.before }}
+                  BASE_COMMIT: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha || github.event.before }}
               run: |
                   set -euo pipefail
                   [[ "$BASE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
