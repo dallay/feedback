@@ -30,7 +30,7 @@ pub async fn reset_password(console: &mut Console) -> laravel::Result<u8> {
     let question = if revokes_sessions {
         "Reset this account's password and revoke all of its sessions?"
     } else {
-        "Reset this account's password? Existing sessions cannot be revoked with the current SESSION_DRIVER."
+        "Reset this account's password? Existing authentication is invalidated, but stored session data is not deleted with the current SESSION_DRIVER."
     };
     if !console.confirm(question).default(false).await? {
         return Ok(0);
@@ -65,9 +65,9 @@ pub async fn reset_password(console: &mut Console) -> laravel::Result<u8> {
         console.success("Password reset and sessions revoked.");
     } else {
         console.warn(
-            "Password reset, but existing sessions were NOT revoked: SESSION_DRIVER is not \"database\", \
-             so there is no session table to clear. Clear the session store or rotate APP_KEY to force \
-             sign-out everywhere.",
+            "Password reset. Existing authentication is invalidated by the password change, \
+             but stored session data was not deleted: SESSION_DRIVER is not \"database\", \
+             so there is no session table to clear. It remains until it expires.",
         );
     }
     Ok(0)

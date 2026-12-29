@@ -20,8 +20,10 @@ pub async fn example_middleware(request: Request, next: Next) -> Response {
 
 #[derive(Clone, Section)]
 pub(crate) struct WidgetRateLimits {
-    /// Aggregate submissions accepted per project and hour, across all
-    /// client IPs. Bounds distributed spam that per-IP limits cannot see.
+    /// Aggregate submission rate per project, across all client IPs: a
+    /// replenishing hourly allowance (`Limit::per_hour`), not a strict
+    /// fixed-window counter. Bounds distributed spam that per-IP limits
+    /// cannot see.
     #[env("WIDGET_FEEDBACK_PROJECT_HOURLY_LIMIT", default = 60)]
     feedback_project_hourly_limit: u32,
 }

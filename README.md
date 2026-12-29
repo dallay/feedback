@@ -161,8 +161,11 @@ store into every web replica. Setting only one fails closed. With both empty the
 fails closed when `APP_ENV=production` (the default), so a forgotten variable cannot silently
 leave the public endpoint unverified; set `WIDGET_TURNSTILE_ALLOW_DISABLED=true` only as an
 explicit opt-out for local trials, accepting that rate limits are then the only spam defense.
-Submissions are additionally capped per project and hour across all client IPs
-(`WIDGET_FEEDBACK_PROJECT_HOURLY_LIMIT`, default 60).
+Submissions are additionally rate-limited per project across all client IPs
+(`WIDGET_FEEDBACK_PROJECT_HOURLY_LIMIT`, default 60): a replenishing hourly
+allowance with an initial burst, not a strict fixed-window counter, so the
+sustained rate is bounded while short bursts above the hourly average can pass
+once allowance has refilled.
 
 The challenge runs on **Send**, not when reading or opening the panel. Siteverify checks the
 proof, iframe hostname and `widget_feedback` action before feedback is saved. The token is
