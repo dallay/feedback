@@ -1,8 +1,11 @@
+use std::path::Path;
+
 use laravel::http::{IntoResponse, Json, NoContent, Request, Response, StatusCode};
 use laravel::inertia::{self, props};
 use laravel::routing::Params;
 use laravel::validation::ValidRequest;
 use serde_json::json;
+use sha2::{Digest, Sha256};
 
 use crate::feedback::application::submit_feedback::{SubmitFeedbackError, submit_feedback};
 use crate::feedback::application::widget_configuration::{load_widget, record_widget_presence};
@@ -14,6 +17,39 @@ use crate::feedback::infrastructure::laravel_widget_configuration::{
 };
 use crate::feedback::infrastructure::widget_verification::{self, VerificationError};
 use crate::services::widget_scope::WidgetScope;
+
+const EMBED_CACHE_CONTROL: &str = "public, max-age=60, stale-while-revalidate=300";
+const LOADER_CACHE_CONTROL: &str = "public, max-age=300, stale-while-revalidate=600";
+const MINIFIED_LOADER_PATH: &str = "public/build/feedback-loader.min.js";
+const BUILD_MANIFEST_PATH: &str = "public/build/manifest.json";
+const FALLBACK_LOADER_JS: &str = include_str!("../../../public/feedback-loader.js");
+
+fn weak_etag(parts: &[&[u8]]) -> String {
+    let mut hasher = Sha256::new();
+    for part in parts {
+        hasher.update(part);
+        hasher.update([0u8]);
+    }
+    let digest = hex::encode(hasher.finalize());
+    format!("W/\"{}\"", &digest[..16])
+}
+
+fn if_none_match_matches(request: &Request, etag: &str) -> bool {
+    let Some(header) = request.header("if-none-match") else {
+        return false;
+    };
+    let normalized_etag = etag.strip_prefix("W/").unwrap_or(etag);
+    header.split(',').map(str::trim).any(|candidate| {
+        candidate == "*" || candidate == etag || candidate.strip_prefix("W/").unwrap_or(candidate) == normalized_etag
+    })
+}
+
+fn load_loader_script() -> String {
+    std::fs::read_to_string(Path::new(MINIFIED_LOADER_PATH))
+        .ok()
+        .filter(|content| !content.is_empty())
+        .unwrap_or_else(|| FALLBACK_LOADER_JS.to_owned())
+}
 
 #[laravel::input]
 #[validate(anyone)]
@@ -56,10 +92,28 @@ impl From<ReproductionContextInput> for ReproductionContext {
     }
 }
 
-pub async fn embed(Params(project_id): Params<u64>) -> laravel::Result<Response> {
+pub async fn embed(Params(project_id): Params<u64>, request: Request) -> laravel::Result<Response> {
     let widget = load_widget(&LaravelWidgetConfiguration, project_id).await?;
     let frame_ancestors = widget.frame_ancestors();
     let turnstile_site_key = widget_verification::site_key().map_err(|_| laravel::abort(503))?;
+    let props_bytes = serde_json::to_vec(&json!({
+        "projectId": widget.project_id,
+        "allowedOrigins": &widget.allowed_origins,
+        "appearance": &widget.appearance,
+        "turnstileSiteKey": &turnstile_site_key,
+    }))
+    .unwrap_or_default();
+    let manifest_bytes = std::fs::read(Path::new(BUILD_MANIFEST_PATH)).unwrap_or_default();
+    let etag = weak_etag(&[&props_bytes, &manifest_bytes]);
+
+    if if_none_match_matches(&request, &etag) {
+        return Ok(StatusCode::NOT_MODIFIED
+            .into_response()
+            .with_header("content-security-policy", frame_ancestors)
+            .with_header("x-content-type-options", "nosniff")
+            .with_header("cache-control", EMBED_CACHE_CONTROL)
+            .with_header("etag", etag));
+    }
 
     Ok(inertia::render(
         "Widget",
@@ -72,14 +126,49 @@ pub async fn embed(Params(project_id): Params<u64>) -> laravel::Result<Response>
     )
     .with_header("content-security-policy", frame_ancestors)
     .with_header("x-content-type-options", "nosniff")
-    .with_header("cache-control", "no-store")
+    .with_header("cache-control", EMBED_CACHE_CONTROL)
+    .with_header("etag", etag)
     .into_response())
 }
 
-pub async fn loader() -> Response {
-    include_str!("../../../public/feedback-loader.js")
+pub async fn config(Params(project_id): Params<u64>, request: Request) -> laravel::Result<Response> {
+    let widget = load_widget(&LaravelWidgetConfiguration, project_id).await?;
+    let payload = json!({ "appearance": widget.appearance });
+    let payload_bytes = serde_json::to_vec(&payload).unwrap_or_default();
+    let etag = weak_etag(&[&payload_bytes]);
+
+    if if_none_match_matches(&request, &etag) {
+        return Ok(StatusCode::NOT_MODIFIED
+            .into_response()
+            .with_header("access-control-allow-origin", "*")
+            .with_header("x-content-type-options", "nosniff")
+            .with_header("cache-control", EMBED_CACHE_CONTROL)
+            .with_header("etag", etag));
+    }
+
+    Ok(Json(payload)
+        .with_header("access-control-allow-origin", "*")
+        .with_header("x-content-type-options", "nosniff")
+        .with_header("cache-control", EMBED_CACHE_CONTROL)
+        .with_header("etag", etag))
+}
+
+pub async fn loader(request: Request) -> Response {
+    let script = load_loader_script();
+    let etag = weak_etag(&[script.as_bytes()]);
+
+    if if_none_match_matches(&request, &etag) {
+        return StatusCode::NOT_MODIFIED
+            .into_response()
+            .with_header("x-content-type-options", "nosniff")
+            .with_header("cache-control", LOADER_CACHE_CONTROL)
+            .with_header("etag", etag);
+    }
+
+    script
         .with_header("content-type", "text/javascript; charset=utf-8")
-        .with_header("cache-control", "public, max-age=300")
+        .with_header("cache-control", LOADER_CACHE_CONTROL)
+        .with_header("etag", etag)
 }
 
 pub async fn record_presence(Params(project_id): Params<u64>, request: Request) -> laravel::Result<NoContent> {

@@ -164,10 +164,11 @@ test('allowed widget submissions reach the owner inbox and other origins are rej
     await expect(page.getByText('/account/123', { exact: true })).toHaveCount(0);
 
     const disallowedPage = await page.context().newPage();
+    await disallowedPage.goto(hostUrl(disallowedOrigin));
     const embedResponse = disallowedPage.waitForResponse((response) =>
         response.url().startsWith(`${appUrl}/embed/${projectId}`),
     );
-    await disallowedPage.goto(hostUrl(disallowedOrigin));
+    await disallowedPage.getByRole('button', { name: 'Share feedback' }).click();
     expect((await embedResponse).headers()['content-security-policy']).toContain(`frame-ancestors ${allowedOrigin}`);
 
     const fetchResult = await disallowedPage.evaluate(
@@ -481,4 +482,58 @@ test('owner can create a project, install the widget, and verify first feedback'
     await page.getByRole('button', { name: 'Refresh status' }).click();
     await expect(page.getByText('First feedback received.', { exact: true })).toBeVisible();
     await websitePage.close();
+});
+
+test('passive host page defers iframe and Vite chunks, applies cached config, and deduplicates presence', async ({
+    page,
+}) => {
+    const embedRequests = [];
+    const assetRequests = [];
+    const presenceRequests = [];
+
+    page.on('request', (request) => {
+        const url = request.url();
+        if (url.startsWith(`${appUrl}/embed/${projectId}`)) {
+            embedRequests.push(url);
+        }
+        if (url.startsWith(`${appUrl}/build/assets/`)) {
+            assetRequests.push(url);
+        }
+        if (url === `${appUrl}/api/widget-presence/${projectId}` && request.method() === 'POST') {
+            presenceRequests.push(url);
+        }
+    });
+
+    const firstPresence = page.waitForResponse(
+        (response) =>
+            response.url() === `${appUrl}/api/widget-presence/${projectId}` && response.request().method() === 'POST',
+    );
+    await page.goto(hostUrl(allowedOrigin));
+    const launcher = page.getByRole('button', { name: 'Share feedback' });
+    await expect(launcher).toBeVisible();
+    expect((await firstPresence).status()).toBe(204);
+
+    // Passive page view must not mount the iframe or fetch any /embed or Vite chunk assets.
+    await expect(page.locator('iframe')).toHaveCount(0);
+    expect(embedRequests).toHaveLength(0);
+    expect(assetRequests).toHaveLength(0);
+    expect(presenceRequests).toHaveLength(1);
+
+    // Reloading in the same browser session must deduplicate presence pings and still defer iframe.
+    await page.reload();
+    await expect(launcher).toBeVisible();
+    await page.waitForTimeout(300);
+    await expect(page.locator('iframe')).toHaveCount(0);
+    expect(embedRequests).toHaveLength(0);
+    expect(assetRequests).toHaveLength(0);
+    expect(presenceRequests).toHaveLength(1);
+
+    // Dispatching margindrop:open lazily mounts the iframe and loads only the dedicated widget bundle.
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('margindrop:open')));
+    const widget = page.frameLocator('iframe[title="Share feedback"]');
+    await expect(widget.locator('dialog')).toBeVisible();
+    expect(embedRequests).toHaveLength(1);
+    expect(assetRequests.some((url) => /\/build\/assets\/widget-.*\.js$/.test(url))).toBe(true);
+    expect(assetRequests.some((url) => /\/build\/assets\/widget-.*\.css$/.test(url))).toBe(true);
+    expect(assetRequests.some((url) => /\/build\/assets\/app-/.test(url))).toBe(false);
 });

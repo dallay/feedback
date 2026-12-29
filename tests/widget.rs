@@ -249,11 +249,109 @@ async fn widget_presence_has_a_rate_limit_separate_from_feedback_submissions(app
 
 #[laravel::test]
 async fn loader_script_is_served_as_javascript(app: Application) {
-    app.get("/feedback-loader.js")
-        .await
+    let response = app.get("/feedback-loader.js").await;
+    response
         .assert_ok()
         .assert_header("content-type", "text/javascript; charset=utf-8")
+        .assert_header("cache-control", "public, max-age=300, stale-while-revalidate=600")
         .assert_see("feedback:submit");
+
+    let etag = response.header("etag").map(str::to_owned).unwrap_or_default();
+    assert!(etag.starts_with("W/\""), "expected weak etag, got {etag}");
+
+    app.get("/feedback-loader.js")
+        .header("if-none-match", etag)
+        .await
+        .assert_status(304)
+        .assert_header("cache-control", "public, max-age=300, stale-while-revalidate=600");
+
+    if let Ok(minified) = std::fs::read_to_string("public/build/feedback-loader.min.js") {
+        let source = std::fs::read_to_string("public/feedback-loader.js").unwrap_or_default();
+        assert!(
+            minified.len() < source.len(),
+            "expected minified loader ({}) to be smaller than source ({})",
+            minified.len(),
+            source.len()
+        );
+        assert_eq!(response.text(), minified);
+    }
+}
+
+#[laravel::test]
+async fn embed_returns_short_lived_cache_headers_and_etag_with_intact_security_headers(
+    app: Application,
+) -> laravel::Result<()> {
+    let project = app::testing::legacy_project().await?;
+    create!(ProjectOrigin {
+        project_id: project.id,
+        origin: "https://customer.example",
+    })
+    .await?;
+
+    let path = format!("/embed/{}", project.id);
+    let response = app.get(&path).await;
+    response
+        .assert_ok()
+        .assert_header("cache-control", "public, max-age=60, stale-while-revalidate=300")
+        .assert_header_contains("content-security-policy", "frame-ancestors https://customer.example")
+        .assert_header("x-content-type-options", "nosniff")
+        .assert_header_missing("x-frame-options");
+
+    let etag = response.header("etag").map(str::to_owned).unwrap_or_default();
+    assert!(etag.starts_with("W/\""), "expected weak etag, got {etag}");
+
+    app.get(&path)
+        .header("if-none-match", etag)
+        .await
+        .assert_status(304)
+        .assert_header("cache-control", "public, max-age=60, stale-while-revalidate=300")
+        .assert_header_contains("content-security-policy", "frame-ancestors https://customer.example")
+        .assert_header("x-content-type-options", "nosniff")
+        .assert_header_missing("x-frame-options");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn widget_config_returns_cacheable_public_appearance_and_supports_etag(app: Application) -> laravel::Result<()> {
+    let mut project = app::testing::legacy_project().await?;
+    let button_label_en = Some("Tell us".to_owned());
+    let button_background_color = Some("#112233".to_owned());
+    let button_position = Some("top-left".to_owned());
+    update!(project {
+        button_label_en: &button_label_en,
+        button_background_color: &button_background_color,
+        button_position: &button_position,
+    })
+    .await?;
+
+    let path = format!("/api/widget-config/{}", project.id);
+    let response = app.get(&path).await;
+    response
+        .assert_ok()
+        .assert_header("access-control-allow-origin", "*")
+        .assert_header("cache-control", "public, max-age=60, stale-while-revalidate=300")
+        .assert_header("x-content-type-options", "nosniff");
+
+    let body: serde_json::Value = serde_json::from_str(&response.text())?;
+    assert_eq!(body["appearance"]["button_label_en"], "Tell us");
+    assert_eq!(body["appearance"]["button_background_color"], "#112233");
+    assert_eq!(body["appearance"]["button_position"], "top-left");
+    assert!(body.get("allowedOrigins").is_none());
+
+    let etag = response.header("etag").map(str::to_owned).unwrap_or_default();
+    assert!(etag.starts_with("W/\""), "expected weak etag, got {etag}");
+
+    app.get(&path)
+        .header("if-none-match", etag)
+        .await
+        .assert_status(304)
+        .assert_header("access-control-allow-origin", "*")
+        .assert_header("cache-control", "public, max-age=60, stale-while-revalidate=300");
+
+    app.get("/api/widget-config/999999").await.assert_status(404);
+
+    Ok(())
 }
 
 #[laravel::test]
@@ -379,6 +477,9 @@ async fn archived_workspace_stops_widget_embed_and_intake(app: Application) -> l
         .await?;
 
     app.get(format!("/embed/{}", project.id)).await.assert_status(404);
+    app.get(format!("/api/widget-config/{}", project.id))
+        .await
+        .assert_status(404);
     app.post(format!("/api/feedback/{}", project.id))
         .header("origin", "https://customer.example")
         .json(serde_json::json!({ "message": "Do not store this." }))
