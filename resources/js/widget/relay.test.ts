@@ -33,12 +33,13 @@ interface FakeElement {
         messages: FakeMessage[];
         postMessage(data: unknown, targetOrigin: string): void;
     };
+    parent: FakeElement | null;
     children: FakeElement[];
     listeners: Map<string, (event: unknown) => void>;
 
     appendChild(child: FakeElement): void;
 
-    insertBefore(child: FakeElement, reference: FakeElement): void;
+    before(node: FakeElement): void;
 
     addEventListener(type: string, listener: (event: unknown) => void): void;
 
@@ -62,18 +63,25 @@ function createElement(tagName: string): FakeElement {
                 element.contentWindow.messages.push({ data, targetOrigin });
             },
         },
+        parent: null,
         children: [],
         attributes: new Map(),
         listeners: new Map(),
         appendChild(child) {
+            child.parent = element;
             element.children.push(child);
         },
-        insertBefore(child, reference) {
-            const index = element.children.indexOf(reference);
+        before(node) {
+            const parent = element.parent;
+            if (!parent) {
+                return;
+            }
+            node.parent = parent;
+            const index = parent.children.indexOf(element);
             if (index === -1) {
-                element.children.push(child);
+                parent.children.push(node);
             } else {
-                element.children.splice(index, 0, child);
+                parent.children.splice(index, 0, node);
             }
         },
         addEventListener(type, listener) {

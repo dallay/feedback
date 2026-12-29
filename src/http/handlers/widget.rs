@@ -44,8 +44,9 @@ fn if_none_match_matches(request: &Request, etag: &str) -> bool {
     })
 }
 
-fn load_loader_script() -> String {
-    std::fs::read_to_string(Path::new(MINIFIED_LOADER_PATH))
+async fn load_loader_script() -> String {
+    tokio::fs::read_to_string(Path::new(MINIFIED_LOADER_PATH))
+        .await
         .ok()
         .filter(|content| !content.is_empty())
         .unwrap_or_else(|| FALLBACK_LOADER_JS.to_owned())
@@ -103,7 +104,9 @@ pub async fn embed(Params(project_id): Params<u64>, request: Request) -> laravel
         "turnstileSiteKey": &turnstile_site_key,
     }))
     .unwrap_or_default();
-    let manifest_bytes = std::fs::read(Path::new(BUILD_MANIFEST_PATH)).unwrap_or_default();
+    let manifest_bytes = tokio::fs::read(Path::new(BUILD_MANIFEST_PATH))
+        .await
+        .unwrap_or_default();
     let etag = weak_etag(&[&props_bytes, &manifest_bytes]);
 
     if if_none_match_matches(&request, &etag) {
@@ -154,7 +157,7 @@ pub async fn config(Params(project_id): Params<u64>, request: Request) -> larave
 }
 
 pub async fn loader(request: Request) -> Response {
-    let script = load_loader_script();
+    let script = load_loader_script().await;
     let etag = weak_etag(&[script.as_bytes()]);
 
     if if_none_match_matches(&request, &etag) {

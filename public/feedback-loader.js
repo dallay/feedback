@@ -1,12 +1,21 @@
 (() => {
     const script = document.currentScript;
-    const projectId = script?.dataset.projectId;
+    const rawProjectId = script?.dataset.projectId;
 
-    if (!script || !projectId || !/^\d+$/.test(projectId)) {
+    if (!script || !rawProjectId || !/^\d+$/.test(rawProjectId)) {
         return;
     }
 
-    const applicationOrigin = new URL(script.src, document.baseURI).origin;
+    const numericProjectId = Number.parseInt(rawProjectId, 10);
+    if (!Number.isSafeInteger(numericProjectId)) {
+        return;
+    }
+
+    const projectId = String(numericProjectId);
+    const applicationOrigin = resolveApplicationOrigin(script.src);
+    if (!applicationOrigin) {
+        return;
+    }
     const browserLanguages =
         typeof navigator === 'undefined' ? [] : [...(navigator.languages ?? []), navigator.language ?? ''];
     const locale = resolveLocale(script.dataset.locale, browserLanguages);
@@ -138,7 +147,7 @@
         }
 
         try {
-            const response = await fetch(`${applicationOrigin}/api/feedback/${encodeURIComponent(projectId)}`, {
+            const response = await fetch(`${applicationOrigin}/api/feedback/${numericProjectId}`, {
                 method: 'POST',
                 mode: 'cors',
                 credentials: 'omit',
@@ -189,7 +198,7 @@
         const frame = document.createElement('iframe');
         frame.title = openLabel;
         frame.setAttribute('id', widgetId);
-        const iframeUrl = new URL(`${applicationOrigin}/embed/${encodeURIComponent(projectId)}`);
+        const iframeUrl = new URL(`/embed/${numericProjectId}`, applicationOrigin);
         iframeUrl.searchParams.set('locale', locale);
         frame.hidden = true;
         frame.referrerPolicy = 'no-referrer';
@@ -213,8 +222,8 @@
             applyIframeAppearance(currentAppearance);
         }
 
-        if (typeof container.insertBefore === 'function') {
-            container.insertBefore(frame, button);
+        if (typeof button.before === 'function') {
+            button.before(frame);
         } else {
             container.appendChild(frame);
         }
@@ -252,6 +261,22 @@
             typeof value.focus === 'function' &&
             value.isConnected === true
         );
+    }
+
+    function resolveApplicationOrigin(src) {
+        if (typeof src !== 'string' || src === '') {
+            return null;
+        }
+
+        try {
+            const parsed = new URL(src);
+            if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+                return null;
+            }
+            return parsed.origin;
+        } catch {
+            return null;
+        }
     }
 
     function resolveLocale(explicitLocale, languages) {
@@ -492,7 +517,7 @@
         presenceSent = true;
         markPresenceRecorded();
 
-        void fetch(`${applicationOrigin}/api/widget-presence/${encodeURIComponent(projectId)}`, {
+        void fetch(`${applicationOrigin}/api/widget-presence/${numericProjectId}`, {
             method: 'POST',
             mode: 'cors',
             credentials: 'omit',
@@ -503,7 +528,7 @@
 
     async function loadWidgetAppearanceConfig() {
         try {
-            const response = await fetch(`${applicationOrigin}/api/widget-config/${encodeURIComponent(projectId)}`, {
+            const response = await fetch(`${applicationOrigin}/api/widget-config/${numericProjectId}`, {
                 mode: 'cors',
                 credentials: 'omit',
             });
@@ -511,11 +536,12 @@
                 return;
             }
             const payload = await response.json().catch(() => null);
-            const appearance = isAppearanceObject(payload?.appearance)
-                ? payload.appearance
-                : isAppearanceObject(payload)
-                  ? payload
-                  : null;
+            let appearance = null;
+            if (isAppearanceObject(payload?.appearance)) {
+                appearance = payload.appearance;
+            } else if (isAppearanceObject(payload)) {
+                appearance = payload;
+            }
             if (appearance) {
                 applyWidgetAppearance(appearance);
             }
