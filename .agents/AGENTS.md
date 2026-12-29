@@ -61,6 +61,8 @@ pnpm dev                              # server + queue worker + Vite together
   `vite.config.ts` (`denyWarnings`); `pnpm run check:fix` applies fixes. Use `vp`-based scripts; do
   not reintroduce plain `vite`.
   Enforced by: node --test · `repo-structure.test.ts` (scripts use vp instead of vite).
+- `pnpm run lint:e2e` runs type-aware `vp lint` with `--deny-warnings` across `e2e/` and
+  `playwright.config.js`.
 
 ### Backend tests (SQLite, no Postgres needed)
 
