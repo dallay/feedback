@@ -18,6 +18,11 @@ async fn widget_allows_framing_only_from_saved_origins(app: Application) -> lara
         .assert_header_contains("content-security-policy", "frame-ancestors https://customer.example")
         .assert_header_missing("x-frame-options")
         .assert_header("x-content-type-options", "nosniff")
+        .assert_header("referrer-policy", "no-referrer")
+        .assert_header_contains(
+            "content-security-policy-report-only",
+            "https://challenges.cloudflare.com",
+        )
         .assert_dont_see_html("rel=\"manifest\"");
 
     Ok(())
@@ -262,7 +267,11 @@ async fn unmatched_routes_keep_default_security_headers(app: Application) {
         .await
         .assert_not_found()
         .assert_header("x-frame-options", "SAMEORIGIN")
-        .assert_header("x-content-type-options", "nosniff");
+        .assert_header("x-content-type-options", "nosniff")
+        .assert_header("referrer-policy", "same-origin")
+        .assert_header_contains("permissions-policy", "camera=()")
+        .assert_header_contains("content-security-policy-report-only", "default-src 'self'")
+        .assert_header_contains("content-security-policy-report-only", "frame-ancestors 'self'");
 }
 
 fn with_widget_turnstile() -> Application {

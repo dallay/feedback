@@ -98,8 +98,12 @@ const pairedMessages = {
     ],
     'feedback.replyTitle': ['Reply to visitor', 'Responder al visitante'],
     'feedback.replyDescription': [
-        'The visitor agreed to receive a reply by email.',
-        'El visitante aceptó recibir una respuesta por correo electrónico.',
+        'The visitor asked for a reply by email. The address is self-declared and has not been verified, so make sure the reply is safe to send to whoever owns it.',
+        'El visitante pidió una respuesta por correo. La dirección es auto-declarada y no está verificada: asegúrate de que la respuesta sea segura para quien sea su dueño.',
+    ],
+    'feedback.replyFooter': [
+        "--\nYou're receiving this because this address was given when feedback was submitted. If that wasn't you, you can ignore this email. / Recibes este correo porque esta dirección se facilitó al enviar un comentario. Si no fuiste tú, puedes ignorarlo.",
+        "--\nYou're receiving this because this address was given when feedback was submitted. If that wasn't you, you can ignore this email. / Recibes este correo porque esta dirección se facilitó al enviar un comentario. Si no fuiste tú, puedes ignorarlo.",
     ],
     'feedback.replyUnavailable': [
         'A reply is unavailable because the visitor did not provide both an email address and consent.',

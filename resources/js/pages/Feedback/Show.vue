@@ -645,6 +645,9 @@ onUnmounted(() => {
                                     </div>
                                 </dl>
                                 <p class="whitespace-pre-wrap wrap-anywhere leading-6">{{ replyPreview }}</p>
+                                <p class="whitespace-pre-wrap wrap-anywhere text-sm text-muted-foreground">
+                                    {{ t('feedback.replyFooter') }}
+                                </p>
                                 <Button :disabled="replyForm.processing" type="button" @click="sendReply">
                                     {{ replyForm.processing ? t('feedback.replySending') : t('feedback.replySend') }}
                                 </Button>

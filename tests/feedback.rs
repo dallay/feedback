@@ -401,6 +401,39 @@ async fn submissions_are_rate_limited_per_project_and_client(app: Application) -
     Ok(())
 }
 
+#[tokio::test]
+async fn submissions_have_an_aggregate_project_cap() -> laravel::Result<()> {
+    let app = app::testing::configure()
+        .with_env("WIDGET_FEEDBACK_PROJECT_HOURLY_LIMIT", "2")
+        .create();
+    app.scope(async || {
+        let project = project_with_allowed_origin().await?;
+        let path = format!("/api/feedback/{}", project.id);
+
+        for index in 0..2 {
+            app.post(&path)
+                .header("origin", ALLOWED_ORIGIN)
+                .json(json!({ "message": format!("Aggregate {index}") }))
+                .await
+                .assert_created();
+        }
+
+        // The per-IP allowance (5/minute) is not exhausted; the aggregate
+        // per-project cap is what rejects this one.
+        app.post(&path)
+            .header("origin", ALLOWED_ORIGIN)
+            .json(json!({ "message": "Aggregate overflow" }))
+            .await
+            .assert_status(429);
+
+        app.assert_database_missing("feedbacks", json!({ "message": "Aggregate overflow" }))
+            .await;
+
+        Ok(())
+    })
+    .await
+}
+
 #[laravel::test]
 async fn rate_limits_are_isolated_between_projects(app: Application) -> laravel::Result<()> {
     let project_a = project_with_allowed_origin().await?;

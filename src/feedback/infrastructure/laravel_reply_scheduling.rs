@@ -1,7 +1,9 @@
 use laravel::model::create;
 
 use crate::feedback::application::schedule_reply::{QueuedReply, ReplyDispatcher, ReplySchedulingStore};
-use crate::feedback::domain::reply_request::{InvalidReply, ReplyDraft, reply_subject};
+use crate::feedback::domain::reply_request::{
+    InvalidReply, MAX_REPLIES_PER_FEEDBACK, REPLY_SUBJECT, ReplyDraft, reply_body,
+};
 use crate::jobs::SendFeedbackReply;
 use crate::models::{Feedback, FeedbackReply, Project};
 
@@ -56,13 +58,26 @@ impl ReplySchedulingStore for LaravelReplyScheduling {
                 }));
             }
 
+            // After the idempotency check, so retries of an already queued
+            // reply are never blocked by the cap they themselves consumed.
+            let delivered_or_queued = FeedbackReply::query()
+                .filter(FeedbackReply::feedback_id.eq(feedback.id))
+                .filter(FeedbackReply::status.is_in(["queued", "sent"]))
+                .count()
+                .await?;
+            if delivered_or_queued >= MAX_REPLIES_PER_FEEDBACK {
+                laravel::validation::invalid!(
+                    body => "This feedback item has reached the reply limit for its unverified address."
+                );
+            }
+
             let reply = create!(FeedbackReply {
                 feedback_id: feedback.id,
                 workspace_id: Some(self.workspace_id),
                 idempotency_key: prepared.idempotency_key,
                 to_email: prepared.recipient,
-                subject: reply_subject(&feedback.message),
-                body: prepared.body,
+                subject: REPLY_SUBJECT,
+                body: reply_body(prepared.body),
                 status: "queued",
                 delivery_attempts: 0,
             })

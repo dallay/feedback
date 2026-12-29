@@ -1,7 +1,6 @@
-use super::super::domain::reply_request::{reply_recipient, reply_subject};
+use super::super::domain::reply_request::{REPLY_SUBJECT, reply_recipient};
 
 pub(crate) struct ReplyPreview<'a> {
-    pub(crate) message: &'a str,
     pub(crate) recipient: Option<&'a str>,
     pub(crate) consent: bool,
 }
@@ -34,7 +33,7 @@ pub(crate) async fn load_feedback_detail<R: FeedbackDetailReader>(
     let preview = snapshot.reply_preview();
     let reply_subject = reply_recipient(preview.consent, preview.recipient)
         .ok()
-        .map(|_| reply_subject(preview.message));
+        .map(|_| REPLY_SUBJECT.to_owned());
     Ok(FeedbackDetail {
         snapshot,
         duplicate_count,
@@ -55,7 +54,6 @@ mod tests {
 
         fn reply_preview(&self) -> ReplyPreview<'_> {
             ReplyPreview {
-                message: "\n First line \n second line",
                 recipient: self.1,
                 consent: self.0,
             }
@@ -82,7 +80,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(detail.duplicate_count, 3);
-        assert_eq!(detail.reply_subject.as_deref(), Some("Re: First line"));
+        assert_eq!(detail.reply_subject.as_deref(), Some(REPLY_SUBJECT));
         for reader in [
             Reader(false, Some("visitor@example.invalid")),
             Reader(true, Some(" ")),

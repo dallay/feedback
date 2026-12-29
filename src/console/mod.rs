@@ -73,6 +73,7 @@ mod ci_seed {
 }
 mod inspire;
 mod provision_owner;
+mod reset_password;
 
 use laravel::schedule::{self, Schedule};
 

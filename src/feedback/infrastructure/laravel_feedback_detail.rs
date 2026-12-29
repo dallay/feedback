@@ -39,7 +39,6 @@ impl FeedbackDetailSnapshot for LaravelFeedbackSnapshot {
 
     fn reply_preview(&self) -> ReplyPreview<'_> {
         ReplyPreview {
-            message: &self.feedback.message,
             recipient: self.feedback.email.as_deref(),
             consent: self.feedback.reply_consent_at.is_some(),
         }
