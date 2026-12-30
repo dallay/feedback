@@ -15,6 +15,10 @@ struct WidgetTurnstile {
     site_key: String,
     #[env("WIDGET_TURNSTILE_SECRET", default = "")]
     secret: String,
+    /// Explicit opt-out for local trials. In production the widget fails
+    /// closed without Turnstile keys unless this is set on purpose.
+    #[env("WIDGET_TURNSTILE_ALLOW_DISABLED", default = false)]
+    allow_disabled: bool,
 }
 
 pub(crate) enum VerificationError {
@@ -22,19 +26,29 @@ pub(crate) enum VerificationError {
     Unavailable,
 }
 
-fn configuration(settings: &WidgetTurnstile) -> Result<Option<&WidgetTurnstile>, VerificationError> {
+fn configuration(
+    settings: &WidgetTurnstile,
+    is_production: bool,
+) -> Result<Option<&WidgetTurnstile>, VerificationError> {
     match (settings.site_key.trim().is_empty(), settings.secret.trim().is_empty()) {
-        (true, true) => Ok(None),
+        // Unconfigured is only acceptable outside production, or when the
+        // operator explicitly opted out. A public endpoint must not silently
+        // lose its spam verification because two variables were forgotten.
+        (true, true) if !is_production || settings.allow_disabled => Ok(None),
         (false, false) => Ok(Some(settings)),
         _ => Err(VerificationError::Unavailable),
     }
 }
 
+fn configured() -> Result<Option<WidgetTurnstile>, VerificationError> {
+    let config = laravel::config();
+    let settings = config.section::<WidgetTurnstile>();
+    configuration(settings, config.app.env.is_production()).map(|some| some.cloned())
+}
+
 /// Only the public key belongs in the iframe props.
 pub(crate) fn site_key() -> Result<Option<String>, VerificationError> {
-    let config = laravel::config();
-    configuration(config.section::<WidgetTurnstile>())
-        .map(|settings| settings.map(|settings| settings.site_key.trim().to_owned()))
+    configured().map(|settings| settings.map(|settings| settings.site_key.trim().to_owned()))
 }
 
 #[derive(Deserialize)]
@@ -47,7 +61,7 @@ struct Verification {
 /// Follow the browser-origin and rate-limit checks, but run before any feedback write.
 pub(crate) async fn verify(token: Option<&str>) -> Result<(), VerificationError> {
     let config = laravel::config();
-    let Some(settings) = configuration(config.section::<WidgetTurnstile>())? else {
+    let Some(settings) = configured()? else {
         return Ok(());
     };
     let token = token
@@ -86,4 +100,55 @@ pub(crate) async fn verify(token: Option<&str>) -> Result<(), VerificationError>
         return Err(VerificationError::Rejected);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn settings(site_key: &str, secret: &str, allow_disabled: bool) -> WidgetTurnstile {
+        WidgetTurnstile {
+            site_key: site_key.to_owned(),
+            secret: secret.to_owned(),
+            allow_disabled,
+        }
+    }
+
+    #[test]
+    fn unconfigured_turnstile_fails_closed_in_production() {
+        assert!(matches!(
+            configuration(&settings("", "", false), true),
+            Err(VerificationError::Unavailable)
+        ));
+    }
+
+    #[test]
+    fn unconfigured_turnstile_needs_an_explicit_opt_out_in_production() {
+        assert!(matches!(configuration(&settings("", "", true), true), Ok(None)));
+    }
+
+    #[test]
+    fn unconfigured_turnstile_stays_optional_outside_production() {
+        assert!(matches!(configuration(&settings("", "", false), false), Ok(None)));
+    }
+
+    #[test]
+    fn partial_configuration_always_fails_closed() {
+        assert!(matches!(
+            configuration(&settings("site", "", true), false),
+            Err(VerificationError::Unavailable)
+        ));
+        assert!(matches!(
+            configuration(&settings("", "secret", true), true),
+            Err(VerificationError::Unavailable)
+        ));
+    }
+
+    #[test]
+    fn complete_configuration_is_used() {
+        assert!(matches!(
+            configuration(&settings("site", "secret", false), true),
+            Ok(Some(_))
+        ));
+    }
 }

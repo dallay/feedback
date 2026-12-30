@@ -401,6 +401,82 @@ async fn submissions_are_rate_limited_per_project_and_client(app: Application) -
     Ok(())
 }
 
+#[tokio::test]
+async fn submissions_have_an_aggregate_project_cap() -> laravel::Result<()> {
+    let app = app::testing::configure()
+        .with_env("WIDGET_FEEDBACK_PROJECT_HOURLY_LIMIT", "2")
+        .create();
+    app.scope(async || {
+        let project = project_with_allowed_origin().await?;
+        let path = format!("/api/feedback/{}", project.id);
+
+        for index in 0..2 {
+            app.post(&path)
+                .header("origin", ALLOWED_ORIGIN)
+                .json(json!({ "message": format!("Aggregate {index}") }))
+                .await
+                .assert_created();
+        }
+
+        // The per-IP allowance (5/minute) is not exhausted; the aggregate
+        // per-project cap is what rejects this one.
+        app.post(&path)
+            .header("origin", ALLOWED_ORIGIN)
+            .json(json!({ "message": "Aggregate overflow" }))
+            .await
+            .assert_status(429);
+
+        app.assert_database_missing("feedbacks", json!({ "message": "Aggregate overflow" }))
+            .await;
+
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn per_ip_rejections_do_not_consume_the_aggregate_project_quota() -> laravel::Result<()> {
+    // One aggregate slot beyond the per-IP allowance of five a minute.
+    let app = app::testing::configure()
+        .with_env("WIDGET_FEEDBACK_PROJECT_HOURLY_LIMIT", "6")
+        .create();
+    app.scope(async || {
+        app.travel_to("2026-12-29T12:00:00Z".parse::<laravel::time::Timestamp>().unwrap());
+        let project = project_with_allowed_origin().await?;
+        let path = format!("/api/feedback/{}", project.id);
+
+        for index in 0..5 {
+            app.post(&path)
+                .header("origin", ALLOWED_ORIGIN)
+                .json(json!({ "message": format!("Accepted {index}") }))
+                .await
+                .assert_created();
+        }
+
+        // Rejected by the per-IP limit; none of these may spend the last
+        // aggregate slot, or one client could exhaust the project's hour.
+        for index in 0..3 {
+            app.post(&path)
+                .header("origin", ALLOWED_ORIGIN)
+                .json(json!({ "message": format!("Per-IP overflow {index}") }))
+                .await
+                .assert_status(429);
+        }
+
+        // A minute later the per-IP bucket has refilled while the hourly
+        // aggregate bucket has not: the remaining aggregate slot is usable.
+        app.travel_to("2026-12-29T12:01:01Z".parse::<laravel::time::Timestamp>().unwrap());
+        app.post(&path)
+            .header("origin", ALLOWED_ORIGIN)
+            .json(json!({ "message": "Last aggregate slot" }))
+            .await
+            .assert_created();
+
+        Ok(())
+    })
+    .await
+}
+
 #[laravel::test]
 async fn rate_limits_are_isolated_between_projects(app: Application) -> laravel::Result<()> {
     let project_a = project_with_allowed_origin().await?;
