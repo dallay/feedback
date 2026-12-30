@@ -854,3 +854,128 @@ async fn dashboard_remembers_only_an_authorized_workspace_and_preserves_explicit
         .assert_redirect_to("/workspaces");
     Ok(())
 }
+
+#[laravel::test]
+async fn dashboard_and_project_reads_include_authorized_legacy_feedback_without_workspace_label(
+    app: Application,
+) -> laravel::Result<()> {
+    app.travel_to("2026-12-14T12:00:00Z".parse::<laravel::time::Timestamp>().unwrap());
+    let north = User::factory().create().await?;
+    let south = User::factory().create().await?;
+    let north_id = member(&north, "legacy-north", "owner").await?;
+    let south_id = member(&south, "legacy-south", "owner").await?;
+    let north_project = create!(Project {
+        name: "Legacy North Project",
+        workspace_id: Some(north_id),
+    })
+    .await?;
+    let north_unlabeled_only_project = create!(Project {
+        name: "Legacy North Unlabeled Only",
+        workspace_id: Some(north_id),
+    })
+    .await?;
+    let south_project = create!(Project {
+        name: "Legacy South Project",
+        workspace_id: Some(south_id),
+    })
+    .await?;
+    let unassigned_project = Project::factory().create().await?;
+
+    // Authorized legacy record in north workspace with absent (NULL) workspace_id label.
+    let north_legacy = create!(Feedback {
+        project_id: north_unlabeled_only_project.id,
+        workspace_id: None,
+        message: "Authorized legacy report without label",
+        category: Some("bug".to_owned()),
+        status: "resolved",
+    })
+    .await?;
+    // Labeled record in north workspace.
+    let north_labeled = create!(Feedback {
+        project_id: north_project.id,
+        workspace_id: Some(north_id),
+        message: "Labeled north report",
+        category: Some("feature".to_owned()),
+        status: "new",
+    })
+    .await?;
+    // Unlabeled legacy record in south workspace (must never leak into north).
+    let south_legacy = create!(Feedback {
+        project_id: south_project.id,
+        workspace_id: None,
+        message: "Authorized legacy report without label",
+        category: Some("bug".to_owned()),
+        status: "resolved",
+    })
+    .await?;
+    // Unlabeled record on an unassigned project (must never leak into either workspace).
+    create!(Feedback {
+        project_id: unassigned_project.id,
+        workspace_id: None,
+        message: "Authorized legacy report without label",
+        category: Some("bug".to_owned()),
+        status: "resolved",
+    })
+    .await?;
+
+    // North dashboard full load includes both unlabeled legacy and labeled north records in inbox and metrics.
+    let north_initial = app
+        .get("/w/legacy-north/dashboard?days=30")
+        .acting_as(&north)
+        .await
+        .assert_inertia();
+    north_initial
+        .component("Dashboard")
+        .equals("pagination.total", 2)
+        .equals("messages.0.id", north_labeled.id)
+        .equals("messages.1.id", north_legacy.id)
+        .missing("messages.2")
+        .equals("metrics.days", 30)
+        .equals("metrics.received", 2)
+        .equals("metrics.new", 1)
+        .equals("metrics.resolved", 1);
+
+    // Partial reload filtering to the unlabeled legacy record returns it and omits metrics.
+    let version = north_initial.page().version.as_str();
+    app.get("/w/legacy-north/dashboard?days=30&status=resolved&category=bug&search=without%20label")
+        .acting_as(&north)
+        .header("x-inertia", "true")
+        .header("x-inertia-version", version)
+        .header("x-inertia-partial-component", "Dashboard")
+        .header(
+            "x-inertia-partial-data",
+            "messages,pagination,selectedStatus,selectedCategory,selectedSearch",
+        )
+        .await
+        .assert_inertia()
+        .component("Dashboard")
+        .equals("pagination.total", 1)
+        .equals("messages.0.id", north_legacy.id)
+        .missing("messages.1")
+        .missing("metrics");
+
+    // Project detail `hasFeedback` (EXISTS) and project inbox include unlabeled legacy records.
+    app.get(format!("/w/legacy-north/projects/{}", north_unlabeled_only_project.id))
+        .acting_as(&north)
+        .await
+        .assert_inertia()
+        .component("Projects/Show")
+        .equals("hasFeedback", true)
+        .equals("pagination.total", 1)
+        .equals("messages.0.id", north_legacy.id)
+        .missing("messages.1");
+
+    // South sees only its own unlabeled legacy record, never north's or unassigned projects' records.
+    app.get("/w/legacy-south/dashboard?days=30")
+        .acting_as(&south)
+        .await
+        .assert_inertia()
+        .component("Dashboard")
+        .equals("pagination.total", 1)
+        .equals("messages.0.id", south_legacy.id)
+        .missing("messages.1")
+        .equals("metrics.received", 1)
+        .equals("metrics.resolved", 1);
+
+    Ok(())
+}

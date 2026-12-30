@@ -61,8 +61,10 @@ void test('maps custom panel colors to semantic tokens without overriding defaul
     assert.deepEqual(appearanceModule.panelThemeStyles(configuredAppearance), {
         '--background': '#101010',
         '--card': '#101010',
+        '--popover': '#101010',
         '--foreground': '#f0f0f0',
         '--card-foreground': '#f0f0f0',
+        '--popover-foreground': '#f0f0f0',
         '--muted-foreground': '#f0f0f0',
         '--primary': '#ff5500',
         '--primary-foreground': '#000000',
@@ -185,6 +187,7 @@ void test('falls back to high-contrast foreground colors when tenant button or p
     const lightStyles = panelThemeStyles(lightLowContrast);
     assert.equal(lightStyles['--foreground'], '#000000');
     assert.equal(lightStyles['--card-foreground'], '#000000');
+    assert.equal(lightStyles['--popover-foreground'], '#000000');
     assert.equal(lightStyles['--muted-foreground'], '#000000');
     assert.equal(lightStyles['--ring'], '#000000');
 

@@ -33,8 +33,12 @@ test('workspace metrics preserve their period when inbox filters change and fit 
     const firstReport = page.getByRole('row').filter({ hasText: message });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(firstReport.getByRole('link', { name: 'Open triage' })).toBeInViewport({ ratio: 1 });
-    await expect(firstReport.getByText('New', { exact: true }).filter({ visible: true })).toBeVisible();
-    await expect(firstReport.getByText('Project #' + process.env.E2E_PROJECT_ID, { exact: true })).toBeVisible();
+    await expect(firstReport.locator('[data-slot="badge"]').filter({ hasText: /^New$/, visible: true })).toBeVisible();
+    await expect(firstReport.getByRole('button', { name: 'New', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(firstReport.getByRole('link', { name: 'CI widget smoke test', exact: true })).toHaveAttribute(
+        'href',
+        '/projects/' + process.env.E2E_PROJECT_ID,
+    );
     const fits = await firstReport.evaluate((row) => {
         const container = row.closest('[data-slot=table-container]');
         return container.scrollWidth <= container.clientWidth;
@@ -48,7 +52,13 @@ test('workspace metrics preserve their period when inbox filters change and fit 
     await activity.press('Enter');
     await expect(overview.getByRole('group', { name: 'Metrics period' })).toBeVisible();
     await expect(overview.getByRole('button', { name: '30 days' })).toHaveAttribute('aria-pressed', 'true');
-    await overview.getByRole('button', { name: '7 days' }).click();
+    const [rangeResponse] = await Promise.all([
+        page.waitForResponse((res) => res.url().includes('/dashboard') && res.url().includes('days=7')),
+        overview.getByRole('button', { name: '7 days' }).click(),
+    ]);
+    expect(rangeResponse.request().headers()['x-inertia-partial-data']).toBeUndefined();
+    const rangePayload = await rangeResponse.json();
+    expect(rangePayload.props.metrics?.days).toBe(7);
     await expect(page).toHaveURL(/days=7/);
     await expect(overview.getByRole('button', { name: '7 days' })).toHaveAttribute('aria-pressed', 'true');
     await overview.getByText('View daily counts').click();
@@ -57,14 +67,39 @@ test('workspace metrics preserve their period when inbox filters change and fit 
 
     const status = page.locator('#dashboard-status');
     await expect(status).toHaveAccessibleName(/status/i);
-    await status.selectOption('resolved');
+    const [statusResponse] = await Promise.all([
+        page.waitForResponse((res) => res.url().includes('/dashboard') && res.url().includes('status=resolved')),
+        status.selectOption('resolved'),
+    ]);
+    expect(statusResponse.request().headers()['x-inertia-partial-data']).toContain('messages');
+    expect(statusResponse.request().headers()['x-inertia-partial-data']).not.toContain('metrics');
+    const statusPayload = await statusResponse.json();
+    expect(statusPayload.props.metrics).toBeUndefined();
     await expect(page).toHaveURL(/status=resolved/);
     await expect(firstReport).toHaveCount(0);
     await status.selectOption('all');
     await expect(firstReport).toHaveCount(1);
 
+    const category = page.locator('#dashboard-category');
+    await expect(category).toHaveAccessibleName(/category/i);
+    const [categoryResponse] = await Promise.all([
+        page.waitForResponse((res) => res.url().includes('/dashboard') && res.url().includes('category=bug')),
+        category.selectOption('bug'),
+    ]);
+    expect(categoryResponse.request().headers()['x-inertia-partial-data']).toContain('messages');
+    expect(categoryResponse.request().headers()['x-inertia-partial-data']).not.toContain('metrics');
+    await expect(page).toHaveURL(/category=bug/);
+    await expect(firstReport).toHaveCount(0);
+    await category.selectOption('all');
+    await expect(firstReport).toHaveCount(1);
+
     await page.getByRole('searchbox').fill('No such report xyz');
-    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    const [searchResponse] = await Promise.all([
+        page.waitForResponse((res) => res.url().includes('/dashboard') && res.url().includes('search=No')),
+        page.getByRole('button', { name: 'Search', exact: true }).click(),
+    ]);
+    expect(searchResponse.request().headers()['x-inertia-partial-data']).toContain('messages');
+    expect(searchResponse.request().headers()['x-inertia-partial-data']).not.toContain('metrics');
     await expect(page).toHaveURL(/search=No/);
     await expect(overview.getByRole('button', { name: '7 days' })).toHaveAttribute('aria-pressed', 'true');
     await expect(overview.getByText('View daily counts')).toBeVisible();

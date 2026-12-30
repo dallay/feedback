@@ -565,7 +565,7 @@ void test('submits the selected category from the app iframe through the host pa
     const requests: { input: unknown; init: unknown }[] = [];
     const loader = startLoader(async (input, init) => {
         requests.push({ input, init });
-        return { ok: true, json: async () => ({}) };
+        return { ok: true, status: 201, json: async () => ({}) };
     });
 
     assert.equal(typeof loader.onMessage, 'function');
@@ -596,7 +596,109 @@ void test('submits the selected category from the app iframe through the host pa
         }),
     });
     assert.deepEqual(JSON.parse(JSON.stringify(iframe.contentWindow.messages[0])), {
-        data: { type: 'feedback:response', ok: true, errors: null, message: null },
+        data: {
+            type: 'feedback:response',
+            ok: true,
+            status: 201,
+            error: null,
+            errors: null,
+            message: null,
+            networkError: false,
+        },
+        targetOrigin: applicationOrigin,
+    });
+});
+
+void test('forwards HTTP status codes and body.error for 429, 403, 422, and 503 responses', async () => {
+    const responses = [
+        { ok: false, status: 429, json: async () => ({ error: 'Too many submissions.' }) },
+        { ok: false, status: 403, json: async () => ({ error: 'Origin not allowed.' }) },
+        {
+            ok: false,
+            status: 422,
+            json: async () => ({ errors: { reproduction_context: ['Choose a safe reproduction context.'] } }),
+        },
+        { ok: false, status: 503, json: async () => ({ message: 'Service unavailable' }) },
+    ];
+    let index = 0;
+    const loader = startLoader(async () => responses[index++]);
+    const iframe = loader.iframe;
+    assert.ok(iframe);
+
+    for (let attempt = 0; attempt < responses.length; attempt += 1) {
+        await loader.onMessage?.({
+            source: iframe.contentWindow,
+            origin: applicationOrigin,
+            data: { type: 'feedback:submit', message: 'Check error forwarding.', category: 'bug' },
+        });
+    }
+
+    assert.deepEqual(
+        iframe.contentWindow.messages.map((entry) => JSON.parse(JSON.stringify(entry.data))),
+        [
+            {
+                type: 'feedback:response',
+                ok: false,
+                status: 429,
+                error: 'Too many submissions.',
+                errors: null,
+                message: null,
+                networkError: false,
+            },
+            {
+                type: 'feedback:response',
+                ok: false,
+                status: 403,
+                error: 'Origin not allowed.',
+                errors: null,
+                message: null,
+                networkError: false,
+            },
+            {
+                type: 'feedback:response',
+                ok: false,
+                status: 422,
+                error: null,
+                errors: { reproduction_context: ['Choose a safe reproduction context.'] },
+                message: null,
+                networkError: false,
+            },
+            {
+                type: 'feedback:response',
+                ok: false,
+                status: 503,
+                error: null,
+                errors: null,
+                message: 'Service unavailable',
+                networkError: false,
+            },
+        ],
+    );
+});
+
+void test('forwards a structured networkError flag without hardcoded English text when fetch rejects', async () => {
+    const loader = startLoader(async () => {
+        throw new TypeError('Failed to fetch');
+    });
+    const iframe = loader.iframe;
+    assert.ok(iframe);
+
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: { type: 'feedback:submit', message: 'Offline submission.', category: 'bug' },
+    });
+
+    assert.deepEqual(JSON.parse(JSON.stringify(iframe.contentWindow.messages[0])), {
+        data: {
+            type: 'feedback:response',
+            ok: false,
+            status: null,
+            error: null,
+            errors: null,
+            message: null,
+            networkError: true,
+        },
         targetOrigin: applicationOrigin,
     });
 });

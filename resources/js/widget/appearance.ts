@@ -31,8 +31,10 @@ type PanelThemeStyles = Partial<
     Record<
         | '--background'
         | '--card'
+        | '--popover'
         | '--foreground'
         | '--card-foreground'
+        | '--popover-foreground'
         | '--muted-foreground'
         | '--primary'
         | '--primary-foreground'
@@ -141,12 +143,14 @@ export function panelThemeStyles(appearance: ResolvedWidgetAppearance): PanelThe
     if (isColor(appearance.panel_background_color)) {
         styles['--background'] = appearance.panel_background_color;
         styles['--card'] = appearance.panel_background_color;
+        styles['--popover'] = appearance.panel_background_color;
     }
 
     if (isColor(appearance.panel_text_color)) {
         const panelTextColor = ensureContrastColor(appearance.panel_text_color, appearance.panel_background_color, 4.5);
         styles['--foreground'] = panelTextColor;
         styles['--card-foreground'] = panelTextColor;
+        styles['--popover-foreground'] = panelTextColor;
         styles['--muted-foreground'] = panelTextColor;
     }
 
