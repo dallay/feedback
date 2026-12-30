@@ -121,6 +121,27 @@ const widgetErrorMessages = {
     ],
 } as const;
 
+const widgetScreenshotMessages = {
+    'widget.screenshotLabel': ['Screenshot (optional)', 'Captura de pantalla (opcional)'],
+    'widget.screenshotDescription': [
+        'Attach or paste one PNG, JPEG, or WebP image up to 5 MiB.',
+        'Adjunta o pega una imagen PNG, JPEG o WebP de hasta 5 MiB.',
+    ],
+    'widget.screenshotChoose': ['Choose image', 'Elegir imagen'],
+    'widget.screenshotPasteHint': [
+        'You can also paste an image from your clipboard while Bug is selected.',
+        'También puedes pegar una imagen desde el portapapeles mientras Error está seleccionado.',
+    ],
+    'widget.screenshotPreviewAlt': ['Selected screenshot preview', 'Vista previa de la captura seleccionada'],
+    'widget.screenshotRemove': ['Remove', 'Quitar'],
+    'widget.screenshotInvalidType': ['Choose a PNG, JPEG, or WebP image.', 'Elige una imagen PNG, JPEG o WebP.'],
+    'widget.screenshotTooLarge': ['Screenshot must be 5 MiB or smaller.', 'La captura debe pesar 5 MiB o menos.'],
+    'widget.screenshotServerInvalid': [
+        'Upload a valid PNG, JPEG, or WebP screenshot up to 5 MiB.',
+        'Sube una captura válida en PNG, JPEG o WebP de hasta 5 MiB.',
+    ],
+} as const;
+
 const widgetConfirmationMessages = {
     'widget.success': ['Feedback received.', 'Recibimos tus comentarios.'],
     'widget.confirmationDescription': [
@@ -135,6 +156,7 @@ export const widgetMessages = {
     ...widgetCategoryMessages,
     ...widgetFormMessages,
     ...widgetContextMessages,
+    ...widgetScreenshotMessages,
     ...widgetValidationMessages,
     ...widgetErrorMessages,
     ...widgetConfirmationMessages,

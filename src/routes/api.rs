@@ -1,3 +1,4 @@
+use laravel::http::middleware::LimitUploads;
 use laravel::prelude::*;
 use serde_json::json;
 
@@ -9,7 +10,8 @@ pub fn routes(route: &mut Router) {
     route.get("/widget-config/{project_id}", widget::config);
     route
         .post("/feedback/{project_id}", widget::submit)
-        .middleware(FeedbackOrigin);
+        .middleware(FeedbackOrigin)
+        .middleware(LimitUploads::megabytes(8));
     route
         .post("/widget-presence/{project_id}", widget::record_presence)
         .middleware(FeedbackOrigin);

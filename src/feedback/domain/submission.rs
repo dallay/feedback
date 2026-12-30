@@ -1,3 +1,4 @@
+use super::attachment::SanitizedScreenshot;
 use super::reproduction_context::ReproductionContext;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -5,6 +6,7 @@ pub(crate) enum InvalidSubmission {
     Category,
     MissingReplyEmail,
     ReproductionContext,
+    Screenshot,
 }
 
 pub(crate) struct Submission {
@@ -13,6 +15,7 @@ pub(crate) struct Submission {
     pub(crate) email: Option<String>,
     pub(crate) reply_consent: bool,
     pub(crate) reproduction_context: Option<ReproductionContext>,
+    pub(crate) screenshot: Option<SanitizedScreenshot>,
 }
 
 impl Submission {
@@ -36,6 +39,10 @@ impl Submission {
             .is_some_and(|context| self.category.as_deref() != Some("bug") || !context.is_valid())
         {
             return Err(InvalidSubmission::ReproductionContext);
+        }
+
+        if self.screenshot.is_some() && self.category.as_deref() != Some("bug") {
+            return Err(InvalidSubmission::Screenshot);
         }
 
         self.reproduction_context = self.reproduction_context.filter(|context| !context.is_empty());

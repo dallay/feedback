@@ -207,6 +207,18 @@ const pairedMessages = {
     'feedback.reproductionPathOmitted': reproductionContextLabels.pathOmitted,
     'feedback.reproductionAppVersion': reproductionContextLabels.appVersion,
     'feedback.reproductionViewport': reproductionContextLabels.viewport,
+    'feedback.screenshotTitle': ['Screenshot', 'Captura de pantalla'],
+    'feedback.screenshotAlt': ['Bug report screenshot attachment', 'Captura de pantalla adjunta al reporte de error'],
+    'feedback.screenshotDelete': ['Delete screenshot', 'Eliminar captura'],
+    'feedback.screenshotDeleting': ['Deleting…', 'Eliminando…'],
+    'feedback.screenshotDeleted': [
+        'Screenshot permanently deleted. The feedback report was kept.',
+        'Captura eliminada definitivamente. El reporte se conservó.',
+    ],
+    'feedback.screenshotDeleteFailed': [
+        'Could not delete the screenshot. Please try again.',
+        'No se pudo eliminar la captura. Inténtalo de nuevo.',
+    ],
     'projectShow.verifyInstructions': [
         'Open each authorized website in a new tab. Then refresh the status to see when the widget last loaded.',
         'Abre cada sitio autorizado en una pestaña nueva. Luego actualiza el estado para ver cuándo cargó el widget por última vez.',

@@ -47,6 +47,15 @@ export interface ReproductionContext {
     } | null;
 }
 
+export interface FeedbackAttachment {
+    id: number;
+    mime_type: 'image/png' | 'image/jpeg' | 'image/webp';
+    byte_size: number;
+    width: number;
+    height: number;
+    created_at: string;
+}
+
 export interface FeedbackMessage {
     id: number;
     project_id: number;

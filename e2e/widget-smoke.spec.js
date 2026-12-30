@@ -1180,3 +1180,148 @@ test('enforces computed WCAG contrast when only a custom panel background color 
 
     await hostPage.close();
 });
+
+test('bug reports support opt-in screenshot upload, retry after failure, private triage view, and owner deletion', async ({
+    page,
+}) => {
+    const bugMessage = `Bug with screenshot ${randomUUID()}`;
+    // Valid 2x2 opaque blue PNG (synthetic fixture, no external files).
+    const validPng = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGPgqrgDRAwQCgAjDgV51ewFyAAAAABJRU5ErkJggg==',
+        'base64',
+    );
+
+    await page.addInitScript(() => window.localStorage.setItem('feedback.locale', 'en'));
+    await page.goto(hostUrl(allowedOrigin, projectId));
+    await page.getByRole('button', { name: 'Share feedback' }).click();
+
+    const widget = page.frameLocator('iframe[title="Share feedback"]');
+    const screenshotInput = widget.locator('#feedback-screenshot');
+
+    // 1. Screenshot picker is opt-in and visible only for Bug reports.
+    await expect(screenshotInput).toHaveCount(0);
+    await widget.getByRole('combobox').click();
+    await widget.getByRole('option', { name: 'Question', exact: true }).click();
+    await expect(screenshotInput).toHaveCount(0);
+
+    await widget.getByRole('combobox').click();
+    await widget.getByRole('option', { name: 'Bug', exact: true }).click();
+    await expect(screenshotInput).toBeVisible();
+
+    // 2. Client-side rejects unsupported SVG, then accepts valid PNG with preview.
+    await screenshotInput.setInputFiles({
+        name: 'evil.svg',
+        mimeType: 'image/svg+xml',
+        buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
+    });
+    await expect(widget.locator('#feedback-screenshot-error')).toBeVisible();
+
+    await screenshotInput.setInputFiles({
+        name: 'checkout-bug.png',
+        mimeType: 'image/png',
+        buffer: validPng,
+    });
+    await expect(widget.locator('#feedback-screenshot-error')).toHaveCount(0);
+    await expect(widget.getByAltText('Selected screenshot preview')).toBeVisible();
+    await expect(widget.getByText(/checkout-bug\.png/)).toBeVisible();
+
+    // Switching away from Bug clears the selection; re-selecting Bug starts clean.
+    await widget.getByRole('combobox').click();
+    await widget.getByRole('option', { name: 'Question', exact: true }).click();
+    await expect(screenshotInput).toHaveCount(0);
+    await widget.getByRole('combobox').click();
+    await widget.getByRole('option', { name: 'Bug', exact: true }).click();
+    await expect(widget.getByAltText('Selected screenshot preview')).toHaveCount(0);
+
+    // Re-attach valid PNG and fill bug message.
+    await screenshotInput.setInputFiles({
+        name: 'checkout-bug.png',
+        mimeType: 'image/png',
+        buffer: validPng,
+    });
+    await widget.getByLabel('Message').fill(bugMessage);
+
+    // 3. Simulated 503 on first multipart POST preserves form + screenshot for retry.
+    let failedUploadOnce = false;
+    await page.route(`${appUrl}/api/feedback/${projectId}`, async (route) => {
+        if (route.request().method() === 'POST' && !failedUploadOnce) {
+            failedUploadOnce = true;
+            await route.fulfill({
+                status: 503,
+                contentType: 'application/json',
+                body: JSON.stringify({ message: 'Temporary upload error' }),
+            });
+            return;
+        }
+        await route.continue();
+    });
+
+    const firstAttempt = page.waitForResponse(
+        (response) =>
+            response.url() === `${appUrl}/api/feedback/${projectId}` && response.request().method() === 'POST',
+    );
+    await widget.getByRole('button', { name: 'Send feedback' }).click();
+    expect((await firstAttempt).status()).toBe(503);
+    await expect(widget.getByRole('alert')).toBeVisible();
+    await expect(widget.getByAltText('Selected screenshot preview')).toBeVisible();
+
+    // Retry succeeds with 201 Created.
+    const retryAttempt = page.waitForResponse(
+        (response) =>
+            response.url() === `${appUrl}/api/feedback/${projectId}` && response.request().method() === 'POST',
+    );
+    await widget.getByRole('button', { name: 'Send feedback' }).click();
+    expect((await retryAttempt).status()).toBe(201);
+    await expect(widget.getByRole('status')).toContainText('Feedback received.');
+
+    // 4. Owner views private screenshot inline in triage with dimensions.
+    await page.goto(`${appUrl}/dashboard`);
+    const closeTour = page.getByRole('button', { name: 'Close tour' });
+    if (await closeTour.isVisible()) {
+        await closeTour.click();
+    }
+    const row = page.getByRole('row').filter({ hasText: bugMessage });
+    await row.getByRole('link', { name: 'Open triage' }).click();
+
+    await expect(page.getByText('Screenshot', { exact: true })).toBeVisible();
+    await expect(page.getByText(/image\/png/)).toBeVisible();
+    await expect(page.getByText(/2 × 2 px/)).toBeVisible();
+    const triageImg = page.getByAltText('Bug report screenshot attachment');
+    await expect(triageImg).toBeVisible();
+    const imgSrc = await triageImg.getAttribute('src');
+    expect(imgSrc).toContain('/attachment');
+    const naturalWidth = await triageImg.evaluate((el) => el.naturalWidth);
+    expect(naturalWidth).toBe(2);
+
+    // Unauthenticated fetch to the private attachment URL is denied (redirect to login / non-200, never image bytes).
+    const anonResponse = await fetch(`${appUrl}${imgSrc}`, { redirect: 'manual' });
+    expect(anonResponse.status).not.toBe(200);
+    expect(anonResponse.headers.get('content-type') ?? '').not.toContain('image/');
+
+    // 5. Owner delete: simulated 503 shows inline destructive Alert, then retry deletes cleanly.
+    let failedDeleteOnce = false;
+    await page.route(`**${imgSrc}`, async (route) => {
+        if (route.request().method() === 'DELETE' && !failedDeleteOnce) {
+            failedDeleteOnce = true;
+            await route.fulfill({
+                status: 503,
+                contentType: 'text/plain',
+                body: 'Storage temporarily unavailable',
+            });
+            return;
+        }
+        await route.continue();
+    });
+
+    await page.getByRole('button', { name: 'Delete screenshot' }).click();
+    await expect(page.getByRole('alert')).toContainText('Could not delete the screenshot. Please try again.');
+    await expect(triageImg).toBeVisible();
+
+    await page.getByRole('button', { name: 'Delete screenshot' }).click();
+    await expect(
+        page.getByText('Screenshot permanently deleted. The feedback report was kept.', { exact: true }),
+    ).toBeVisible();
+    await expect(triageImg).toHaveCount(0);
+    // Parent feedback record remains intact.
+    await expect(page.getByText(bugMessage, { exact: true })).toBeVisible();
+});

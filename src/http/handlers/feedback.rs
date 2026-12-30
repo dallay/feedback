@@ -80,6 +80,7 @@ pub(crate) async fn show(
             projectName => snapshot.project_name,
             feedback => snapshot.feedback,
             reproductionContext => snapshot.reproduction_context,
+            attachment => snapshot.attachment,
             canonicalFeedbackId => snapshot.canonical_feedback_id,
             duplicateCount => detail.duplicate_count,
             relatedFeedback => snapshot.related_feedback,

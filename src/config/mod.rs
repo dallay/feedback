@@ -1,3 +1,4 @@
+pub(crate) mod attachments;
 mod cors;
 mod database;
 pub(crate) mod invitations;

@@ -86,6 +86,7 @@ void test('maps field validation errors without adding a redundant generic reque
                 message: ['The message field is required.'],
                 email: ['The email field must be valid.'],
                 category: ['Invalid category.'],
+                screenshot: ['Attach a PNG, JPEG, or WebP screenshot up to 5 MiB.'],
             },
             message: null,
             networkError: false,
@@ -96,5 +97,6 @@ void test('maps field validation errors without adding a redundant generic reque
     assert.equal(result.messageError, translate('error.feedbackMessage', 'en'));
     assert.equal(result.emailError, translate('error.feedbackEmail', 'en'));
     assert.equal(result.categoryError, translate('error.feedbackCategory', 'en'));
+    assert.equal(result.screenshotError, translate('widget.screenshotServerInvalid', 'en'));
     assert.equal(result.requestError, '');
 });

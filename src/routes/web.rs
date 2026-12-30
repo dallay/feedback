@@ -3,8 +3,8 @@ use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    auth, beta_waitlist, dashboard, feedback, invitations, projects, webhooks, welcome, widget, workspace,
-    workspace_lifecycle,
+    auth, beta_waitlist, dashboard, feedback, feedback_attachments, invitations, projects, webhooks, welcome, widget,
+    workspace, workspace_lifecycle,
 };
 
 pub fn routes(route: &mut Router) {
@@ -88,6 +88,14 @@ fn private_routes(route: &mut Router) {
     );
     route.delete("/projects/{project_id}/origins/{origin_id}", projects::destroy_origin);
     route.get("/projects/{project_id}/feedback/{feedback_id}", feedback::show);
+    route.get(
+        "/projects/{project_id}/feedback/{feedback_id}/attachment",
+        feedback_attachments::show,
+    );
+    route.delete(
+        "/projects/{project_id}/feedback/{feedback_id}/attachment",
+        feedback_attachments::destroy,
+    );
     route.post(
         "/projects/{project_id}/feedback/{feedback_id}/notes",
         feedback::store_note,

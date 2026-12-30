@@ -1,14 +1,19 @@
 use std::path::Path;
 
-use laravel::http::{IntoResponse, Json, NoContent, Request, Response, StatusCode};
+use laravel::http::{IntoResponse, Json, NoContent, Request, Response, StatusCode, UploadedFile};
 use laravel::inertia::{self, props};
 use laravel::routing::Params;
 use laravel::validation::ValidRequest;
 use serde_json::json;
 use sha2::{Digest, Sha256};
+use tokio::sync::Semaphore;
+
+const MAX_CONCURRENT_IMAGE_DECODES: usize = 4;
+static IMAGE_DECODE_SEMAPHORE: Semaphore = Semaphore::const_new(MAX_CONCURRENT_IMAGE_DECODES);
 
 use crate::feedback::application::submit_feedback::{SubmitFeedbackError, submit_feedback};
 use crate::feedback::application::widget_configuration::{load_widget, record_widget_presence};
+use crate::feedback::domain::attachment::{AttachmentError, MAX_SCREENSHOT_BYTES, SanitizedScreenshot};
 use crate::feedback::domain::reproduction_context::{ReproductionContext, Viewport};
 use crate::feedback::domain::submission::{InvalidSubmission, Submission};
 use crate::feedback::infrastructure::laravel_feedback_intake::LaravelFeedbackIntake;
@@ -62,6 +67,7 @@ pub struct SubmitFeedback {
     pub reply_consent: Option<bool>,
     pub turnstile_token: Option<String>,
     pub reproduction_context: Option<ReproductionContextInput>,
+    pub screenshot: Option<UploadedFile>,
 }
 
 #[laravel::input]
@@ -173,12 +179,48 @@ pub async fn submit(Params(project_id): Params<u64>, input: ValidRequest<SubmitF
         }))
         .with_status(status));
     }
+    let screenshot = match form.screenshot {
+        Some(file) => {
+            if form.category.as_deref() != Some("bug") {
+                laravel::validation::invalid!(screenshot => "Screenshots can only be attached to bug reports.");
+            }
+            if file.size() > MAX_SCREENSHOT_BYTES as u64 {
+                laravel::validation::invalid!(screenshot => "Screenshots must be 5 MiB or smaller.");
+            }
+            let bytes = file.bytes().await.map_err(|_| laravel::abort(500))?;
+            let client_mime = file.client_content_type().map(str::to_owned);
+            let client_name = file.client_name().to_owned();
+            let _decode_permit = IMAGE_DECODE_SEMAPHORE.try_acquire().map_err(|_| laravel::abort(503))?;
+            let sanitized = tokio::task::spawn_blocking(move || {
+                SanitizedScreenshot::validate_and_strip(&bytes, client_mime.as_deref(), Some(client_name.as_str()))
+            })
+            .await
+            .map_err(|_| laravel::abort(500))?;
+            match sanitized {
+                Ok(sanitized) => Some(sanitized),
+                Err(AttachmentError::TooLarge) => {
+                    laravel::validation::invalid!(screenshot => "Screenshots must be 5 MiB or smaller.");
+                }
+                Err(
+                    AttachmentError::Empty
+                    | AttachmentError::UnsupportedType
+                    | AttachmentError::SpoofedType
+                    | AttachmentError::InvalidImage,
+                ) => {
+                    laravel::validation::invalid!(screenshot => "Upload a valid PNG, JPEG, or WebP screenshot.");
+                }
+            }
+        }
+        None => None,
+    };
+
     let submission = Submission {
         message: form.message,
         category: form.category,
         email: form.email,
         reply_consent: form.reply_consent == Some(true),
         reproduction_context: form.reproduction_context.map(Into::into),
+        screenshot,
     };
 
     match submit_feedback(&LaravelFeedbackIntake { scope, origin }, submission).await {
@@ -191,6 +233,9 @@ pub async fn submit(Params(project_id): Params<u64>, input: ValidRequest<SubmitF
         }
         Err(SubmitFeedbackError::Invalid(InvalidSubmission::ReproductionContext)) => {
             laravel::validation::invalid!(reproduction_context => "Choose a safe reproduction context for a bug report.");
+        }
+        Err(SubmitFeedbackError::Invalid(InvalidSubmission::Screenshot)) => {
+            laravel::validation::invalid!(screenshot => "Screenshots can only be attached to bug reports.");
         }
         Err(SubmitFeedbackError::Store(error)) => return Err(error),
     }

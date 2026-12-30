@@ -17,7 +17,8 @@ email_address = { version = "0.2", default-features = false }
 getrandom = "0.4"
 hex = "0.4"
 hmac = "0.13"
-laravel-rust = { version = "0.3", features = ["database-postgres", "database-sqlite", "redis", "sqs"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+laravel-rust = { version = "0.3", features = ["database-postgres", "database-sqlite", "redis", "s3", "sqs"] }
 mimalloc = "0.1"
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 prometheus = { version = "0.14", default-features = false }

@@ -4,6 +4,7 @@ export interface FeedbackResponseErrors {
     messageError: string;
     emailError: string;
     categoryError: string;
+    screenshotError: string;
     requestError: string;
 }
 
@@ -27,6 +28,9 @@ export function resolveFeedbackResponseErrors(
     const messageError = hasValidationError(data, 'message') ? translateFieldError('feedbackMessage', locale) : '';
     const emailError = hasValidationError(data, 'email') ? translateFieldError('feedbackEmail', locale) : '';
     const categoryError = hasValidationError(data, 'category') ? translateFieldError('feedbackCategory', locale) : '';
+    const screenshotError = hasValidationError(data, 'screenshot')
+        ? translate('widget.screenshotServerInvalid', locale)
+        : '';
 
     let requestError = '';
 
@@ -42,7 +46,7 @@ export function resolveFeedbackResponseErrors(
         requestError = translate('widget.originNotAllowed', locale);
     } else if (typeof data.status === 'number' && data.status >= 500 && data.status <= 599) {
         requestError = translate('widget.serviceUnavailable', locale);
-    } else if (!messageError && !emailError && !categoryError) {
+    } else if (!messageError && !emailError && !categoryError && !screenshotError) {
         requestError = translate('widget.requestFailed', locale);
     }
 
@@ -50,6 +54,7 @@ export function resolveFeedbackResponseErrors(
         messageError,
         emailError,
         categoryError,
+        screenshotError,
         requestError,
     };
 }

@@ -1,4 +1,5 @@
 pub(crate) mod annotate_feedback;
+pub(crate) mod attachments;
 pub(crate) mod change_status;
 pub mod deliver_reply;
 pub(crate) mod feedback_detail;

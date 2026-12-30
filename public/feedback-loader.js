@@ -170,12 +170,12 @@
         }
 
         try {
+            const requestInit = buildSubmissionRequest(submission);
             const response = await fetch(`${applicationOrigin}/api/feedback/${numericProjectId}`, {
                 method: 'POST',
                 mode: 'cors',
                 credentials: 'omit',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(submission),
+                ...requestInit,
             });
             const body = await response.json().catch(() => ({}));
 
@@ -385,63 +385,159 @@
         return 'en';
     }
 
+    function isValidOptionalEmail(email) {
+        return email === undefined || email === null || (typeof email === 'string' && email.length <= 254);
+    }
+
+    function isValidOptionalTurnstileToken(token) {
+        return token === undefined || (typeof token === 'string' && token.length <= 2048 && token.trim() !== '');
+    }
+
+    function isValidBugAttachments(data) {
+        if (
+            data.reproductionContext !== undefined &&
+            data.category === 'bug' &&
+            !isValidReproductionContext(data.reproductionContext)
+        ) {
+            return false;
+        }
+        if (data.screenshot !== undefined && (data.category !== 'bug' || !isValidScreenshotPayload(data.screenshot))) {
+            return false;
+        }
+        return true;
+    }
+
+    function isValidWidgetSubmissionData(data) {
+        if (data.type !== 'feedback:submit' || typeof data.message !== 'string') {
+            return false;
+        }
+        if (data.message.trim() === '' || data.message.length > 2000) {
+            return false;
+        }
+        if (!isValidOptionalEmail(data.email) || !isValidOptionalTurnstileToken(data.turnstileToken)) {
+            return false;
+        }
+        if (data.category !== undefined && data.category !== null && !isFeedbackCategory(data.category)) {
+            return false;
+        }
+        if (data.replyConsent !== undefined && data.replyConsent !== null && typeof data.replyConsent !== 'boolean') {
+            return false;
+        }
+
+        return isValidBugAttachments(data);
+    }
+
     function readWidgetSubmission(event, iframeWindow, origin) {
         if (
             event.source !== iframeWindow ||
             event.origin !== origin ||
             typeof event.data !== 'object' ||
-            event.data === null
+            event.data === null ||
+            !isValidWidgetSubmissionData(event.data)
         ) {
             return null;
         }
 
         const data = event.data;
-        const email = data.email;
-        const category = data.category;
-        const replyConsent = data.replyConsent;
-        const reproductionContext = data.reproductionContext;
-        const turnstileToken = data.turnstileToken;
-
-        if (
-            data.type !== 'feedback:submit' ||
-            typeof data.message !== 'string' ||
-            data.message.trim() === '' ||
-            data.message.length > 2000 ||
-            (email !== undefined && email !== null && (typeof email !== 'string' || email.length > 254)) ||
-            (category !== undefined && category !== null && !isFeedbackCategory(category)) ||
-            (replyConsent !== undefined && replyConsent !== null && typeof replyConsent !== 'boolean') ||
-            (turnstileToken !== undefined &&
-                (typeof turnstileToken !== 'string' || turnstileToken.length > 2048 || turnstileToken.trim() === '')) ||
-            (reproductionContext !== undefined &&
-                category === 'bug' &&
-                !isValidReproductionContext(reproductionContext))
-        ) {
-            return null;
-        }
-
         const submission = { message: data.message };
 
-        if (typeof turnstileToken === 'string') {
-            submission.turnstile_token = turnstileToken;
+        if (typeof data.turnstileToken === 'string') {
+            submission.turnstile_token = data.turnstileToken;
         }
 
-        if (typeof email === 'string' && email.trim() !== '') {
-            submission.email = email;
+        if (typeof data.email === 'string' && data.email.trim() !== '') {
+            submission.email = data.email;
         }
 
-        if (isFeedbackCategory(category)) {
-            submission.category = category;
+        if (isFeedbackCategory(data.category)) {
+            submission.category = data.category;
         }
 
-        if (replyConsent === true) {
+        if (data.replyConsent === true) {
             submission.reply_consent = true;
         }
 
-        if (category === 'bug' && reproductionContext !== undefined) {
-            submission.reproduction_context = reproductionContext;
+        if (data.category === 'bug' && data.reproductionContext !== undefined) {
+            submission.reproduction_context = data.reproductionContext;
+        }
+
+        if (data.category === 'bug' && data.screenshot !== undefined) {
+            submission.screenshot = data.screenshot;
         }
 
         return submission;
+    }
+
+    function isValidScreenshotPayload(value) {
+        if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+            return false;
+        }
+
+        const allowedTypes = ['image/png', 'image/jpeg', 'image/webp'];
+        const maxBytes = 5 * 1024 * 1024;
+        if (
+            typeof value.name !== 'string' ||
+            value.name.trim() === '' ||
+            value.name.length > 255 ||
+            typeof value.type !== 'string' ||
+            !allowedTypes.includes(value.type)
+        ) {
+            return false;
+        }
+
+        const bytes = value.bytes;
+        const isBuffer =
+            bytes instanceof Uint8Array ||
+            bytes instanceof ArrayBuffer ||
+            (typeof ArrayBuffer !== 'undefined' && ArrayBuffer.isView(bytes));
+        if (!isBuffer) {
+            return false;
+        }
+
+        return bytes.byteLength > 0 && bytes.byteLength <= maxBytes;
+    }
+
+    function buildSubmissionRequest(submission) {
+        if (!submission.screenshot) {
+            return {
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(submission),
+            };
+        }
+
+        const formData = new FormData();
+        formData.append('message', submission.message);
+
+        if (submission.category) {
+            formData.append('category', submission.category);
+        }
+        if (submission.email) {
+            formData.append('email', submission.email);
+        }
+        if (submission.reply_consent === true) {
+            formData.append('reply_consent', 'true');
+        }
+        if (submission.turnstile_token) {
+            formData.append('turnstile_token', submission.turnstile_token);
+        }
+        if (submission.reproduction_context) {
+            const context = submission.reproduction_context;
+            if (typeof context.page_path === 'string') {
+                formData.append('reproduction_context[page_path]', context.page_path);
+            }
+            if (typeof context.app_version === 'string') {
+                formData.append('reproduction_context[app_version]', context.app_version);
+            }
+            if (context.viewport) {
+                formData.append('reproduction_context[viewport][width]', String(context.viewport.width));
+                formData.append('reproduction_context[viewport][height]', String(context.viewport.height));
+            }
+        }
+
+        const blob = new Blob([submission.screenshot.bytes], { type: submission.screenshot.type });
+        formData.append('screenshot', blob, submission.screenshot.name);
+
+        return { body: formData };
     }
 
     function isWidgetContextRequest(event, iframeWindow, origin) {

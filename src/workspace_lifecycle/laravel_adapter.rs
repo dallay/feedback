@@ -82,16 +82,16 @@ impl LifecycleStore for LaravelLifecycle {
     type Error = laravel::Error;
 
     async fn execute(&self, user: u64, slug: &str, action: Command<'_>) -> laravel::Result<Result<Outcome, Denial>> {
-        db::transaction(async move |_| {
+        let (result, objects_to_delete) = db::transaction(async move |_| {
             let Some(workspace) = locked().filter(col("slug").eq(slug)).first::<LockedWorkspace>().await? else {
-                return Ok(Err(Denial::NotFound));
+                return Ok((Err(Denial::NotFound), Vec::new()));
             };
             let id = workspace.id;
             if workspace.archived_at.is_some() {
-                return Ok(Err(Denial::NotFound));
+                return Ok((Err(Denial::NotFound), Vec::new()));
             }
             let Some(actor_role) = role(id, user).await? else {
-                return Ok(Err(Denial::NotFound));
+                return Ok((Err(Denial::NotFound), Vec::new()));
             };
             let target_role = match action {
                 Command::RemoveMember(target) | Command::TransferOwnership(target) => role(id, target).await?,
@@ -106,7 +106,7 @@ impl LifecycleStore for LaravelLifecycle {
             };
             let change = match state.decide(action) {
                 Ok(change) => change,
-                Err(denial) => return Ok(Err(denial)),
+                Err(denial) => return Ok((Err(denial), Vec::new())),
             };
             let time = laravel::now().timestamp();
             match change {
@@ -119,7 +119,7 @@ impl LifecycleStore for LaravelLifecycle {
                 Change::Remove(target) => {
                     remove(id, target).await?;
                     if target == user {
-                        return Ok(Ok(Outcome::Left));
+                        return Ok((Ok(Outcome::Left), Vec::new()));
                     }
                 }
                 Change::Transfer(target) => {
@@ -139,17 +139,31 @@ impl LifecycleStore for LaravelLifecycle {
                         .await?;
                     remove(id, user).await?;
                     revoke_pending(id).await?;
-                    return Ok(Ok(Outcome::Left));
+                    return Ok((Ok(Outcome::Left), Vec::new()));
                 }
                 Change::Delete => {
+                    let objects =
+                        crate::feedback::infrastructure::laravel_feedback_attachments::enqueue_workspace_objects_in_tx(
+                            id,
+                        )
+                        .await?;
                     remove(id, user).await?;
                     erase(id).await?;
-                    return Ok(Ok(Outcome::Left));
+                    return Ok((Ok(Outcome::Left), objects));
                 }
             }
-            Ok(Ok(Outcome::Updated))
+            Ok((Ok(Outcome::Updated), Vec::new()))
         })
-        .await
+        .await?;
+
+        if !objects_to_delete.is_empty() {
+            crate::feedback::infrastructure::laravel_feedback_attachments::drain_workspace_deletions(
+                &objects_to_delete,
+            )
+            .await;
+        }
+
+        Ok(result)
     }
 }
 
@@ -239,6 +253,11 @@ async fn conflicting_labels(id: u64) -> laravel::Result<bool> {
             "webhook_deliveries.project_id",
             "webhook_deliveries.workspace_id",
         ),
+        (
+            "feedback_attachments",
+            "feedback_attachments.project_id",
+            "feedback_attachments.workspace_id",
+        ),
     ] {
         if db::table(table)
             .join("projects", col(project_fk).eq(col("projects.id")))
@@ -269,6 +288,11 @@ async fn conflicting_labels(id: u64) -> laravel::Result<bool> {
             "webhook_deliveries",
             "webhook_deliveries.feedback_id",
             "webhook_deliveries.workspace_id",
+        ),
+        (
+            "feedback_attachments",
+            "feedback_attachments.feedback_id",
+            "feedback_attachments.workspace_id",
         ),
     ] {
         if db::table(table)
@@ -319,17 +343,26 @@ pub(crate) async fn purge_expired() -> laravel::Result<u64> {
         .await?;
     let mut count = 0;
     for id in expired {
-        let deleted = db::transaction(async move |_| {
+        let (deleted, objects_to_delete) = db::transaction(async move |_| {
             let workspace = locked().filter(col("id").eq(id)).first::<LockedWorkspace>().await?;
             if !workspace.is_some_and(|workspace| workspace.archived_at.is_some_and(|at| at <= cutoff))
                 || memberships(id).exists().await?
             {
-                return Ok(false);
+                return Ok((false, Vec::new()));
             }
+            let objects =
+                crate::feedback::infrastructure::laravel_feedback_attachments::enqueue_workspace_objects_in_tx(id)
+                    .await?;
             erase(id).await?;
-            Ok(true)
+            Ok((true, objects))
         })
         .await?;
+        if deleted && !objects_to_delete.is_empty() {
+            crate::feedback::infrastructure::laravel_feedback_attachments::drain_workspace_deletions(
+                &objects_to_delete,
+            )
+            .await;
+        }
         count += u64::from(deleted);
     }
     Ok(count)
