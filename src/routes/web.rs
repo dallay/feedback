@@ -9,7 +9,9 @@ use crate::http::handlers::{
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
-    route.get("/embed/{project_id}", widget::embed);
+    route
+        .get("/embed/{project_id}", widget::embed)
+        .middleware(Throttle::per_minute(60).bucket("widget-embed"));
     route.get("/feedback-loader.js", widget::loader);
     route.get("/login", auth::show_login);
     route.post("/login", auth::login).middleware(Throttle::per_minute(5));

@@ -11,6 +11,10 @@ envVarGroups:
         value: postgres
       - key: SESSION_DRIVER
         value: database
+      - key: SESSION_SECURE_COOKIE
+        value: "true"
+      - key: SESSION_ENCRYPT
+        value: "true"
       - key: CACHE_STORE
         value: database
       - key: QUEUE_CONNECTION
@@ -23,7 +27,7 @@ services:
     name: margindrop-web
     runtime: image
     image:
-      url: ghcr.io/dallay/feedback:0.6.0@sha256:5dd5c306b0e5c478a913b028d7748ab13df27b5c8c8f5b6cb82228da8af3015d
+      url: ghcr.io/dallay/feedback:0.16.1@sha256:96d374163177c73278f16d3122a1d572f5de2f6dc921c1647e3333c70f60b238
     region: frankfurt
     plan: 0.5c-512mb
     healthCheckPath: /up
@@ -31,6 +35,12 @@ services:
     envVars:
       - fromGroup: margindrop-runtime
       - key: APP_KEY
+        sync: false
+      # Required in production: without both keys the widget fails closed
+      # unless WIDGET_TURNSTILE_ALLOW_DISABLED=true is set explicitly.
+      - key: WIDGET_TURNSTILE_SITE_KEY
+        sync: false
+      - key: WIDGET_TURNSTILE_SECRET
         sync: false
       - key: DATABASE_URL
         fromDatabase:
@@ -46,7 +56,7 @@ services:
     name: margindrop-worker
     runtime: image
     image:
-      url: ghcr.io/dallay/feedback:0.6.0@sha256:5dd5c306b0e5c478a913b028d7748ab13df27b5c8c8f5b6cb82228da8af3015d
+      url: ghcr.io/dallay/feedback:0.16.1@sha256:96d374163177c73278f16d3122a1d572f5de2f6dc921c1647e3333c70f60b238
     region: frankfurt
     plan: 0.5c-512mb
     dockerCommand: /usr/local/bin/feedback queue:work --concurrency 1
@@ -71,7 +81,7 @@ services:
     name: margindrop-scheduler
     runtime: image
     image:
-      url: ghcr.io/dallay/feedback:0.6.0@sha256:5dd5c306b0e5c478a913b028d7748ab13df27b5c8c8f5b6cb82228da8af3015d
+      url: ghcr.io/dallay/feedback:0.16.1@sha256:96d374163177c73278f16d3122a1d572f5de2f6dc921c1647e3333c70f60b238
     region: frankfurt
     plan: 0.5c-512mb
     dockerCommand: /usr/local/bin/feedback schedule:work

@@ -24,28 +24,7 @@ pub async fn provision_owner(console: &mut Console) -> laravel::Result<u8> {
             }
         })
         .await?;
-    let password = console
-        .password("Owner password")
-        .required(true)
-        .validate(|password: &String| {
-            if (12..=72).contains(&password.len()) {
-                Ok(())
-            } else {
-                Err("Use a password between 12 and 72 bytes.")
-            }
-        })
-        .await?;
-    let confirmation = console
-        .password("Confirm owner password")
-        .required(true)
-        .validate(move |confirmation: &String| {
-            if confirmation == &password {
-                Ok(())
-            } else {
-                Err("The passwords do not match.")
-            }
-        })
-        .await?;
+    let confirmation = super::prompt_new_password(console, "Owner password", "Confirm owner password").await?;
 
     if !console
         .confirm("Create the first owner account?")
