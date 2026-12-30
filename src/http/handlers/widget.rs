@@ -118,6 +118,7 @@ pub async fn embed(Params(project_id): Params<u64>) -> laravel::Result<Response>
     let widget = load_widget(&LaravelWidgetConfiguration, project_id).await?;
     let frame_ancestors = widget.frame_ancestors();
     let turnstile_site_key = widget_verification::site_key().map_err(|_| laravel::abort(503))?;
+    let attachments_enabled = crate::config::attachments::enabled();
 
     Ok(inertia::render(
         "Widget",
@@ -126,6 +127,7 @@ pub async fn embed(Params(project_id): Params<u64>) -> laravel::Result<Response>
             allowedOrigins => widget.allowed_origins,
             appearance => widget.appearance,
             turnstileSiteKey => turnstile_site_key,
+            attachmentsEnabled => attachments_enabled,
         },
     )
     .with_header("content-security-policy", frame_ancestors)
@@ -197,6 +199,9 @@ pub async fn submit(Params(project_id): Params<u64>, input: ValidRequest<SubmitF
     }
     let screenshot = match form.screenshot {
         Some(file) => {
+            if !crate::config::attachments::enabled() {
+                return Err(laravel::abort(503));
+            }
             if form.category.as_deref() != Some("bug") {
                 laravel::validation::invalid!(screenshot => "Screenshots can only be attached to bug reports.");
             }

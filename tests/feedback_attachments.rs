@@ -1166,6 +1166,143 @@ async fn unverified_remote_s3_and_unsupported_visibility_fail_closed() -> larave
         .await
 }
 
+#[tokio::test]
+async fn attachments_fail_closed_in_production_while_plain_feedback_succeeds() -> laravel::Result<()> {
+    let app_prod = app::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_envs([
+            ("APP_ENV", "production"),
+            ("APP_DEBUG", "false"),
+            ("BCRYPT_ROUNDS", "4"),
+            ("BROADCAST_CONNECTION", "discard"),
+            ("CACHE_STORE", "memory"),
+            ("FEATURE_STORE", "memory"),
+            ("INERTIA_SSR", "false"),
+            ("MAIL_MAILER", "log"),
+            ("OTEL_SDK_DISABLED", "true"),
+            ("QUEUE_CONNECTION", "sync"),
+            ("SEARCH_ENGINE", "database"),
+            ("SESSION_DRIVER", "memory"),
+            ("SMS_SENDER", "log"),
+            ("WORKFLOW_STORE", "memory"),
+            ("WIDGET_TURNSTILE_ALLOW_DISABLED", "true"),
+            ("FEEDBACK_ATTACHMENTS_DISK", "local"),
+            ("FEEDBACK_ATTACHMENTS_VISIBILITY", "private"),
+        ])
+        .create();
+
+    app_prod
+        .scope(async || {
+            app_prod.command("migrate --force").await.assert_successful();
+
+            let fake_disk = storage::fake("local")?;
+            let owner = User::factory().create().await?;
+            let unique_slug = format!("att-prod-guard-{}", owner.id);
+            let (workspace_id, project) = workspace_project(&unique_slug, &owner).await?;
+
+            // Embed endpoint advertises attachmentsEnabled=false in production.
+            let embed = app_prod.get(format!("/embed/{}", project.id)).await;
+            embed.assert_ok();
+            let embed_body = embed.text();
+            assert!(
+                embed_body.contains("\"attachmentsEnabled\":false")
+                    || embed_body.contains("&quot;attachmentsEnabled&quot;:false"),
+                "expected production widget embed to disable attachments UI"
+            );
+
+            // Submitting a bug report WITH a screenshot fails closed with 503 and writes nothing.
+            app_prod
+                .post(format!("/api/feedback/{}", project.id))
+                .header("origin", ALLOWED_ORIGIN)
+                .attach(
+                    "screenshot",
+                    Attachment::from_data(sample_png_with_text_metadata(), "prod-fail.png").mime("image/png"),
+                )
+                .form([
+                    ("message", "Screenshot must fail closed in production"),
+                    ("category", "bug"),
+                ])
+                .await
+                .assert_status(503);
+
+            assert_eq!(
+                db::table("feedbacks")
+                    .filter(col("project_id").eq(project.id))
+                    .count()
+                    .await?,
+                0
+            );
+            assert_eq!(
+                db::table("feedback_attachments")
+                    .filter(col("workspace_id").eq(workspace_id))
+                    .count()
+                    .await?,
+                0
+            );
+            assert_eq!(
+                db::table("attachment_deletions")
+                    .filter(col("workspace_id").eq(workspace_id))
+                    .count()
+                    .await?,
+                0
+            );
+            let stored_files: Vec<String> = fake_disk.all_files("").try_collect().await?;
+            assert!(stored_files.is_empty());
+
+            // Plain bug reports WITHOUT a screenshot continue to work normally in production.
+            app_prod
+                .post(format!("/api/feedback/{}", project.id))
+                .header("origin", ALLOWED_ORIGIN)
+                .form([("message", "Plain bug report in production"), ("category", "bug")])
+                .await
+                .assert_status(201);
+
+            let feedback_id: u64 = db::table("feedbacks")
+                .select(["id"])
+                .filter(col("project_id").eq(project.id))
+                .first::<(u64,)>()
+                .await?
+                .expect("plain feedback row")
+                .0;
+
+            // Authenticated owner attachment read and delete endpoints also fail closed with 503 in production.
+            app_prod
+                .get(format!("/projects/{}/feedback/{feedback_id}/attachment", project.id))
+                .acting_as(&owner)
+                .await
+                .assert_status(503);
+
+            app_prod
+                .delete(format!("/projects/{}/feedback/{feedback_id}/attachment", project.id))
+                .acting_as(&owner)
+                .await
+                .assert_status(503);
+
+            // Clean up rows because this test intentionally omits refresh_database under APP_ENV=production.
+            db::table("feedbacks")
+                .filter(col("project_id").eq(project.id))
+                .delete()
+                .await?;
+            db::table("project_origins")
+                .filter(col("project_id").eq(project.id))
+                .delete()
+                .await?;
+            db::table("projects").filter(col("id").eq(project.id)).delete().await?;
+            db::table("workspace_memberships")
+                .filter(col("workspace_id").eq(workspace_id))
+                .delete()
+                .await?;
+            db::table("workspaces")
+                .filter(col("id").eq(workspace_id))
+                .delete()
+                .await?;
+            db::table("users").filter(col("id").eq(owner.id)).delete().await?;
+
+            Ok(())
+        })
+        .await
+}
+
 #[laravel::test]
 async fn restricted_public_widget_postgres_role_enforces_attachment_upload_rls(
     app: Application,

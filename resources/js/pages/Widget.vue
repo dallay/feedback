@@ -27,7 +27,10 @@ const props = defineProps<{
     allowedOrigins: string[];
     appearance: WidgetAppearance;
     turnstileSiteKey?: string | null;
+    attachmentsEnabled?: boolean;
 }>();
+
+const attachmentsEnabled = computed(() => props.attachmentsEnabled !== false);
 
 const widgetLocale = normalizeLocale(
     typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('locale'),
@@ -235,7 +238,7 @@ function handleScreenshotChange(event: Event): void {
 }
 
 function handlePaste(event: ClipboardEvent): void {
-    if (selectedCategory.value !== 'bug' || isSubmitting.value) {
+    if (!attachmentsEnabled.value || selectedCategory.value !== 'bug' || isSubmitting.value) {
         return;
     }
 
@@ -707,7 +710,8 @@ async function submit(): Promise<void> {
         replyConsent: replyConsent.value,
         reproductionContext: includeReproductionContext.value ? (reproductionContext.value ?? undefined) : undefined,
     };
-    const screenshotSelection = selectedCategory.value === 'bug' ? selectedScreenshot.value : null;
+    const screenshotSelection =
+        attachmentsEnabled.value && selectedCategory.value === 'bug' ? selectedScreenshot.value : null;
 
     const turnstileResult = await resolveTurnstileToken();
     if (!turnstileResult.ok) {
@@ -872,7 +876,7 @@ onUnmounted(() => {
                                     {{ messageError }}
                                 </FieldError>
                             </Field>
-                            <Field v-if="selectedCategory === 'bug'">
+                            <Field v-if="selectedCategory === 'bug' && attachmentsEnabled">
                                 <label
                                     for="feedback-screenshot"
                                     class="flex w-fit items-center gap-2 text-sm leading-snug font-medium select-none"

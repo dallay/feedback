@@ -1,4 +1,7 @@
 use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::fs;
+use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 
 use laravel::config::filesystems::{DiskConfig, Filesystems, LocalDisk};
@@ -6,6 +9,7 @@ use laravel::config::{self, Env, Section};
 
 const MIN_RETENTION_DAYS: i64 = 1;
 const MAX_RETENTION_DAYS: i64 = 3650;
+const PRIVATE_LOCAL_ROOT: &str = "storage/app/private";
 
 #[config::section]
 fn filesystems(env: &Env) -> Filesystems {
@@ -13,7 +17,7 @@ fn filesystems(env: &Env) -> Filesystems {
     // Override the framework's default mounted `local` disk with an unmounted
     // private local disk (`mount: None, public: false`) so attachments cannot be
     // reached through any framework HTTP mount or signed-URL route.
-    filesystems.add_disk("local", LocalDisk::new("storage/app/private"));
+    filesystems.add_disk("local", LocalDisk::new(PRIVATE_LOCAL_ROOT));
     filesystems
 }
 
@@ -27,7 +31,23 @@ pub(crate) struct AttachmentConfig {
     retention_days: i64,
 }
 
+/// Screenshot attachments remain disabled (fail-closed) in production until a
+/// separate reviewed rollout provisions distinct restricted PostgreSQL roles,
+/// scoped RLS policies, and durable shared private storage across web replicas
+/// and background workers.
+pub(crate) fn enabled() -> bool {
+    enabled_for_env(laravel::config().app.env.is_production())
+}
+
+fn enabled_for_env(is_production: bool) -> bool {
+    !is_production
+}
+
 pub(crate) fn configured_disk() -> laravel::Result<String> {
+    if !enabled() {
+        return Err(laravel::abort(503));
+    }
+
     let config = laravel::config();
     let section = config.section::<AttachmentConfig>();
     validate_visibility(&section.visibility)?;
@@ -44,6 +64,10 @@ pub(crate) fn configured_disk() -> laravel::Result<String> {
 }
 
 pub(crate) fn validate_private_disk_name(name: &str) -> laravel::Result<()> {
+    if !enabled() {
+        return Err(laravel::abort(503));
+    }
+
     let config = laravel::config();
     let section = config.section::<AttachmentConfig>();
     validate_visibility(&section.visibility)?;
@@ -84,31 +108,74 @@ fn normalize_local_path(path: &Path) -> Option<PathBuf> {
     Some(normalized)
 }
 
+/// Resolves a local disk root to its real filesystem identity relative to a
+/// canonical `base_dir`, resolving symlinks on all existing path components.
+///
+/// Fails closed (`None`) on:
+/// - empty paths or `..` traversal components,
+/// - dangling symlinks, symlink loops, or permission errors,
+/// - existing non-directory targets when `require_dir_if_exists` is true.
+fn resolve_real_path(path: &Path, canonical_base: &Path, require_dir_if_exists: bool) -> Option<PathBuf> {
+    let normalized = normalize_local_path(path)?;
+    let abs = if normalized.is_absolute() {
+        normalized
+    } else {
+        canonical_base.join(normalized)
+    };
+
+    let mut current = abs.as_path();
+    let mut tail: Vec<OsString> = Vec::new();
+    let resolved_ancestor = loop {
+        match fs::symlink_metadata(current) {
+            Ok(_) => {
+                // `current` exists (or is a symlink). Canonicalize it directly so
+                // dangling symlinks or unreadable links fail closed instead of
+                // silently falling back to a parent directory.
+                let canonical = fs::canonicalize(current).ok()?;
+                if tail.is_empty() && require_dir_if_exists && !canonical.is_dir() {
+                    return None;
+                }
+                break canonical;
+            }
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                let file_name = current.file_name()?.to_os_string();
+                tail.push(file_name);
+                current = current.parent()?;
+            }
+            Err(_) => return None,
+        }
+    };
+
+    let mut resolved = resolved_ancestor;
+    for part in tail.into_iter().rev() {
+        resolved.push(part);
+    }
+    Some(resolved)
+}
+
 fn paths_overlap(left: &Path, right: &Path) -> bool {
     left == right || left.starts_with(right) || right.starts_with(left)
 }
 
-fn is_web_root_or_public_alias(normalized: &Path) -> bool {
-    let web_root = Path::new("public");
-    let public_storage = Path::new("storage/app/public");
-    if paths_overlap(normalized, web_root) || paths_overlap(normalized, public_storage) {
+fn is_web_root_or_public_alias(resolved: &Path, canonical_base: &Path) -> bool {
+    let Some(web_root) = resolve_real_path(Path::new("public"), canonical_base, false) else {
+        return true;
+    };
+    let Some(public_storage) = resolve_real_path(Path::new("storage/app/public"), canonical_base, false) else {
+        return true;
+    };
+    if paths_overlap(resolved, &web_root) || paths_overlap(resolved, &public_storage) {
         return true;
     }
 
-    // Also guard absolute paths that point into a `public` or `storage/app/public` subtree.
-    let components: Vec<&str> = normalized
+    // Also guard paths that point into a `storage/app/public` subtree outside `canonical_base`.
+    let components: Vec<&str> = resolved
         .components()
         .filter_map(|component| match component {
             Component::Normal(part) => part.to_str(),
             _ => None,
         })
         .collect();
-    if components
-        .first()
-        .is_some_and(|first| first.eq_ignore_ascii_case("public"))
-    {
-        return true;
-    }
     components.windows(3).any(|window| {
         window[0].eq_ignore_ascii_case("storage")
             && window[1].eq_ignore_ascii_case("app")
@@ -116,21 +183,40 @@ fn is_web_root_or_public_alias(normalized: &Path) -> bool {
     })
 }
 
-fn is_verified_private_local_disk(name: &str, local: &LocalDisk, disks: &BTreeMap<String, DiskConfig>) -> bool {
+fn is_verified_private_local_disk(
+    name: &str,
+    local: &LocalDisk,
+    disks: &BTreeMap<String, DiskConfig>,
+    base_dir: &Path,
+) -> bool {
     if local.public || local.mount.is_some() {
         return false;
     }
 
-    let Some(normalized_root) = normalize_local_path(&local.root) else {
+    let Ok(canonical_base) = fs::canonicalize(base_dir) else {
         return false;
     };
 
-    if is_web_root_or_public_alias(&normalized_root) {
+    let Some(resolved_root) = resolve_real_path(&local.root, &canonical_base, true) else {
+        return false;
+    };
+
+    // Restrict to the known safe canonical private root (`<canonical_base>/storage/app/private`).
+    // Any symlink escaping this directory (e.g., pointing to `public`, `storage/app/public`,
+    // a mounted disk, or an arbitrary host directory) resolves outside `expected_private_root`
+    // and fails closed.
+    let expected_private_root = canonical_base.join(PRIVATE_LOCAL_ROOT);
+    if !resolved_root.starts_with(&expected_private_root) {
+        return false;
+    }
+
+    if is_web_root_or_public_alias(&resolved_root, &canonical_base) {
         return false;
     }
 
     // Fail closed if any other configured local disk that is public or HTTP-mounted
-    // shares or aliases this disk's root directory.
+    // resolves to a real filesystem path overlapping this private root (catching
+    // relative-vs-absolute aliases and symlinks in either direction).
     for (other_name, other_config) in disks {
         if other_name == name {
             continue;
@@ -138,10 +224,10 @@ fn is_verified_private_local_disk(name: &str, local: &LocalDisk, disks: &BTreeMa
         if let DiskConfig::Local(other_local) = other_config
             && (other_local.public || other_local.mount.is_some())
         {
-            let Some(other_root) = normalize_local_path(&other_local.root) else {
+            let Some(other_resolved) = resolve_real_path(&other_local.root, &canonical_base, false) else {
                 return false;
             };
-            if paths_overlap(&normalized_root, &other_root) {
+            if paths_overlap(&resolved_root, &other_resolved) {
                 return false;
             }
         }
@@ -151,17 +237,25 @@ fn is_verified_private_local_disk(name: &str, local: &LocalDisk, disks: &BTreeMa
 }
 
 /// Fail-closed check that the resolved `DiskConfig` is a verified local private disk
-/// (`!public`, `mount.is_none()`, and no web-root or public/mounted disk alias).
+/// (`!public`, `mount.is_none()`, canonical real path under `<cwd>/storage/app/private`,
+/// and no real-path or symlink overlap with web-root or any public/mounted disk).
 ///
 /// Remote object storage (`S3`, `LaravelCloud`) and ambiguous `ReadThrough` disks
 /// fail closed until real remote bucket-policy/ACL verification is implemented.
 pub(crate) fn is_private_disk_config(name: &str, disks: &BTreeMap<String, DiskConfig>) -> bool {
+    let Ok(cwd) = std::env::current_dir() else {
+        return false;
+    };
+    is_private_disk_config_in_base_dir(name, disks, &cwd)
+}
+
+fn is_private_disk_config_in_base_dir(name: &str, disks: &BTreeMap<String, DiskConfig>, base_dir: &Path) -> bool {
     let Some(config) = disks.get(name) else {
         return false;
     };
 
     match config {
-        DiskConfig::Local(local) => is_verified_private_local_disk(name, local, disks),
+        DiskConfig::Local(local) => is_verified_private_local_disk(name, local, disks, base_dir),
         DiskConfig::S3(_) | DiskConfig::LaravelCloud(_) | DiskConfig::ReadThrough(_) => false,
     }
 }
@@ -180,10 +274,41 @@ pub(crate) fn retention_seconds() -> i64 {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::fs;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
 
     use laravel::config::filesystems::{DiskConfig, LaravelCloudDisk, LocalDisk, ReadThroughDisk, S3Disk};
 
-    use super::{is_private_disk_config, validate_visibility};
+    use super::{enabled_for_env, is_private_disk_config, is_private_disk_config_in_base_dir, validate_visibility};
+
+    struct TempDirGuard(PathBuf);
+
+    impl TempDirGuard {
+        fn new(label: &str) -> Self {
+            static COUNTER: AtomicU64 = AtomicU64::new(0);
+            let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!(
+                "feedback-attachments-path-test-{label}-{}-{unique}",
+                std::process::id()
+            ));
+            let _ = fs::remove_dir_all(&path);
+            fs::create_dir_all(&path).expect("create disposable test dir");
+            Self(path)
+        }
+    }
+
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn attachments_are_disabled_in_production_and_enabled_elsewhere() {
+        assert!(!enabled_for_env(true));
+        assert!(enabled_for_env(false));
+    }
 
     #[test]
     fn rejects_unsupported_visibility_values() {
@@ -256,5 +381,135 @@ mod tests {
         assert!(!is_private_disk_config("private_cloud", &disks));
         assert!(!is_private_disk_config("rt_local", &disks));
         assert!(!is_private_disk_config("unknown", &disks));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_real_filesystem_absolute_aliases_and_symlinks_fail_closed() {
+        use std::os::unix::fs::symlink;
+
+        let sandbox = TempDirGuard::new("aliases");
+        let base = fs::canonicalize(&sandbox.0).expect("canonicalize sandbox");
+        fs::create_dir_all(base.join("storage/app/private")).expect("create private dir");
+        fs::create_dir_all(base.join("storage/app/public")).expect("create public dir");
+        fs::create_dir_all(base.join("storage/app/mounted")).expect("create mounted dir");
+        fs::create_dir_all(base.join("public")).expect("create web root");
+        fs::create_dir_all(base.join("outside")).expect("create outside dir");
+        fs::write(base.join("storage/app/private/regular_file"), b"not a dir").expect("create regular file");
+
+        symlink(
+            base.join("storage/app/public"),
+            base.join("storage/app/private/link_to_public"),
+        )
+        .expect("symlink to public");
+        symlink(
+            base.join("storage/app/mounted"),
+            base.join("storage/app/private/link_to_mounted"),
+        )
+        .expect("symlink to mounted");
+        symlink(base.join("public"), base.join("storage/app/private/link_to_web_root")).expect("symlink to web root");
+        symlink(
+            base.join("storage/app/nonexistent_target"),
+            base.join("storage/app/private/dangling_link"),
+        )
+        .expect("dangling symlink");
+
+        let mut disks = BTreeMap::new();
+        disks.insert("local".into(), DiskConfig::Local(LocalDisk::new("storage/app/private")));
+        disks.insert(
+            "abs_private".into(),
+            DiskConfig::Local(LocalDisk::new(base.join("storage/app/private"))),
+        );
+        disks.insert(
+            "public".into(),
+            DiskConfig::Local(LocalDisk::new("storage/app/public").mount("/storage").public()),
+        );
+        disks.insert(
+            "mounted".into(),
+            DiskConfig::Local(LocalDisk::new("storage/app/mounted").mount("/storage/mounted")),
+        );
+        // Absolute paths aliasing relative public/web-root/mounted directories.
+        disks.insert(
+            "abs_public_alias".into(),
+            DiskConfig::Local(LocalDisk::new(base.join("storage/app/public"))),
+        );
+        disks.insert(
+            "abs_web_root_alias".into(),
+            DiskConfig::Local(LocalDisk::new(base.join("public"))),
+        );
+        disks.insert(
+            "abs_mounted_alias".into(),
+            DiskConfig::Local(LocalDisk::new(base.join("storage/app/mounted"))),
+        );
+        // Symlinks inside `storage/app/private` escaping to public/mounted/web-root or dangling.
+        disks.insert(
+            "symlink_public".into(),
+            DiskConfig::Local(LocalDisk::new("storage/app/private/link_to_public")),
+        );
+        disks.insert(
+            "symlink_public_nested".into(),
+            DiskConfig::Local(LocalDisk::new("storage/app/private/link_to_public/nested")),
+        );
+        disks.insert(
+            "symlink_mounted".into(),
+            DiskConfig::Local(LocalDisk::new("storage/app/private/link_to_mounted")),
+        );
+        disks.insert(
+            "symlink_web_root".into(),
+            DiskConfig::Local(LocalDisk::new("storage/app/private/link_to_web_root")),
+        );
+        disks.insert(
+            "dangling_symlink".into(),
+            DiskConfig::Local(LocalDisk::new("storage/app/private/dangling_link")),
+        );
+        disks.insert(
+            "regular_file_root".into(),
+            DiskConfig::Local(LocalDisk::new("storage/app/private/regular_file")),
+        );
+        disks.insert("outside_root".into(), DiskConfig::Local(LocalDisk::new("outside")));
+
+        assert!(is_private_disk_config_in_base_dir("local", &disks, &base));
+        assert!(is_private_disk_config_in_base_dir("abs_private", &disks, &base));
+        assert!(!is_private_disk_config_in_base_dir("abs_public_alias", &disks, &base));
+        assert!(!is_private_disk_config_in_base_dir("abs_web_root_alias", &disks, &base));
+        assert!(!is_private_disk_config_in_base_dir("abs_mounted_alias", &disks, &base));
+        assert!(!is_private_disk_config_in_base_dir("symlink_public", &disks, &base));
+        assert!(!is_private_disk_config_in_base_dir(
+            "symlink_public_nested",
+            &disks,
+            &base
+        ));
+        assert!(!is_private_disk_config_in_base_dir("symlink_mounted", &disks, &base));
+        assert!(!is_private_disk_config_in_base_dir("symlink_web_root", &disks, &base));
+        assert!(!is_private_disk_config_in_base_dir("dangling_symlink", &disks, &base));
+        assert!(!is_private_disk_config_in_base_dir("regular_file_root", &disks, &base));
+        assert!(!is_private_disk_config_in_base_dir("outside_root", &disks, &base));
+
+        // Reverse alias: a mounted disk whose root is a symlink pointing into `storage/app/private`
+        // MUST cause `"local"` itself to fail closed.
+        symlink(
+            base.join("storage/app/private"),
+            base.join("storage/app/mounted_escape"),
+        )
+        .expect("symlink mounted escape");
+        disks.insert(
+            "mounted_escape".into(),
+            DiskConfig::Local(LocalDisk::new("storage/app/mounted_escape").mount("/leak")),
+        );
+        assert!(!is_private_disk_config_in_base_dir("local", &disks, &base));
+
+        // Direct private-root symlink: if `storage/app/private` itself is a symlink to `storage/app/public`,
+        // `"local"` MUST fail closed.
+        let symlinked_sandbox = TempDirGuard::new("symlinked-private-root");
+        let symlinked_base = fs::canonicalize(&symlinked_sandbox.0).expect("canonicalize second sandbox");
+        fs::create_dir_all(symlinked_base.join("storage/app/public")).expect("create public dir");
+        symlink(
+            symlinked_base.join("storage/app/public"),
+            symlinked_base.join("storage/app/private"),
+        )
+        .expect("symlink private root to public");
+        let mut minimal = BTreeMap::new();
+        minimal.insert("local".into(), DiskConfig::Local(LocalDisk::new("storage/app/private")));
+        assert!(!is_private_disk_config_in_base_dir("local", &minimal, &symlinked_base));
     }
 }
