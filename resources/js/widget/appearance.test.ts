@@ -227,4 +227,48 @@ void test('falls back to high-contrast foreground colors when tenant button or p
     assert.equal(defaultBackgroundLowContrast.panel_background_color, 'var(--background)');
     assert.equal(defaultBackgroundLowContrast.panel_text_color, '#000000');
     assert.equal(panelThemeStyles(defaultBackgroundLowContrast)['--ring'], '#000000');
+
+    // Custom dark panel_background_color alone guards effective default text/card/popover/muted tokens.
+    const darkBackgroundOnly = resolveWidgetAppearance(
+        createAppearance({
+            panel_background_color: '#18181b',
+        }),
+    );
+    assert.equal(darkBackgroundOnly.panel_background_color, '#18181b');
+    assert.equal(darkBackgroundOnly.panel_text_color, '#ffffff');
+    assert.equal(darkBackgroundOnly.panel_accent_color, 'var(--primary)');
+    assert.deepEqual(panelThemeStyles(darkBackgroundOnly), {
+        '--background': '#18181b',
+        '--card': '#18181b',
+        '--popover': '#18181b',
+        '--foreground': '#ffffff',
+        '--card-foreground': '#ffffff',
+        '--popover-foreground': '#ffffff',
+        '--muted-foreground': '#ffffff',
+    });
+
+    // Direct call to panelThemeStyles with custom dark background and unmodified CSS var defaults also guards foreground tokens.
+    const directDarkBackgroundOnly = panelThemeStyles({
+        ...resolveWidgetAppearance(createAppearance()),
+        panel_background_color: '#18181b',
+    });
+    assert.equal(directDarkBackgroundOnly['--foreground'], '#ffffff');
+    assert.equal(directDarkBackgroundOnly['--card-foreground'], '#ffffff');
+    assert.equal(directDarkBackgroundOnly['--popover-foreground'], '#ffffff');
+    assert.equal(directDarkBackgroundOnly['--muted-foreground'], '#ffffff');
+
+    // Custom light/mid background alone guards effective default --muted-foreground and --ring when they fail WCAG thresholds.
+    const lightGrayBackgroundOnly = resolveWidgetAppearance(
+        createAppearance({
+            panel_background_color: '#f4f4f5',
+        }),
+    );
+    assert.equal(lightGrayBackgroundOnly.panel_text_color, 'var(--foreground)');
+    assert.deepEqual(panelThemeStyles(lightGrayBackgroundOnly), {
+        '--background': '#f4f4f5',
+        '--card': '#f4f4f5',
+        '--popover': '#f4f4f5',
+        '--muted-foreground': '#000000',
+        '--ring': '#000000',
+    });
 });

@@ -138,14 +138,18 @@ function isButtonPosition(value: string | null | undefined): value is ButtonPosi
 }
 
 const DEFAULT_PANEL_BACKGROUND_HEX = '#ffffff';
+const DEFAULT_PANEL_TEXT_HEX = '#0a0a0a';
+const DEFAULT_PANEL_MUTED_TEXT_HEX = '#737373';
+const DEFAULT_PANEL_RING_HEX = '#a1a1a1';
 
 export function panelThemeStyles(appearance: ResolvedWidgetAppearance): PanelThemeStyles {
     const styles: PanelThemeStyles = {};
-    const panelContrastBackground = isColor(appearance.panel_background_color)
+    const hasCustomPanelBackground = isColor(appearance.panel_background_color);
+    const panelContrastBackground = hasCustomPanelBackground
         ? appearance.panel_background_color
         : DEFAULT_PANEL_BACKGROUND_HEX;
 
-    if (isColor(appearance.panel_background_color)) {
+    if (hasCustomPanelBackground) {
         styles['--background'] = appearance.panel_background_color;
         styles['--card'] = appearance.panel_background_color;
         styles['--popover'] = appearance.panel_background_color;
@@ -157,12 +161,24 @@ export function panelThemeStyles(appearance: ResolvedWidgetAppearance): PanelThe
         styles['--card-foreground'] = panelTextColor;
         styles['--popover-foreground'] = panelTextColor;
         styles['--muted-foreground'] = panelTextColor;
+    } else if (hasCustomPanelBackground) {
+        if ((contrastRatio(DEFAULT_PANEL_TEXT_HEX, panelContrastBackground) ?? 0) < 4.5) {
+            const fallbackTextColor = contrastingTextColor(panelContrastBackground);
+            styles['--foreground'] = fallbackTextColor;
+            styles['--card-foreground'] = fallbackTextColor;
+            styles['--popover-foreground'] = fallbackTextColor;
+            styles['--muted-foreground'] = fallbackTextColor;
+        } else if ((contrastRatio(DEFAULT_PANEL_MUTED_TEXT_HEX, panelContrastBackground) ?? 0) < 4.5) {
+            styles['--muted-foreground'] = contrastingTextColor(panelContrastBackground);
+        }
     }
 
     if (isColor(appearance.panel_accent_color)) {
         styles['--primary'] = appearance.panel_accent_color;
         styles['--primary-foreground'] = contrastingTextColor(appearance.panel_accent_color);
         styles['--ring'] = ensureContrastColor(appearance.panel_accent_color, panelContrastBackground, 3);
+    } else if (hasCustomPanelBackground && (contrastRatio(DEFAULT_PANEL_RING_HEX, panelContrastBackground) ?? 0) < 3) {
+        styles['--ring'] = contrastingTextColor(panelContrastBackground);
     }
 
     return styles;
@@ -190,11 +206,13 @@ export function resolveWidgetAppearance(appearance: WidgetAppearance | null): Re
     const panelBackgroundColor = isColor(values.panel_background_color)
         ? values.panel_background_color
         : DEFAULT_APPEARANCE.panel_background_color;
-    const panelContrastBackground = isColor(panelBackgroundColor) ? panelBackgroundColor : DEFAULT_PANEL_BACKGROUND_HEX;
-    const rawPanelTextColor = isColor(values.panel_text_color)
-        ? values.panel_text_color
-        : DEFAULT_APPEARANCE.panel_text_color;
-    const panelTextColor = ensureContrastColor(rawPanelTextColor, panelContrastBackground, 4.5);
+    const hasCustomPanelBackground = isColor(panelBackgroundColor);
+    const panelContrastBackground = hasCustomPanelBackground ? panelBackgroundColor : DEFAULT_PANEL_BACKGROUND_HEX;
+    const panelTextColor = isColor(values.panel_text_color)
+        ? ensureContrastColor(values.panel_text_color, panelContrastBackground, 4.5)
+        : hasCustomPanelBackground && (contrastRatio(DEFAULT_PANEL_TEXT_HEX, panelContrastBackground) ?? 0) < 4.5
+          ? contrastingTextColor(panelContrastBackground)
+          : DEFAULT_APPEARANCE.panel_text_color;
     const panelAccentColor = values.panel_accent_color;
 
     return {
