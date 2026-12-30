@@ -1,4 +1,4 @@
-use laravel::db::Condition;
+use laravel::db::{self, Condition, col};
 use laravel::pagination::Paginator;
 
 use crate::feedback::application::load_dashboard::{DashboardReader, InboxCategory, InboxFilters, MetricsRange};
@@ -14,6 +14,16 @@ pub(crate) struct LaravelDashboard {
     pub(crate) workspace_id: u64,
 }
 
+impl LaravelDashboard {
+    fn workspace_projects(&self) -> laravel::db::Builder {
+        // Explicit project scope also protects SQLite, where workspace RLS is not available,
+        // and preserves authorized legacy feedback rows whose nullable workspace_id label is absent.
+        db::table("projects")
+            .select(["id"])
+            .filter(col("workspace_id").eq(self.workspace_id))
+    }
+}
+
 impl DashboardReader for LaravelDashboard {
     type Inbox = Paginator<Feedback>;
     type Metrics = DashboardMetrics;
@@ -21,16 +31,14 @@ impl DashboardReader for LaravelDashboard {
 
     async fn read_inbox(&self, filters: &InboxFilters<'_>) -> laravel::Result<Self::Inbox> {
         postgres_workspace::transaction(self.workspace_id, async || {
-            // Explicit workspace scope also protects SQLite, where workspace RLS is not available,
-            // and lets PostgreSQL and SQLite use the `(workspace_id, created_at, id)` composite index.
-            inbox_page(Feedback::workspace_id.eq(Some(self.workspace_id)), filters).await
+            inbox_page(Feedback::project_id.is_in(self.workspace_projects()), filters).await
         })
         .await
     }
 
     async fn read_metrics(&self, range: MetricsRange) -> laravel::Result<Self::Metrics> {
         postgres_workspace::transaction(self.workspace_id, async || {
-            dashboard_metrics::load(self.workspace_id, range).await
+            dashboard_metrics::load(self.workspace_projects(), range).await
         })
         .await
     }

@@ -5,10 +5,8 @@ use laravel::testing::prelude::*;
 const ALLOWED_ORIGIN: &str = "https://customer.example";
 
 async fn create_feedback(project_id: u64, message: &'static str, status: &'static str) -> laravel::Result<Feedback> {
-    let workspace_id = Project::find_or_fail(project_id).await?.workspace_id;
     create!(Feedback {
         project_id,
-        workspace_id,
         message,
         category: None,
         email: None,
@@ -333,7 +331,6 @@ async fn dashboard_search_combines_with_filters_and_matches_message_or_email(app
     let project = app::testing::legacy_project().await?;
     let message_match = create!(Feedback {
         project_id: project.id,
-        workspace_id: project.workspace_id,
         message: "Needle in this report",
         category: Some("bug".to_owned()),
         email: None,
@@ -342,7 +339,6 @@ async fn dashboard_search_combines_with_filters_and_matches_message_or_email(app
     .await?;
     let email_match = create!(Feedback {
         project_id: project.id,
-        workspace_id: project.workspace_id,
         message: "Checkout feedback",
         category: Some("bug".to_owned()),
         email: Some("needle@example.com".to_owned()),
@@ -351,7 +347,6 @@ async fn dashboard_search_combines_with_filters_and_matches_message_or_email(app
     .await?;
     create!(Feedback {
         project_id: project.id,
-        workspace_id: project.workspace_id,
         message: "Report with another search term",
         category: Some("bug".to_owned()),
         email: None,
@@ -360,7 +355,6 @@ async fn dashboard_search_combines_with_filters_and_matches_message_or_email(app
     .await?;
     create!(Feedback {
         project_id: project.id,
-        workspace_id: project.workspace_id,
         message: "Needle in another category",
         category: Some("feature".to_owned()),
         email: None,
@@ -369,7 +363,6 @@ async fn dashboard_search_combines_with_filters_and_matches_message_or_email(app
     .await?;
     create!(Feedback {
         project_id: project.id,
-        workspace_id: project.workspace_id,
         message: "Needle with another status",
         category: Some("bug".to_owned()),
         email: None,
