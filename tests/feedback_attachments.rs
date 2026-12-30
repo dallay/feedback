@@ -1265,15 +1265,199 @@ async fn attachments_fail_closed_in_production_while_plain_feedback_succeeds() -
                 .expect("plain feedback row")
                 .0;
 
-            // Authenticated owner attachment read and delete endpoints also fail closed with 503 in production.
+            // Authenticated owner attachment read endpoint remains fail-closed with 503 in production.
+            let attachment_path = format!(
+                "/w/{unique_slug}/projects/{}/feedback/{feedback_id}/attachment",
+                project.id
+            );
             app_prod
-                .get(format!("/projects/{}/feedback/{feedback_id}/attachment", project.id))
+                .get(&attachment_path)
                 .acting_as(&owner)
                 .await
                 .assert_status(503);
 
+            // Synthetic pre-existing legacy tombstone deletion/retry case in production:
+            // 1) When no verified private backend is available (e.g., disk = "unavailable_disk"),
+            //    both owner DELETE and scheduled retention MUST fail closed, increment attempts,
+            //    and preserve existing DB rows and object bytes (never pretend deletion succeeded).
+            let now = laravel::now().timestamp();
+            let overdue = now.checked_sub(5.minutes()).map_err(|_| laravel::abort(500))?;
+            let expires_at = now
+                .checked_add((90 * 86_400).seconds())
+                .map_err(|_| laravel::abort(500))?;
+            let legacy_key = format!(
+                "feedback-attachments/{workspace_id}/{}/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png",
+                project.id
+            );
+            fake_disk.put(&legacy_key, sample_png_with_text_metadata()).await?;
+            db::table("feedback_attachments")
+                .insert(values! {
+                    feedback_id: feedback_id,
+                    project_id: project.id,
+                    workspace_id: workspace_id,
+                    disk: "unavailable_disk",
+                    storage_path: legacy_key.as_str(),
+                    mime_type: "image/png",
+                    byte_size: 128i64,
+                    width: 4i32,
+                    height: 3i32,
+                    expires_at: expires_at,
+                    deleted_at: now,
+                    created_at: overdue,
+                    updated_at: now,
+                })
+                .await?;
+            db::table("attachment_deletions")
+                .insert(values! {
+                    workspace_id: workspace_id,
+                    disk: "unavailable_disk",
+                    storage_path: legacy_key.as_str(),
+                    state: "pending_delete",
+                    claim_token: None::<String>,
+                    claimed_until: None::<laravel::time::Timestamp>,
+                    attempts: 0i32,
+                    next_attempt_at: overdue,
+                    created_at: overdue,
+                    updated_at: overdue,
+                })
+                .await?;
+
+            // Owner DELETE on unverified disk fails closed with 503 and preserves tombstone + outbox + file.
             app_prod
-                .delete(format!("/projects/{}/feedback/{feedback_id}/attachment", project.id))
+                .delete(&attachment_path)
+                .acting_as(&owner)
+                .await
+                .assert_status(503);
+            app_prod
+                .assert_database_has("feedback_attachments", json!({ "feedback_id": feedback_id }))
+                .await;
+            app_prod
+                .assert_database_has(
+                    "attachment_deletions",
+                    json!({ "storage_path": legacy_key, "attempts": 1 }),
+                )
+                .await;
+            fake_disk.assert_exists(&legacy_key).await;
+
+            // Scheduled retention on unverified disk also fails closed and preserves rows + file.
+            db::table("attachment_deletions")
+                .filter(col("storage_path").eq(legacy_key.as_str()))
+                .update(values! { next_attempt_at: overdue })
+                .await?;
+            app_prod
+                .command("attachments:purge-expired")
+                .await
+                .assert_successful()
+                .assert_error_output_contains("Purged 0 expired attachment(s).");
+            app_prod
+                .assert_database_has("feedback_attachments", json!({ "feedback_id": feedback_id }))
+                .await;
+            app_prod
+                .assert_database_has(
+                    "attachment_deletions",
+                    json!({ "storage_path": legacy_key, "state": "pending_delete", "attempts": 2 }),
+                )
+                .await;
+            fake_disk.assert_exists(&legacy_key).await;
+
+            // 2) Once a verified private disk ("local") is available, authorized owner DELETE retry
+            //    removes the object and cleans up both tombstone and outbox rows while keeping the report.
+            db::table("feedback_attachments")
+                .filter(col("feedback_id").eq(feedback_id))
+                .update(values! { disk: "local" })
+                .await?;
+            db::table("attachment_deletions")
+                .filter(col("storage_path").eq(legacy_key.as_str()))
+                .update(values! { disk: "local" })
+                .await?;
+            app_prod
+                .delete(&attachment_path)
+                .acting_as(&owner)
+                .await
+                .assert_redirect();
+            fake_disk.assert_missing(&legacy_key).await;
+            app_prod
+                .assert_database_missing("feedback_attachments", json!({ "feedback_id": feedback_id }))
+                .await;
+            app_prod
+                .assert_database_missing("attachment_deletions", json!({ "storage_path": legacy_key }))
+                .await;
+            app_prod
+                .assert_database_has(
+                    "feedbacks",
+                    json!({ "id": feedback_id, "message": "Plain bug report in production" }),
+                )
+                .await;
+
+            // 3) Scheduled retention/outbox purge also cleans up a pre-existing legacy tombstone on a
+            //    verified private disk in production while reads and new screenshot intake remain denied.
+            let legacy_purge_key = format!(
+                "feedback-attachments/{workspace_id}/{}/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.png",
+                project.id
+            );
+            fake_disk
+                .put(&legacy_purge_key, sample_png_with_text_metadata())
+                .await?;
+            db::table("feedback_attachments")
+                .insert(values! {
+                    feedback_id: feedback_id,
+                    project_id: project.id,
+                    workspace_id: workspace_id,
+                    disk: "local",
+                    storage_path: legacy_purge_key.as_str(),
+                    mime_type: "image/png",
+                    byte_size: 128i64,
+                    width: 4i32,
+                    height: 3i32,
+                    expires_at: expires_at,
+                    deleted_at: now,
+                    created_at: overdue,
+                    updated_at: now,
+                })
+                .await?;
+            db::table("attachment_deletions")
+                .insert(values! {
+                    workspace_id: workspace_id,
+                    disk: "local",
+                    storage_path: legacy_purge_key.as_str(),
+                    state: "pending_delete",
+                    claim_token: None::<String>,
+                    claimed_until: None::<laravel::time::Timestamp>,
+                    attempts: 0i32,
+                    next_attempt_at: overdue,
+                    created_at: overdue,
+                    updated_at: overdue,
+                })
+                .await?;
+            app_prod
+                .command("attachments:purge-expired")
+                .await
+                .assert_successful()
+                .assert_error_output_contains("Purged 1 expired attachment(s).");
+            fake_disk.assert_missing(&legacy_purge_key).await;
+            app_prod
+                .assert_database_missing("feedback_attachments", json!({ "feedback_id": feedback_id }))
+                .await;
+            app_prod
+                .assert_database_missing("attachment_deletions", json!({ "storage_path": legacy_purge_key }))
+                .await;
+
+            // New screenshot intake and reads remain denied in production after cleanup.
+            app_prod
+                .post(format!("/api/feedback/{}", project.id))
+                .header("origin", ALLOWED_ORIGIN)
+                .attach(
+                    "screenshot",
+                    Attachment::from_data(sample_png_with_text_metadata(), "prod-still-denied.png").mime("image/png"),
+                )
+                .form([
+                    ("message", "Screenshot still denied after cleanup"),
+                    ("category", "bug"),
+                ])
+                .await
+                .assert_status(503);
+            app_prod
+                .get(&attachment_path)
                 .acting_as(&owner)
                 .await
                 .assert_status(503);

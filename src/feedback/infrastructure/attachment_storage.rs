@@ -31,6 +31,11 @@ fn open_private_disk(name: &str) -> laravel::Result<storage::Disk> {
     storage::disk(name)
 }
 
+fn open_private_disk_for_cleanup(name: &str) -> laravel::Result<storage::Disk> {
+    attachments::validate_private_disk_for_cleanup(name)?;
+    storage::disk(name)
+}
+
 pub(crate) fn prepare_object_target(
     workspace_id: u64,
     project_id: u64,
@@ -65,7 +70,7 @@ pub(crate) async fn get_bytes(disk_name: &str, path: &str) -> laravel::Result<Op
 }
 
 pub(crate) async fn delete_object(disk_name: &str, path: &str) -> laravel::Result<()> {
-    let disk = open_private_disk(disk_name)?;
+    let disk = open_private_disk_for_cleanup(disk_name)?;
     match timeout(STORAGE_OP_TIMEOUT, disk.delete(path))
         .await
         .map_err(|_| laravel::abort(503))?

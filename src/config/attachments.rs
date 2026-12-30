@@ -59,15 +59,26 @@ pub(crate) fn configured_disk() -> laravel::Result<String> {
         configured
     };
 
-    validate_private_disk_name(&disk)?;
+    validate_private_disk_for_cleanup(&disk)?;
     Ok(disk)
 }
 
+/// Validates both feature enablement and private-disk safety.
+/// Used for new uploads and reads, which remain fail-closed in production.
 pub(crate) fn validate_private_disk_name(name: &str) -> laravel::Result<()> {
     if !enabled() {
         return Err(laravel::abort(503));
     }
 
+    validate_private_disk_for_cleanup(name)
+}
+
+/// Validates private-disk safety independently of feature enablement so
+/// authorized cleanup (owner deletion, retention purge, and workspace erasure)
+/// can still remove pre-existing valid private objects/tombstones when new
+/// screenshot intake and reads are disabled in production, while failing closed
+/// whenever no verified private disk backend is available.
+pub(crate) fn validate_private_disk_for_cleanup(name: &str) -> laravel::Result<()> {
     let config = laravel::config();
     let section = config.section::<AttachmentConfig>();
     validate_visibility(&section.visibility)?;
