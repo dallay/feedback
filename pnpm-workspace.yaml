@@ -13,4 +13,4 @@ allowBuilds:
 overrides:
     katex: 0.19.1
     minimatch: 11.0.18
-    vite: 'npm:@voidzero-dev/vite-plus-core@8.4.4001'
+    vite: 'npm:@voidzero-dev/vite-plus-core@8.4.5000'
