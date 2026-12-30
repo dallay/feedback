@@ -22,15 +22,20 @@ import {
 import { verifyWidgetVisitor } from '@/widget/turnstile';
 import { registerTools, type ToolRegistration, type WebMCPTool } from '@/webmcp/register-tools';
 
-const props = defineProps<{
-    projectId: number;
-    allowedOrigins: string[];
-    appearance: WidgetAppearance;
-    turnstileSiteKey?: string | null;
-    attachmentsEnabled?: boolean;
-}>();
+const props = withDefaults(
+    defineProps<{
+        projectId: number;
+        allowedOrigins: string[];
+        appearance: WidgetAppearance;
+        turnstileSiteKey?: string | null;
+        attachmentsEnabled?: boolean;
+    }>(),
+    {
+        attachmentsEnabled: false,
+    },
+);
 
-const attachmentsEnabled = computed(() => props.attachmentsEnabled !== false);
+const attachmentsEnabled = computed(() => props.attachmentsEnabled === true);
 
 const widgetLocale = normalizeLocale(
     typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('locale'),
