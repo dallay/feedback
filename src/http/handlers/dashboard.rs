@@ -1,12 +1,20 @@
 use super::workspace::{LAST_WORKSPACE, PrivateWorkspace, WorkspaceParams};
 use crate::feedback::application::load_dashboard::load_dashboard;
 use crate::feedback::infrastructure::laravel_dashboard::LaravelDashboard;
-use crate::models::User;
+use crate::models::{Feedback, User};
 use laravel::auth::Authenticated;
 use laravel::http::{IntoResponse, Query, Redirect, Request, Response};
 use laravel::inertia::{self, props};
 use laravel::routing::Params;
+use serde::Serialize;
 use serde_json::json;
+
+#[derive(Serialize)]
+struct DashboardFeedbackMessage {
+    #[serde(flatten)]
+    feedback: Feedback,
+    project_name: String,
+}
 
 #[laravel::query]
 pub struct DashboardFilter {
@@ -46,7 +54,7 @@ pub(crate) async fn show(
     let reader = LaravelDashboard {
         workspace_id: workspace.verified_id(),
     };
-    let ((paginator, metrics), filters) = load_dashboard(
+    let (snapshot, filters) = load_dashboard(
         &reader,
         filter.status.as_deref(),
         filter.category.as_deref(),
@@ -54,7 +62,7 @@ pub(crate) async fn show(
         filter.days.as_deref(),
     )
     .await?;
-    let paginator = paginator.with_query_string();
+    let paginator = snapshot.page.with_query_string();
     let pagination = json!({
         "currentPage": paginator.current_page(),
         "lastPage": paginator.last_page(),
@@ -63,7 +71,16 @@ pub(crate) async fn show(
         "previousUrl": paginator.previous_page_url(),
         "nextUrl": paginator.next_page_url(),
     });
-    let messages = paginator.into_items();
+    let metrics = snapshot.metrics;
+    let project_names = snapshot.project_names;
+    let messages: Vec<DashboardFeedbackMessage> = paginator
+        .into_items()
+        .into_iter()
+        .map(|feedback| {
+            let project_name = project_names.get(&feedback.project_id).cloned().unwrap_or_default();
+            DashboardFeedbackMessage { feedback, project_name }
+        })
+        .collect();
 
     Ok(inertia::render(
         "Dashboard",

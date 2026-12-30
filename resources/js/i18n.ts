@@ -142,6 +142,15 @@ const pairedMessages = {
     'feedback.duplicateClearSelection': ['Clear selected report', 'Quitar reporte seleccionado'],
     'feedback.linkDuplicate': ['Link report', 'Vincular reporte'],
     'feedback.unlinkDuplicate': ['Unlink', 'Desvincular'],
+    'feedback.statusSaving': ['Saving…', 'Guardando…'],
+    'feedback.statusRateLimited': [
+        'Too many status updates. Wait a moment and try again.',
+        'Demasiados cambios de estado. Espera un momento e inténtalo de nuevo.',
+    ],
+    'feedback.statusUpdateFailed': [
+        'Could not update status. Try again.',
+        'No se pudo actualizar el estado. Inténtalo de nuevo.',
+    ],
     'feedback.duplicateMember': [
         'This report is part of the group for report',
         'Este reporte forma parte del grupo del reporte',
