@@ -193,6 +193,11 @@ function startLoader(fetcher: (...args: unknown[]) => Promise<unknown>, options:
         addEventListener(type: string, listener: (event: unknown) => Promise<void>) {
             windowListeners.set(type, listener);
         },
+        removeEventListener(type: string, listener: (event: unknown) => Promise<void>) {
+            if (windowListeners.get(type) === listener) {
+                windowListeners.delete(type);
+            }
+        },
     };
 
     const navigator = {
@@ -244,6 +249,7 @@ function startLoader(fetcher: (...args: unknown[]) => Promise<unknown>, options:
         },
         onMessage: windowListeners.get('message'),
         onOpen: windowListeners.get('margindrop:open'),
+        getKeydownListener: () => windowListeners.get('keydown'),
     };
 }
 
@@ -302,21 +308,22 @@ void test('defers iframe creation and /embed fetch until user interaction or mar
     assert.ok(iframe);
     assert.equal(iframe.src, `${applicationOrigin}/embed/42?locale=en`);
     assert.equal(iframe.hidden, false);
-    assert.equal(loader.container?.children[0], iframe);
-    assert.equal(loader.container?.children[1], loader.button);
+    assert.equal(loader.container?.children[0], loader.button);
+    assert.equal(loader.container?.children[1], iframe);
 });
 
 void test('preconnects to the application origin once on button hover or focus', () => {
     const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
-    assert.equal(loader.headElements.length, 0);
+    const preconnectLinks = () => loader.headElements.filter((element) => element.tagName === 'link');
+    assert.equal(preconnectLinks().length, 0);
 
     loader.button?.listeners.get('pointerenter')?.(undefined);
     loader.button?.listeners.get('focus')?.(undefined);
 
-    assert.equal(loader.headElements.length, 1);
-    assert.equal(loader.headElements[0]?.tagName, 'link');
-    assert.equal(loader.headElements[0]?.attributes.get('rel'), 'preconnect');
-    assert.equal(loader.headElements[0]?.attributes.get('href'), applicationOrigin);
+    assert.equal(preconnectLinks().length, 1);
+    assert.equal(preconnectLinks()[0]?.tagName, 'link');
+    assert.equal(preconnectLinks()[0]?.attributes.get('rel'), 'preconnect');
+    assert.equal(preconnectLinks()[0]?.attributes.get('href'), applicationOrigin);
 });
 
 void test('fetches and applies cached appearance config before mounting the iframe', async () => {
@@ -821,7 +828,7 @@ void test('applies saved appearance from the expected iframe and application ori
     assert.equal(container.style.right, 'auto');
     assert.equal(container.style.bottom, 'auto');
     assert.equal(container.style.display, 'flex');
-    assert.equal(container.style.flexDirection, 'column-reverse');
+    assert.equal(container.style.flexDirection, 'column');
     assert.equal(container.style.alignItems, 'flex-start');
     assert.equal(iframe.title, 'Tell us');
     assert.equal(iframe.style.background, '#eeeeee');
@@ -928,7 +935,7 @@ void test('ignores each invalid style while applying the other valid appearance 
         ...initialAppearance,
         button_label_en: 'Updated label',
         button_background_color: 'url(https://attacker.example/a)',
-        button_text_color: '#010203',
+        button_text_color: '#eef6ff',
         button_radius: '30',
         button_position: 'center',
         panel_background_color: 'red',
@@ -937,7 +944,7 @@ void test('ignores each invalid style while applying the other valid appearance 
 
     assert.equal(button.textContent, 'Updated label');
     assert.equal(button.style.background, '#112233');
-    assert.equal(button.style.color, '#010203');
+    assert.equal(button.style.color, '#eef6ff');
     assert.equal(button.style.borderRadius, '8px');
     assert.equal(container.style.top, '24px');
     assert.equal(container.style.left, '24px');
@@ -1550,6 +1557,132 @@ void test('rejects screenshots on non-bug categories or invalid/oversized files 
     });
 
     assert.equal(requestCount, 0);
+});
+
+void test('mounts the launcher button before the iframe and sets flexDirection for every corner', async () => {
+    const { loader, container, button, iframe } = createAppearanceContext();
+
+    assert.equal(container.children[0], button);
+    assert.equal(container.children[1], iframe);
+    assert.equal(container.style.flexDirection, 'column-reverse');
+
+    const baseAppearance = {
+        button_label_en: 'Share feedback',
+        button_label_es: null,
+        button_background_color: '#18181b',
+        button_text_color: '#ffffff',
+        button_radius: 'pill',
+        panel_background_color: '#ffffff',
+        panel_text_color: '#18181b',
+        panel_accent_color: '#18181b',
+        panel_width: 380,
+    };
+
+    for (const [position, expectedDirection, expectedAlign] of [
+        ['bottom-right', 'column-reverse', 'flex-end'],
+        ['bottom-left', 'column-reverse', 'flex-start'],
+        ['top-right', 'column', 'flex-end'],
+        ['top-left', 'column', 'flex-start'],
+    ] as const) {
+        await applyAppearance(loader, { ...baseAppearance, button_position: position });
+        assert.equal(container.style.flexDirection, expectedDirection);
+        assert.equal(container.style.alignItems, expectedAlign);
+    }
+});
+
+void test('dismisses an open widget on host-window Escape and restores focus to lastTrigger', () => {
+    const { loader, button } = createWidgetContext();
+    const trigger = {
+        isConnected: true,
+        focusCount: 0,
+        focus() {
+            this.focusCount += 1;
+        },
+    };
+
+    assert.equal(loader.getKeydownListener(), undefined);
+
+    loader.onOpen?.({ detail: { trigger } });
+    const iframe = loader.getIframe();
+    assert.ok(iframe);
+    assert.equal(iframe.hidden, false);
+    const keydown = loader.getKeydownListener();
+    assert.equal(typeof keydown, 'function');
+
+    // Non-Escape keys and already-prevented Escape events are ignored.
+    keydown?.({ key: 'Enter', defaultPrevented: false, preventDefault() {} });
+    assert.equal(iframe.hidden, false);
+    keydown?.({ key: 'Escape', defaultPrevented: true, preventDefault() {} });
+    assert.equal(iframe.hidden, false);
+
+    let prevented = false;
+    keydown?.({
+        key: 'Escape',
+        defaultPrevented: false,
+        preventDefault() {
+            prevented = true;
+        },
+    });
+
+    assert.equal(prevented, true);
+    assert.equal(iframe.hidden, true);
+    assert.equal(button.attributes.get('aria-expanded'), 'false');
+    assert.equal(trigger.focusCount, 1);
+    assert.equal(loader.getKeydownListener(), undefined);
+});
+
+void test('injects a two-color focus-visible style rule and applies inline focus/blur fallback styling', () => {
+    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
+    const button = loader.button;
+    assert.ok(button);
+
+    assert.equal(button.attributes.get('data-margindrop-launcher'), '');
+    const style = loader.headElements.find((element) => element.tagName === 'style');
+    assert.ok(style);
+    assert.match(style.textContent, /button\[data-margindrop-launcher\]:focus-visible/);
+    assert.match(style.textContent, /#ffffff/);
+    assert.match(style.textContent, /#000000/);
+
+    button.listeners.get('focus')?.(undefined);
+    assert.equal(button.style.outline, '2px solid #000000');
+    assert.equal(button.style.outlineOffset, '2px');
+    assert.equal(button.style.boxShadow, '0 0 0 2px #ffffff, 0 0 0 4px #000000');
+
+    button.listeners.get('blur')?.(undefined);
+    assert.equal(button.style.outline, '');
+    assert.equal(button.style.outlineOffset, '');
+    assert.equal(button.style.boxShadow, '');
+});
+
+void test('falls back to a high-contrast button text color when tenant button colors fail 4.5:1', async () => {
+    const { loader, button } = createAppearanceContext();
+
+    const baseAppearance = {
+        button_label_en: 'Share feedback',
+        button_label_es: null,
+        button_radius: 'pill',
+        button_position: 'bottom-right',
+        panel_background_color: '#ffffff',
+        panel_text_color: '#18181b',
+        panel_accent_color: '#18181b',
+        panel_width: 380,
+    };
+
+    await applyAppearance(loader, {
+        ...baseAppearance,
+        button_background_color: '#ffffff',
+        button_text_color: '#e5e5e5',
+    });
+    assert.equal(button.style.background, '#ffffff');
+    assert.equal(button.style.color, '#000000');
+
+    await applyAppearance(loader, {
+        ...baseAppearance,
+        button_background_color: '#112233',
+        button_text_color: '#010203',
+    });
+    assert.equal(button.style.background, '#112233');
+    assert.equal(button.style.color, '#ffffff');
 });
 
 void test('ignores pre-mount postMessages and preserves WebMCP allow="tools" and postMessage relay after deferred mount', async () => {
