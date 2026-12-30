@@ -169,10 +169,11 @@ test('allowed widget submissions reach the owner inbox and other origins are rej
     await expect(page.getByText('/account/123', { exact: true })).toHaveCount(0);
 
     const disallowedPage = await page.context().newPage();
+    await disallowedPage.goto(hostUrl(disallowedOrigin));
     const embedResponse = disallowedPage.waitForResponse((response) =>
         response.url().startsWith(`${appUrl}/embed/${projectId}`),
     );
-    await disallowedPage.goto(hostUrl(disallowedOrigin));
+    await disallowedPage.getByRole('button', { name: 'Share feedback' }).click();
     expect((await embedResponse).headers()['content-security-policy']).toContain(`frame-ancestors ${allowedOrigin}`);
 
     const fetchResult = await disallowedPage.evaluate(
@@ -214,12 +215,8 @@ test('WebMCP fills only public fields for the authorized origin and keeps submis
     const email = 'agent-filled@example.com';
     const submissions = [];
 
-    await page.addInitScript(() => {
+    const installWebMcpStub = () => {
         window.localStorage.setItem('feedback.locale', 'en');
-        if (!window.location.pathname.startsWith('/embed/')) {
-            return;
-        }
-
         const registrations = [];
         Object.defineProperty(window, '__webMcpRegistrations', { configurable: true, value: registrations });
         Object.defineProperty(document, 'modelContext', {
@@ -230,7 +227,9 @@ test('WebMCP fills only public fields for the authorized origin and keeps submis
                 },
             },
         });
-    });
+    };
+
+    await page.addInitScript(installWebMcpStub);
     await page.route(`${appUrl}/api/feedback/${projectId}`, async (route) => {
         if (route.request().method() === 'POST') {
             await route.fulfill({
@@ -249,9 +248,15 @@ test('WebMCP fills only public fields for the authorized origin and keeps submis
     });
 
     await page.goto(hostUrl(allowedOrigin));
-    await page.getByRole('button', { name: 'Share feedback' }).click();
-    const widget = page.frameLocator('iframe[title="Share feedback"]');
-    await expect(widget.getByRole('combobox')).toBeVisible();
+    // On a passive WebMCP-capable host page, the iframe mounts hidden with sandbox/allow="tools"
+    // so an authorized agent can discover and fill without any prior human click.
+    const launcher = page.getByRole('button', { name: 'Share feedback' });
+    await expect(launcher).toHaveAttribute('aria-expanded', 'false');
+    const iframeElement = page.locator('iframe[title="Share feedback"]');
+    await expect(iframeElement).toHaveCount(1);
+    await expect(iframeElement).toBeHidden();
+    await expect(iframeElement).toHaveAttribute('allow', 'tools');
+    await expect(iframeElement).toHaveAttribute('sandbox', 'allow-forms allow-scripts allow-same-origin');
 
     await expect
         .poll(() => {
@@ -276,6 +281,27 @@ test('WebMCP fills only public fields for the authorized origin and keeps submis
         categories: ['bug', 'feature', 'question', 'praise'],
     });
 
+    // Authorized agent can fill the form passively before any human click; submission remains human-controlled.
+    const passiveResult = await widgetFrame.evaluate(
+        async ({ message, email }) => {
+            const registration = window.__webMcpRegistrations.find(({ tool }) => tool.name === 'fill_feedback_form');
+            return registration?.tool.execute({ category: 'bug', message, email });
+        },
+        { message, email },
+    );
+    expect(passiveResult).toContain('not submitted');
+    expect(submissions).toHaveLength(0);
+
+    // Human opens the widget and sees the agent-filled draft ready for review.
+    await launcher.click();
+    const widget = page.frameLocator('iframe[title="Share feedback"]');
+    await expect(widget.getByRole('combobox')).toHaveText('Bug');
+    await expect(widget.getByLabel('Message')).toHaveValue(message);
+    await expect(widget.getByRole('textbox', { name: 'Email (optional)' })).toHaveValue(email);
+    await expect(widget.getByRole('checkbox', { name: 'Include reproduction context' })).not.toBeChecked();
+    await expect(widget.getByRole('checkbox', { name: 'I would like a reply by email.' })).not.toBeChecked();
+    expect(submissions).toHaveLength(0);
+
     const invalidResult = await widgetFrame.evaluate(async () => {
         const registration = window.__webMcpRegistrations.find(({ tool }) => tool.name === 'fill_feedback_form');
         return registration?.tool.execute({ category: 'unsupported', message: 'Invalid category test.' });
@@ -294,9 +320,6 @@ test('WebMCP fills only public fields for the authorized origin and keeps submis
     await expect(widget.getByRole('combobox')).toHaveText('Bug');
     await expect(widget.getByLabel('Message')).toHaveValue(message);
     await expect(widget.getByRole('textbox', { name: 'Email (optional)' })).toHaveValue(email);
-    await expect(widget.getByRole('checkbox', { name: 'Include reproduction context' })).not.toBeChecked();
-    await expect(widget.getByRole('checkbox', { name: 'I would like a reply by email.' })).not.toBeChecked();
-    expect(submissions).toHaveLength(0);
 
     const contextConsent = widget.getByRole('checkbox', { name: 'Include reproduction context' });
     await contextConsent.check();
@@ -328,6 +351,30 @@ test('WebMCP fills only public fields for the authorized origin and keeps submis
     await widget.getByRole('button', { name: 'Send feedback' }).click();
     expect((await submission).status()).toBe(201);
     expect(submissions).toHaveLength(1);
+
+    // An unauthorized origin with WebMCP support still cannot frame /embed or discover/fill the tool.
+    const disallowedPage = await page.context().newPage();
+    await disallowedPage.addInitScript(installWebMcpStub);
+    const disallowedEmbedResponse = disallowedPage.waitForResponse((response) =>
+        response.url().startsWith(`${appUrl}/embed/${projectId}`),
+    );
+    await disallowedPage.goto(hostUrl(disallowedOrigin));
+    const responseHeaders = (await disallowedEmbedResponse).headers();
+    expect(responseHeaders['content-security-policy']).toContain(`frame-ancestors ${allowedOrigin}`);
+    expect(responseHeaders['cache-control']).toBe('no-store');
+    await disallowedPage.waitForTimeout(300);
+
+    const disallowedRegistrations = await Promise.all(
+        disallowedPage.frames().map(async (frame) => {
+            try {
+                return await frame.evaluate(() => window.__webMcpRegistrations?.length ?? 0);
+            } catch {
+                return 0;
+            }
+        }),
+    );
+    expect(disallowedRegistrations.reduce((total, count) => total + count, 0)).toBe(0);
+    await disallowedPage.close();
 });
 
 test('legacy embeds can omit optional reproduction context and still submit text', async ({ page }) => {
@@ -486,6 +533,120 @@ test('owner can create a project, install the widget, and verify first feedback'
     await page.getByRole('button', { name: 'Refresh status' }).click();
     await expect(page.getByText('First feedback received.', { exact: true })).toBeVisible();
     await websitePage.close();
+});
+
+test('passive host page defers iframe and Vite chunks, applies cached config, and deduplicates presence', async ({
+    page,
+}) => {
+    const embedRequests = [];
+    const assetRequests = [];
+    const presenceRequests = [];
+
+    page.on('request', (request) => {
+        const url = request.url();
+        if (url.startsWith(`${appUrl}/embed/${projectId}`)) {
+            embedRequests.push(url);
+        }
+        if (url.startsWith(`${appUrl}/build/assets/`)) {
+            assetRequests.push(url);
+        }
+        if (url === `${appUrl}/api/widget-presence/${projectId}` && request.method() === 'POST') {
+            presenceRequests.push(url);
+        }
+    });
+
+    const firstPresence = page.waitForResponse(
+        (response) =>
+            response.url() === `${appUrl}/api/widget-presence/${projectId}` && response.request().method() === 'POST',
+    );
+    await page.goto(hostUrl(allowedOrigin));
+    const launcher = page.getByRole('button', { name: 'Share feedback' });
+    await expect(launcher).toBeVisible();
+    expect((await firstPresence).status()).toBe(204);
+
+    // Passive page view must not mount the iframe or fetch any /embed or Vite chunk assets.
+    await expect(page.locator('iframe')).toHaveCount(0);
+    expect(embedRequests).toHaveLength(0);
+    expect(assetRequests).toHaveLength(0);
+    expect(presenceRequests).toHaveLength(1);
+
+    // Reloading in the same browser session must deduplicate presence pings and still defer iframe.
+    await page.reload();
+    await expect(launcher).toBeVisible();
+    await page.waitForTimeout(300);
+    await expect(page.locator('iframe')).toHaveCount(0);
+    expect(embedRequests).toHaveLength(0);
+    expect(assetRequests).toHaveLength(0);
+    expect(presenceRequests).toHaveLength(1);
+
+    // Dispatching margindrop:open lazily mounts the iframe and loads only the dedicated widget bundle.
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('margindrop:open')));
+    const widget = page.frameLocator('iframe[title="Share feedback"]');
+    await expect(widget.locator('dialog')).toBeVisible();
+    expect(embedRequests).toHaveLength(1);
+    expect(assetRequests.some((url) => /\/build\/assets\/widget-.*\.js$/.test(url))).toBe(true);
+    expect(assetRequests.some((url) => /\/build\/assets\/widget-.*\.css$/.test(url))).toBe(true);
+    expect(assetRequests.some((url) => /\/build\/assets\/app-/.test(url))).toBe(false);
+});
+
+test('launcher keyboard and focus contract works with deferred iframe and custom triggers', async ({ page }) => {
+    await page.addInitScript(() => window.localStorage.setItem('feedback.locale', 'en'));
+    await page.goto(hostUrl(allowedOrigin));
+
+    const launcher = page.locator('button[aria-expanded]');
+    const expectedId = `margindrop-widget-${projectId}`;
+    await expect(launcher).toHaveAttribute('aria-expanded', 'false');
+    await expect(launcher).toHaveAttribute('aria-controls', expectedId);
+    await expect(page.locator('iframe')).toHaveCount(0);
+
+    // Open via Enter on the launcher button -> lazily mounts iframe and moves focus into it.
+    await launcher.focus();
+    await page.keyboard.press('Enter');
+    const iframe = page.locator(`iframe#${expectedId}`);
+    const widget = page.frameLocator(`iframe#${expectedId}`);
+    await expect(iframe).toBeVisible();
+    await expect(launcher).toHaveAttribute('aria-expanded', 'true');
+    await expect(iframe).toBeFocused();
+    await expect(widget.locator('dialog')).toBeVisible();
+
+    // Close via Escape -> hides iframe and restores focus to launcher.
+    await widget.getByLabel('Message').focus();
+    await page.keyboard.press('Escape');
+    await expect(iframe).toBeHidden();
+    await expect(launcher).toHaveAttribute('aria-expanded', 'false');
+    await expect(launcher).toBeFocused();
+
+    // Re-open via Space on launcher -> shows iframe and moves focus into it.
+    await page.keyboard.press('Space');
+    await expect(iframe).toBeVisible();
+    await expect(launcher).toHaveAttribute('aria-expanded', 'true');
+    await expect(iframe).toBeFocused();
+
+    // Close via the widget's Close button (feedback:close postMessage) -> restores focus to launcher.
+    await widget.getByRole('button', { name: 'Close' }).click();
+    await expect(iframe).toBeHidden();
+    await expect(launcher).toHaveAttribute('aria-expanded', 'false');
+    await expect(launcher).toBeFocused();
+
+    // Open via margindrop:open with a custom connected trigger -> Escape restores focus to that custom trigger.
+    await page.evaluate(() => {
+        const customTrigger = document.createElement('button');
+        customTrigger.id = 'custom-feedback-trigger';
+        customTrigger.type = 'button';
+        customTrigger.textContent = 'Custom trigger';
+        document.body.appendChild(customTrigger);
+        customTrigger.focus();
+        window.dispatchEvent(new CustomEvent('margindrop:open', { detail: { trigger: customTrigger } }));
+    });
+    await expect(iframe).toBeVisible();
+    await expect(launcher).toHaveAttribute('aria-expanded', 'true');
+    await expect(iframe).toBeFocused();
+
+    await widget.getByLabel('Message').focus();
+    await page.keyboard.press('Escape');
+    await expect(iframe).toBeHidden();
+    await expect(launcher).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('#custom-feedback-trigger')).toBeFocused();
 });
 
 for (const localeConfig of [

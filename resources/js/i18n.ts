@@ -1,24 +1,16 @@
 import { ref } from 'vue';
 import { dashboardMessages } from './dashboard/messages.ts';
 import { invitationMessages, type InvitationTranslationKey } from './invitations/messages.ts';
+import { reproductionContextLabels, widgetMessages } from './widget/messages.ts';
 import { betaWaitlistMessages, type BetaWaitlistTranslationKey } from './workspaces/beta-waitlist-messages.ts';
 import { workspaceCreationMessages } from './workspaces/creation-messages.ts';
 
 export type Locale = 'en' | 'es';
 export type LocaleStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-const reproductionContextLabels = {
-    pagePath: ['Page path', 'Ruta de la página'],
-    pathOmitted: [
-        'Omitted because this route has dynamic segments.',
-        'Omitida porque esta ruta tiene segmentos dinámicos.',
-    ],
-    appVersion: ['App version', 'Versión de la aplicación'],
-    viewport: ['Approximate viewport', 'Tamaño aproximado de la ventana'],
-} as const;
-
 const pairedMessages = {
     ...dashboardMessages,
+    ...widgetMessages,
     ...workspaceCreationMessages,
     'workspaceLifecycle.settings': ['Workspace settings', 'Ajustes del espacio'],
     'workspaceLifecycle.name': ['Workspace name', 'Nombre del espacio'],
@@ -218,24 +210,6 @@ const pairedMessages = {
     ],
     'feedback.screenshotDimensions': ['Dimensions', 'Dimensiones'],
     'feedback.screenshotSize': ['File size', 'Tamaño'],
-    'widget.screenshotLabel': ['Screenshot (optional)', 'Captura de pantalla (opcional)'],
-    'widget.screenshotDescription': [
-        'Attach or paste one PNG, JPEG, or WebP image up to 5 MiB. Only the image you choose is sent.',
-        'Adjunta o pega una imagen PNG, JPEG o WebP de hasta 5 MiB. Solo se envía la imagen que elijas.',
-    ],
-    'widget.screenshotChoose': ['Choose image', 'Elegir imagen'],
-    'widget.screenshotPasteHint': [
-        'Or paste a screenshot here (Ctrl+V / Cmd+V)',
-        'O pega una captura aquí (Ctrl+V / Cmd+V)',
-    ],
-    'widget.screenshotPreviewAlt': ['Selected bug screenshot preview', 'Vista previa de la captura seleccionada'],
-    'widget.screenshotRemove': ['Remove screenshot', 'Quitar captura'],
-    'widget.screenshotInvalidType': ['Choose a PNG, JPEG, or WebP image.', 'Elige una imagen PNG, JPEG o WebP.'],
-    'widget.screenshotTooLarge': ['Screenshot must be 5 MiB or smaller.', 'La captura debe pesar 5 MiB o menos.'],
-    'error.feedbackScreenshot': [
-        'Attach a PNG, JPEG, or WebP screenshot up to 5 MiB for bug reports.',
-        'Adjunta una captura PNG, JPEG o WebP de hasta 5 MiB para reportes de error.',
-    ],
     'projectShow.verifyInstructions': [
         'Open each authorized website in a new tab. Then refresh the status to see when the widget last loaded.',
         'Abre cada sitio autorizado en una pestaña nueva. Luego actualiza el estado para ver cuándo cargó el widget por última vez.',
@@ -429,10 +403,6 @@ const en = {
     'feedback.timelineEmpty': 'No notes or status changes yet.',
     'category.all': 'All categories',
     'category.uncategorized': 'Uncategorized',
-    'category.bug': 'Bug',
-    'category.feature': 'Feature request',
-    'category.question': 'Question',
-    'category.praise': 'Praise',
     'projects.title': 'Projects',
     'projects.description': 'Create a project for each website that will collect feedback.',
     'projects.createTitle': 'Create a project',
@@ -502,54 +472,6 @@ const en = {
     'error.appearanceRadius': 'Choose one of the supported corner radii.',
     'error.appearancePosition': 'Choose one of the four supported button positions.',
     'error.appearanceWidth': 'Choose a panel width between 320 and 520 pixels.',
-    'error.feedbackMessage': 'Enter a message with no more than 2,000 characters.',
-    'error.feedbackEmail': 'Check the email address and try again.',
-    'error.feedbackCategory': 'Choose a valid feedback category.',
-    'widget.title': 'Share feedback',
-    'widget.close': 'Close feedback',
-    'widget.description': 'Tell us what would make your experience better.',
-    'widget.openAllowed': 'Open this widget from an allowed website to send feedback.',
-    'widget.categoryLabel': 'Category',
-    'widget.categoryPlaceholder': 'Choose a category',
-    'widget.messageLabel': 'Message',
-    'widget.messagePlaceholder': 'What should we know?',
-    'widget.emailLabel': 'Email (optional)',
-    'widget.emailPlaceholder': 'you@example.com',
-    'widget.replyConsent': 'I would like a reply by email.',
-    'widget.replyConsentDescription': 'To request a reply, enter your email. You can submit feedback without it.',
-    'widget.contextInclude': 'Include reproduction context',
-    'widget.contextDescription':
-        'We read this only when you opt in. We show a safe page path, configured app version, and approximate viewport. We never collect cookies, browser storage, console output, or page contents.',
-    'widget.contextLoading': 'Loading context preview…',
-    'widget.contextUnavailable': 'Context is unavailable. Turn this option off to submit without it.',
-    'widget.contextPreview': 'Context preview',
-    'widget.contextPagePath': reproductionContextLabels.pagePath[0],
-    'widget.contextPathOmitted': reproductionContextLabels.pathOmitted[0],
-    'widget.contextAppVersion': reproductionContextLabels.appVersion[0],
-    'widget.contextViewport': reproductionContextLabels.viewport[0],
-    'widget.replyEmailRequired': 'Enter your email address to request a reply.',
-    'widget.submitFailed': 'Submission failed',
-    'widget.sending': 'Sending…',
-    'widget.send': 'Send feedback',
-    'widget.messageRequired': 'Enter a message.',
-    'widget.messageTooLong': 'Message must be 2,000 characters or fewer.',
-    'widget.emailTooLong': 'Email must be 254 characters or fewer.',
-    'widget.characters': 'characters',
-    'widget.requestFailed': 'The message could not be submitted. Please try again.',
-    'widget.rateLimited': 'You have reached the limit of 5 submissions per minute. Wait a minute and try again.',
-    'widget.originNotAllowed':
-        'This website is not authorized to send feedback here. Contact the site owner if this keeps happening.',
-    'widget.reproductionContextFailed':
-        'The attached reproduction context could not be accepted. Turn off reproduction context and try again.',
-    'widget.serviceUnavailable':
-        'The feedback service is temporarily unavailable. Your message is still here. Try again in a moment.',
-    'widget.networkError': 'Could not reach the feedback service. Check your connection and try again.',
-    'widget.verificationFailed': 'Verification could not be completed. Your message is still here. Try again.',
-    'widget.timedOut': 'The submission timed out. Please try again.',
-    'widget.success': 'Feedback received.',
-    'widget.confirmationDescription': 'Thank you for sharing your feedback. The team will review your message.',
-    'widget.sendAnother': 'Send another message',
-    'widget.closePanel': 'Close',
 } as const;
 
 export type TranslationKey =
@@ -618,10 +540,6 @@ const es: Record<CatalogKey, string> = {
     'feedback.timelineEmpty': 'Todavía no hay notas ni cambios de estado.',
     'category.all': 'Todas las categorías',
     'category.uncategorized': 'Sin categoría',
-    'category.bug': 'Error',
-    'category.feature': 'Idea o mejora',
-    'category.question': 'Pregunta',
-    'category.praise': 'Elogio',
     'projects.title': 'Proyectos',
     'projects.description': 'Crea un proyecto para cada sitio web que recopile comentarios.',
     'projects.createTitle': 'Crear un proyecto',
@@ -693,56 +611,6 @@ const es: Record<CatalogKey, string> = {
     'error.appearanceRadius': 'Elige uno de los radios de esquina disponibles.',
     'error.appearancePosition': 'Elige una de las cuatro posiciones disponibles para el botón.',
     'error.appearanceWidth': 'Elige un ancho de panel entre 320 y 520 píxeles.',
-    'error.feedbackMessage': 'Escribe un mensaje de 2.000 caracteres o menos.',
-    'error.feedbackEmail': 'Revisa la dirección de correo electrónico e inténtalo de nuevo.',
-    'error.feedbackCategory': 'Elige una categoría de comentarios válida.',
-    'widget.title': 'Compartir comentarios',
-    'widget.close': 'Cerrar comentarios',
-    'widget.description': 'Cuéntanos qué mejoraría tu experiencia.',
-    'widget.openAllowed': 'Abre este widget desde un sitio web autorizado para enviar comentarios.',
-    'widget.categoryLabel': 'Categoría',
-    'widget.categoryPlaceholder': 'Elige una categoría',
-    'widget.messageLabel': 'Mensaje',
-    'widget.messagePlaceholder': '¿Qué deberíamos saber?',
-    'widget.emailLabel': 'Correo electrónico (opcional)',
-    'widget.emailPlaceholder': 'tu@ejemplo.com',
-    'widget.replyConsent': 'Quiero recibir una respuesta por correo electrónico.',
-    'widget.replyConsentDescription':
-        'Para solicitar una respuesta, escribe tu correo. Puedes enviar comentarios sin ese dato.',
-    'widget.contextInclude': 'Incluir contexto de reproducción',
-    'widget.contextDescription':
-        'Solo lo leemos si eliges incluirlo. Mostramos una ruta segura, la versión configurada y el tamaño aproximado de la ventana. Nunca recopilamos cookies, almacenamiento del navegador, consola ni contenido de la página.',
-    'widget.contextLoading': 'Cargando vista previa del contexto…',
-    'widget.contextUnavailable': 'El contexto no está disponible. Desactiva esta opción para enviar el reporte sin él.',
-    'widget.contextPreview': 'Vista previa del contexto',
-    'widget.contextPagePath': reproductionContextLabels.pagePath[1],
-    'widget.contextPathOmitted': reproductionContextLabels.pathOmitted[1],
-    'widget.contextAppVersion': reproductionContextLabels.appVersion[1],
-    'widget.contextViewport': reproductionContextLabels.viewport[1],
-    'widget.replyEmailRequired': 'Escribe tu correo electrónico para solicitar una respuesta.',
-    'widget.submitFailed': 'No se pudo enviar',
-    'widget.verificationFailed': 'No se pudo completar la verificación. Tu mensaje sigue aquí. Inténtalo de nuevo.',
-    'widget.sending': 'Enviando…',
-    'widget.send': 'Enviar comentario',
-    'widget.messageRequired': 'Escribe un mensaje.',
-    'widget.messageTooLong': 'El mensaje no puede superar los 2.000 caracteres.',
-    'widget.emailTooLong': 'El correo electrónico no puede superar los 254 caracteres.',
-    'widget.characters': 'caracteres',
-    'widget.requestFailed': 'No se pudo enviar el mensaje. Inténtalo de nuevo.',
-    'widget.rateLimited': 'Alcanzaste el límite de 5 envíos por minuto. Espera un minuto e inténtalo de nuevo.',
-    'widget.originNotAllowed':
-        'Este sitio web no está autorizado para enviar comentarios aquí. Contacta al propietario del sitio si el problema continúa.',
-    'widget.reproductionContextFailed':
-        'No se pudo aceptar el contexto de reproducción adjunto. Desactiva el contexto de reproducción e inténtalo de nuevo.',
-    'widget.serviceUnavailable':
-        'El servicio de comentarios no está disponible temporalmente. Tu mensaje sigue aquí. Inténtalo de nuevo en un momento.',
-    'widget.networkError':
-        'No se pudo conectar con el servicio de comentarios. Revisa tu conexión e inténtalo de nuevo.',
-    'widget.timedOut': 'Se agotó el tiempo de envío. Inténtalo de nuevo.',
-    'widget.success': 'Recibimos tus comentarios.',
-    'widget.confirmationDescription': 'Gracias por compartir tus comentarios. El equipo revisará tu mensaje.',
-    'widget.sendAnother': 'Enviar otro mensaje',
-    'widget.closePanel': 'Cerrar',
 };
 
 const catalogs: Record<Locale, Record<CatalogKey, string>> = { en, es };

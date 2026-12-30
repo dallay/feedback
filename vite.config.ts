@@ -1,8 +1,32 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import inertia from '@inertiajs/vite';
 import tailwindcss from '@tailwindcss/vite';
 import vue from '@vitejs/plugin-vue';
 import laravel from 'laravel-vite-plugin';
-import { defineConfig, lazyPlugins } from 'vite-plus';
+import { defineConfig, lazyPlugins, minifySync, type Plugin } from 'vite-plus';
+
+function minifyFeedbackLoader(): Plugin {
+    return {
+        name: 'minify-feedback-loader',
+        apply: 'build',
+        generateBundle() {
+            const loaderPath = resolve(process.cwd(), 'public/feedback-loader.js');
+            const source = readFileSync(loaderPath, 'utf8');
+            const result = minifySync('feedback-loader.js', source);
+
+            if (result.errors.length > 0) {
+                throw new Error(`Failed to minify public/feedback-loader.js: ${result.errors.join(', ')}`);
+            }
+
+            this.emitFile({
+                type: 'asset',
+                fileName: 'feedback-loader.min.js',
+                source: result.code,
+            });
+        },
+    };
+}
 
 export default defineConfig({
     lint: {
@@ -18,7 +42,7 @@ export default defineConfig({
     },
     plugins: lazyPlugins(() => [
         laravel({
-            input: 'resources/js/app.ts',
+            input: ['resources/js/app.ts', 'resources/js/widget.ts'],
             refresh: ['resources/views/**'],
             // The Rust server uses HTTP by default.
             detectTls: false,
@@ -26,6 +50,7 @@ export default defineConfig({
         inertia(),
         vue(),
         tailwindcss(),
+        minifyFeedbackLoader(),
     ]),
     server: {
         host: 'localhost',
