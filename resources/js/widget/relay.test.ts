@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 
@@ -13,6 +13,11 @@ interface FakeMessage {
 
 interface FetchOptions {
     body?: string;
+    method?: string;
+    mode?: string;
+    credentials?: string;
+    cache?: string;
+    keepalive?: boolean;
 }
 
 interface FakeElement {
@@ -28,10 +33,13 @@ interface FakeElement {
         messages: FakeMessage[];
         postMessage(data: unknown, targetOrigin: string): void;
     };
+    parent: FakeElement | null;
     children: FakeElement[];
     listeners: Map<string, (event: unknown) => void>;
 
     appendChild(child: FakeElement): void;
+
+    before(node: FakeElement): void;
 
     addEventListener(type: string, listener: (event: unknown) => void): void;
 
@@ -55,11 +63,26 @@ function createElement(tagName: string): FakeElement {
                 element.contentWindow.messages.push({ data, targetOrigin });
             },
         },
+        parent: null,
         children: [],
         attributes: new Map(),
         listeners: new Map(),
         appendChild(child) {
+            child.parent = element;
             element.children.push(child);
+        },
+        before(node) {
+            const parent = element.parent;
+            if (!parent) {
+                return;
+            }
+            node.parent = parent;
+            const index = parent.children.indexOf(element);
+            if (index === -1) {
+                parent.children.push(node);
+            } else {
+                parent.children.splice(index, 0, node);
+            }
         },
         addEventListener(type, listener) {
             element.listeners.set(type, listener);
@@ -75,7 +98,23 @@ function createElement(tagName: string): FakeElement {
     return element;
 }
 
+interface FakeStorage {
+    getItem(key: string): string | null;
+    setItem(key: string, value: string): void;
+}
+
+function createMemoryStorage(): FakeStorage {
+    const store = new Map<string, string>();
+    return {
+        getItem: (key) => store.get(key) ?? null,
+        setItem: (key, value) => {
+            store.set(key, value);
+        },
+    };
+}
+
 interface LoaderOptions {
+    applicationOrigin?: string;
     locale?: string;
     composer?: string;
     languages?: string[];
@@ -85,14 +124,30 @@ interface LoaderOptions {
     appVersion?: string;
     viewportWidth?: number;
     viewportHeight?: number;
+    sessionStorage?: FakeStorage;
+    scriptSource?: string;
+    now?: () => number;
+    modelContext?: unknown;
+    throwOnModelContext?: boolean;
+}
+
+async function flushMicrotasks() {
+    for (let i = 0; i < 6; i += 1) {
+        await Promise.resolve();
+    }
 }
 
 function startLoader(fetcher: (...args: unknown[]) => Promise<unknown>, options: LoaderOptions = {}) {
+    const loaderOrigin = options.applicationOrigin ?? applicationOrigin;
     const elements: FakeElement[] = [];
+    const headElements: FakeElement[] = [];
+    const idleCallbacks: Array<() => void> = [];
     const windowListeners = new Map<string, (event: unknown) => void | Promise<void>>();
-    const document = {
+    const sessionStorage = options.sessionStorage ?? createMemoryStorage();
+    const document: Record<string, unknown> = {
+        baseURI: 'https://customer.example/',
         currentScript: {
-            src: `${applicationOrigin}/feedback-loader.js`,
+            src: `${loaderOrigin}/feedback-loader.js`,
             dataset: {
                 projectId: '42',
                 locale: options.locale,
@@ -102,12 +157,26 @@ function startLoader(fetcher: (...args: unknown[]) => Promise<unknown>, options:
             },
         },
         createElement,
+        head: {
+            appendChild(element: FakeElement) {
+                headElements.push(element);
+            },
+        },
         body: {
             appendChild(element: FakeElement) {
                 elements.push(element);
             },
         },
     };
+    if (options.throwOnModelContext) {
+        Object.defineProperty(document, 'modelContext', {
+            get() {
+                throw new Error('Blocked modelContext access');
+            },
+        });
+    } else if (options.modelContext !== undefined) {
+        document.modelContext = options.modelContext;
+    }
     const window = {
         location: {
             pathname: options.pagePath ?? '/projects/123',
@@ -117,6 +186,10 @@ function startLoader(fetcher: (...args: unknown[]) => Promise<unknown>, options:
         },
         innerWidth: options.viewportWidth ?? 1365,
         innerHeight: options.viewportHeight ?? 768,
+        sessionStorage,
+        requestIdleCallback(callback: () => void) {
+            idleCallbacks.push(callback);
+        },
         addEventListener(type: string, listener: (event: unknown) => Promise<void>) {
             windowListeners.set(type, listener);
         },
@@ -127,7 +200,7 @@ function startLoader(fetcher: (...args: unknown[]) => Promise<unknown>, options:
         language: options.language ?? 'en-US',
     };
 
-    runInNewContext(source, {
+    const context: Record<string, unknown> = {
         ArrayBuffer,
         Blob,
         document,
@@ -137,16 +210,40 @@ function startLoader(fetcher: (...args: unknown[]) => Promise<unknown>, options:
         Uint8Array,
         URL,
         window,
-    });
+        setTimeout: (callback: () => void) => {
+            idleCallbacks.push(callback);
+        },
+    };
+    if (options.now) {
+        context.Date = { now: options.now };
+    }
+
+    runInNewContext(options.scriptSource ?? source, context);
 
     const container = elements[0];
-    const iframe = container?.children[0];
-    const button = container?.children[1];
+    const button = container?.children.find((child) => child.tagName === 'button');
+    const getIframe = () => container?.children.find((child) => child.tagName === 'iframe');
 
     return {
         container,
         button,
-        iframe,
+        headElements,
+        idleCallbacks,
+        sessionStorage,
+        get iframe() {
+            return getIframe();
+        },
+        getIframe,
+        open() {
+            button?.listeners.get('click')?.(undefined);
+            return getIframe();
+        },
+        flushIdle() {
+            while (idleCallbacks.length > 0) {
+                const next = idleCallbacks.shift();
+                next?.();
+            }
+        },
         onMessage: windowListeners.get('message'),
         onOpen: windowListeners.get('margindrop:open'),
     };
@@ -154,21 +251,21 @@ function startLoader(fetcher: (...args: unknown[]) => Promise<unknown>, options:
 
 function createAppearanceContext() {
     const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
-    const { container, iframe, button } = loader;
+    const { container, button } = loader;
     assert.ok(container);
-    assert.ok(iframe);
     assert.ok(button);
+    const iframe = loader.open();
+    assert.ok(iframe);
 
     return { loader, container, iframe, button };
 }
 
 function createWidgetContext() {
     const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
-    const { iframe, button } = loader;
-    assert.ok(iframe);
+    const { button } = loader;
     assert.ok(button);
 
-    return { loader, iframe, button };
+    return { loader, button };
 }
 
 async function applyAppearance(loader: ReturnType<typeof startLoader>, appearance: Record<string, unknown>) {
@@ -184,36 +281,107 @@ async function applyAppearance(loader: ReturnType<typeof startLoader>, appearanc
 
 async function requestContext(
     loader: ReturnType<typeof startLoader>,
-    source: FakeElement['contentWindow'],
+    sourceWindow: FakeElement['contentWindow'],
     origin = applicationOrigin,
 ): Promise<unknown> {
     await loader.onMessage?.({
-        source,
+        source: sourceWindow,
         origin,
         data: { type: 'feedback:context-request' },
     });
 
-    return source.messages.at(-1)?.data;
+    return sourceWindow.messages.at(-1)?.data;
 }
 
-void test('initializes the iframe only at the application origin', () => {
+void test('defers iframe creation and /embed fetch until user interaction or margindrop:open', () => {
     const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
-    const iframe = loader.iframe;
+    assert.equal(loader.iframe, undefined);
+    assert.ok(loader.button);
+    assert.equal(loader.button.attributes.get('aria-expanded'), 'false');
+    assert.equal(loader.button.attributes.get('aria-controls'), 'margindrop-widget-42');
+
+    const iframe = loader.open();
+    assert.ok(iframe);
+    assert.equal(iframe.src, `${applicationOrigin}/embed/42?locale=en`);
+    assert.equal(iframe.hidden, false);
+    assert.equal(loader.container?.children[0], iframe);
+    assert.equal(loader.container?.children[1], loader.button);
+});
+
+void test('preconnects to the application origin once on button hover or focus', () => {
+    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
+    assert.equal(loader.headElements.length, 0);
+
+    loader.button?.listeners.get('pointerenter')?.(undefined);
+    loader.button?.listeners.get('focus')?.(undefined);
+
+    assert.equal(loader.headElements.length, 1);
+    assert.equal(loader.headElements[0]?.tagName, 'link');
+    assert.equal(loader.headElements[0]?.attributes.get('rel'), 'preconnect');
+    assert.equal(loader.headElements[0]?.attributes.get('href'), applicationOrigin);
+});
+
+void test('fetches and applies cached appearance config before mounting the iframe', async () => {
+    const appearance = {
+        button_label_en: 'Tell us',
+        button_label_es: 'Cuéntanos',
+        button_background_color: '#112233',
+        button_text_color: '#ffffff',
+        button_radius: '8',
+        button_position: 'top-left',
+        panel_background_color: '#eeeeee',
+        panel_text_color: '#101010',
+        panel_accent_color: '#ff5500',
+        panel_width: 420,
+    };
+    const requestedUrls: string[] = [];
+    const loader = startLoader(async (url) => {
+        requestedUrls.push(String(url));
+        return { ok: true, json: async () => ({ appearance }) };
+    });
+
+    await new Promise((resolve) => setImmediate(resolve));
+
+    assert.equal(loader.iframe, undefined);
+    assert.deepEqual(requestedUrls, [`${applicationOrigin}/api/widget-config/42`]);
+    assert.equal(loader.button?.textContent, 'Tell us');
+    assert.equal(loader.button?.style.background, '#112233');
+    assert.equal(loader.button?.style.color, '#ffffff');
+    assert.equal(loader.button?.style.borderRadius, '8px');
+    assert.equal(loader.container?.style.top, '24px');
+    assert.equal(loader.container?.style.left, '24px');
+
+    const iframe = loader.open();
+    assert.ok(iframe);
+    assert.equal(iframe.title, 'Tell us');
+    assert.equal(iframe.style.background, '#eeeeee');
+    assert.equal(iframe.style.width, 'min(420px, calc(100vw - 32px))');
+});
+
+void test('initializes the iframe only at the application origin when mounted', () => {
+    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
+    const iframe = loader.open();
     assert.ok(iframe);
     assert.equal(iframe.src, `${applicationOrigin}/embed/42?locale=en`);
 
+    iframe.contentWindow.messages.length = 0;
     iframe.listeners.get('load')?.(undefined);
 
-    assert.equal(iframe.contentWindow.messages.length, 1);
+    assert.equal(iframe.contentWindow.messages.length, 2);
     assert.equal(JSON.stringify(iframe.contentWindow.messages[0]?.data), JSON.stringify({ type: 'feedback:init' }));
     assert.equal(iframe.contentWindow.messages[0]?.targetOrigin, applicationOrigin);
+    assert.equal(JSON.stringify(iframe.contentWindow.messages[1]?.data), JSON.stringify({ type: 'feedback:open' }));
 });
 
 void test('forwards only the exact roomy composer opt-in at load and ready', async () => {
     for (const composer of ['roomy', 'invalid']) {
         const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }), { composer });
-        const iframe = loader.iframe;
+        const iframe = loader.open();
         assert.ok(iframe);
+        // Close before simulating load/ready so only feedback:init is emitted.
+        loader.button?.listeners.get('click')?.(undefined);
+        iframe.contentWindow.messages.length = 0;
+
         iframe.listeners.get('load')?.(undefined);
         await loader.onMessage?.({
             source: iframe.contentWindow,
@@ -233,43 +401,259 @@ void test('forwards only the exact roomy composer opt-in at load and ready', asy
 
 void test('delegates WebMCP tools to the iframe without changing its sandbox', () => {
     const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
-    const iframe = loader.iframe;
+    const iframe = loader.open();
     assert.ok(iframe);
 
     assert.equal(iframe.attributes.get('allow'), 'tools');
     assert.equal(iframe.attributes.get('sandbox'), 'allow-forms allow-scripts allow-same-origin');
 });
 
-void test('records widget presence only after the iframe is ready', async () => {
-    const requests: unknown[][] = [];
-    const loader = startLoader(async (...args) => {
-        requests.push(args);
-        return { ok: true, json: async () => ({}) };
-    });
-    const iframe = loader.iframe;
-    assert.ok(iframe);
+void test('schedules widget presence during idle time and deduplicates across reloads within session TTL after 204', async () => {
+    const presenceRequests: unknown[][] = [];
+    const sharedStorage = createMemoryStorage();
+    let currentTime = 1_000_000;
 
+    const fetcher = async (...args: unknown[]) => {
+        if (String(args[0]).includes('/api/widget-presence/')) {
+            presenceRequests.push(args);
+            return { ok: true, status: 204, json: async () => ({}) };
+        }
+        return { ok: true, status: 200, json: async () => ({}) };
+    };
+
+    const firstLoad = startLoader(fetcher, { sessionStorage: sharedStorage, now: () => currentTime });
+    assert.equal(presenceRequests.length, 0, 'presence must wait for idle callback');
+    assert.equal(firstLoad.idleCallbacks.length, 1);
+
+    firstLoad.flushIdle();
+    await flushMicrotasks();
+    assert.equal(presenceRequests.length, 1);
+    assert.equal(presenceRequests[0]?.[0], `${applicationOrigin}/api/widget-presence/42`);
+    const options = presenceRequests[0]?.[1] as FetchOptions;
+    assert.equal(options.method, 'POST');
+    assert.equal(options.credentials, 'omit');
+    assert.equal(options.body, undefined);
+    assert.equal(sharedStorage.getItem(`margindrop:presence:${applicationOrigin}:42`), String(currentTime));
+
+    // Subsequent open and feedback:ready on same page load do not fire another ping.
+    const iframe = firstLoad.open();
+    assert.ok(iframe);
+    await firstLoad.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: { type: 'feedback:ready' },
+    });
+    await flushMicrotasks();
+    assert.equal(presenceRequests.length, 1);
+
+    // Reload within 30-minute TTL should not schedule or send another presence ping.
+    currentTime += 5 * 60 * 1000;
+    const secondLoad = startLoader(fetcher, { sessionStorage: sharedStorage, now: () => currentTime });
+    secondLoad.flushIdle();
+    await flushMicrotasks();
+    assert.equal(presenceRequests.length, 1);
+
+    // After 30-minute TTL expires, a new presence ping is allowed.
+    currentTime += 31 * 60 * 1000;
+    const thirdLoad = startLoader(fetcher, { sessionStorage: sharedStorage, now: () => currentTime });
+    thirdLoad.flushIdle();
+    await flushMicrotasks();
+    assert.equal(presenceRequests.length, 2);
+    assert.equal(sharedStorage.getItem(`margindrop:presence:${applicationOrigin}:42`), String(currentTime));
+});
+
+void test('does not mark presence recorded on 403, 429, or 5xx and enforces bounded retries per page load', async () => {
+    for (const status of [403, 429, 500, 503]) {
+        let presenceCount = 0;
+        const sharedStorage = createMemoryStorage();
+        const fetcher = async (url: unknown) => {
+            if (String(url).includes('/api/widget-presence/')) {
+                presenceCount += 1;
+                return { ok: false, status, json: async () => ({}) };
+            }
+            return { ok: true, status: 200, json: async () => ({}) };
+        };
+
+        const loader = startLoader(fetcher, { sessionStorage: sharedStorage });
+
+        // Attempt 1: idle callback
+        loader.flushIdle();
+        await flushMicrotasks();
+        assert.equal(presenceCount, 1);
+        assert.equal(sharedStorage.getItem(`margindrop:presence:${applicationOrigin}:42`), null);
+
+        // Attempt 2: user opens widget
+        const iframe = loader.open();
+        assert.ok(iframe);
+        await flushMicrotasks();
+        assert.equal(presenceCount, 2);
+        assert.equal(sharedStorage.getItem(`margindrop:presence:${applicationOrigin}:42`), null);
+
+        // Attempt 3: widget announces ready
+        await loader.onMessage?.({
+            source: iframe.contentWindow,
+            origin: applicationOrigin,
+            data: { type: 'feedback:ready' },
+        });
+        await flushMicrotasks();
+        assert.equal(presenceCount, 3);
+        assert.equal(sharedStorage.getItem(`margindrop:presence:${applicationOrigin}:42`), null);
+
+        // Attempt 4 on same page load must be capped (max 3 attempts per load).
+        loader.button?.listeners.get('click')?.(undefined); // close
+        loader.button?.listeners.get('click')?.(undefined); // open again
+        await flushMicrotasks();
+        assert.equal(presenceCount, 3);
+
+        // A fresh reload starts a new bounded retry budget because storage was not marked.
+        const reloaded = startLoader(fetcher, { sessionStorage: sharedStorage });
+        reloaded.flushIdle();
+        await flushMicrotasks();
+        assert.equal(presenceCount, 4);
+    }
+});
+
+async function assertPresenceRecoversOnOpen(
+    fetcher: (...args: unknown[]) => Promise<unknown>,
+    currentTime: number,
+    readPresenceCount: () => number,
+): Promise<{ loader: ReturnType<typeof startLoader>; iframe: FakeElement }> {
+    const sharedStorage = createMemoryStorage();
+    const loader = startLoader(fetcher, { sessionStorage: sharedStorage, now: () => currentTime });
+    loader.flushIdle();
+    await flushMicrotasks();
+    assert.equal(readPresenceCount(), 1);
+    assert.equal(sharedStorage.getItem(`margindrop:presence:${applicationOrigin}:42`), null);
+
+    // Opening the widget retries presence and records storage once 204 succeeds.
+    const iframe = loader.open();
+    assert.ok(iframe);
+    await flushMicrotasks();
+    assert.equal(readPresenceCount(), 2);
+    assert.equal(sharedStorage.getItem(`margindrop:presence:${applicationOrigin}:42`), String(currentTime));
+
+    return { loader, iframe };
+}
+
+void test('retries presence after a network error and records storage once a retry returns 204', async () => {
+    let presenceCount = 0;
+
+    const fetcher = async (url: unknown) => {
+        if (String(url).includes('/api/widget-presence/')) {
+            presenceCount += 1;
+            if (presenceCount === 1) {
+                throw new TypeError('Failed to fetch');
+            }
+            return { ok: true, status: 204, json: async () => ({}) };
+        }
+        return { ok: true, status: 200, json: async () => ({}) };
+    };
+
+    const { loader, iframe } = await assertPresenceRecoversOnOpen(fetcher, 2_000_000, () => presenceCount);
+
+    // Subsequent feedback:ready does not fire another ping.
     await loader.onMessage?.({
         source: iframe.contentWindow,
         origin: applicationOrigin,
         data: { type: 'feedback:ready' },
     });
+    await flushMicrotasks();
+    assert.equal(presenceCount, 2);
+});
 
-    assert.equal(requests.length, 1);
-    assert.equal(requests[0]?.[0], `${applicationOrigin}/api/widget-presence/42`);
-    const options = requests[0]?.[1] as Record<string, unknown>;
-    assert.equal(options.method, 'POST');
-    assert.equal(options.credentials, 'omit');
-    assert.equal(options.body, undefined);
+void test('recovers from a synchronous fetch throw during presence and retries cleanly on widget open', async () => {
+    let presenceCount = 0;
+
+    const fetcher = (url: unknown) => {
+        if (String(url).includes('/api/widget-presence/')) {
+            presenceCount += 1;
+            if (presenceCount === 1) {
+                throw new TypeError('Synchronous fetch failure');
+            }
+            return Promise.resolve({ ok: true, status: 204, json: async () => ({}) });
+        }
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+    };
+
+    await assertPresenceRecoversOnOpen(fetcher, 2_500_000, () => presenceCount);
+});
+
+void test('deduplicates concurrent in-flight presence requests from idle, open, and feedback:ready', async () => {
+    let presenceCount = 0;
+    let resolvePresence!: (value: unknown) => void;
+    const sharedStorage = createMemoryStorage();
+
+    const fetcher = (url: unknown) => {
+        if (String(url).includes('/api/widget-presence/')) {
+            presenceCount += 1;
+            return new Promise((resolve) => {
+                resolvePresence = resolve;
+            });
+        }
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+    };
+
+    const loader = startLoader(fetcher, { sessionStorage: sharedStorage });
+
+    // Start first request via idle callback (remains in-flight).
+    loader.flushIdle();
+    assert.equal(presenceCount, 1);
+    assert.equal(sharedStorage.getItem(`margindrop:presence:${applicationOrigin}:42`), null);
+
+    // Concurrent open + feedback:ready while first request is still in-flight must not fire duplicate POSTs.
+    const iframe = loader.open();
+    assert.ok(iframe);
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: { type: 'feedback:ready' },
+    });
+    assert.equal(presenceCount, 1);
+
+    resolvePresence({ ok: true, status: 204 });
+    await flushMicrotasks();
+    assert.ok(sharedStorage.getItem(`margindrop:presence:${applicationOrigin}:42`));
+});
+
+void test('keys presence sessionStorage by applicationOrigin and projectId so distinct origins do not collide', async () => {
+    const originA = 'https://feedback-a.example';
+    const originB = 'https://feedback-b.example';
+    const presenceOrigins: string[] = [];
+    const sharedStorage = createMemoryStorage();
+
+    const fetcher = async (url: unknown) => {
+        const target = String(url);
+        if (target.includes('/api/widget-presence/')) {
+            presenceOrigins.push(new URL(target).origin);
+            return { ok: true, status: 204, json: async () => ({}) };
+        }
+        return { ok: true, status: 200, json: async () => ({}) };
+    };
+
+    const loaderA = startLoader(fetcher, { applicationOrigin: originA, sessionStorage: sharedStorage });
+    loaderA.flushIdle();
+    await flushMicrotasks();
+    assert.deepEqual(presenceOrigins, [originA]);
+    assert.ok(sharedStorage.getItem(`margindrop:presence:${originA}:42`));
+    assert.equal(sharedStorage.getItem(`margindrop:presence:${originB}:42`), null);
+
+    // Second installation on a different applicationOrigin with the same numeric projectId (42) still pings.
+    const loaderB = startLoader(fetcher, { applicationOrigin: originB, sessionStorage: sharedStorage });
+    loaderB.flushIdle();
+    await flushMicrotasks();
+    assert.deepEqual(presenceOrigins, [originA, originB]);
+    assert.ok(sharedStorage.getItem(`margindrop:presence:${originB}:42`));
 });
 
 void test('forwards explicit reply consent to the feedback API', async () => {
     const requests: unknown[][] = [];
     const loader = startLoader(async (...args) => {
-        requests.push(args);
+        if (String(args[0]).includes('/api/feedback/')) {
+            requests.push(args);
+        }
         return { ok: true, json: async () => ({}) };
     });
-    const iframe = loader.iframe;
+    const iframe = loader.open();
     assert.ok(iframe);
 
     await loader.onMessage?.({
@@ -300,8 +684,10 @@ void test('forwards explicit reply consent to the feedback API', async () => {
 
 void test('initializes the iframe when the widget announces it is ready', async () => {
     const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
-    const iframe = loader.iframe;
+    const iframe = loader.open();
     assert.ok(iframe);
+    loader.button?.listeners.get('click')?.(undefined);
+    iframe.contentWindow.messages.length = 0;
 
     await loader.onMessage?.({
         source: iframe.contentWindow,
@@ -316,8 +702,9 @@ void test('initializes the iframe when the widget announces it is ready', async 
 
 void test('ignores widget-ready messages from a different iframe or origin', async () => {
     const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
-    const iframe = loader.iframe;
+    const iframe = loader.open();
     assert.ok(iframe);
+    iframe.contentWindow.messages.length = 0;
 
     await loader.onMessage?.({
         source: createElement('iframe').contentWindow,
@@ -337,16 +724,14 @@ void test('uses the first supported browser language for loader labels and ifram
     const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }), {
         languages: ['fr-FR', 'es-MX', 'en-US'],
     });
-    const iframe = loader.iframe;
     const button = loader.button;
-    assert.ok(iframe);
     assert.ok(button);
-
-    assert.equal(iframe.src, `${applicationOrigin}/embed/42?locale=es`);
-    assert.equal(iframe.title, 'Compartir comentarios');
     assert.equal(button.textContent, 'Compartir comentarios');
 
-    button.listeners.get('click')?.(undefined);
+    const iframe = loader.open();
+    assert.ok(iframe);
+    assert.equal(iframe.src, `${applicationOrigin}/embed/42?locale=es`);
+    assert.equal(iframe.title, 'Compartir comentarios');
     assert.equal(button.textContent, 'Cerrar comentarios');
 });
 
@@ -365,12 +750,12 @@ void test('uses exact locale overrides and falls back to browser preferences for
         languages: spanishPreference,
     });
 
-    assert.equal(forcedEnglish.iframe?.src, `${applicationOrigin}/embed/42?locale=en`);
     assert.equal(forcedEnglish.button?.textContent, 'Share feedback');
-    assert.equal(forcedSpanish.iframe?.src, `${applicationOrigin}/embed/42?locale=es`);
+    assert.equal(forcedEnglish.open()?.src, `${applicationOrigin}/embed/42?locale=en`);
     assert.equal(forcedSpanish.button?.textContent, 'Compartir comentarios');
-    assert.equal(invalidOverride.iframe?.src, `${applicationOrigin}/embed/42?locale=es`);
+    assert.equal(forcedSpanish.open()?.src, `${applicationOrigin}/embed/42?locale=es`);
     assert.equal(invalidOverride.button?.textContent, 'Compartir comentarios');
+    assert.equal(invalidOverride.open()?.src, `${applicationOrigin}/embed/42?locale=es`);
 });
 
 void test('selects English when it is the first supported browser preference', () => {
@@ -378,8 +763,8 @@ void test('selects English when it is the first supported browser preference', (
         languages: ['fr-FR', 'en-GB', 'es-MX'],
     });
 
-    assert.equal(loader.iframe?.src, `${applicationOrigin}/embed/42?locale=en`);
     assert.equal(loader.button?.textContent, 'Share feedback');
+    assert.equal(loader.open()?.src, `${applicationOrigin}/embed/42?locale=en`);
 });
 
 void test('falls back to English when browser preferences do not support English or Spanish', () => {
@@ -388,23 +773,22 @@ void test('falls back to English when browser preferences do not support English
         language: 'ja-JP',
     });
 
-    assert.equal(loader.iframe?.src, `${applicationOrigin}/embed/42?locale=en`);
     assert.equal(loader.button?.textContent, 'Share feedback');
+    assert.equal(loader.open()?.src, `${applicationOrigin}/embed/42?locale=en`);
 });
 
-void test('keeps the feedback panel hidden until opened and hides it again when closed', () => {
+void test('keeps the feedback panel unmounted until opened and hides it again when closed', () => {
     const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
-    const iframe = loader.iframe;
     const button = loader.button;
-    assert.ok(iframe);
     assert.ok(button);
 
-    const isVisible = () => iframe.style.display === 'block' || (!iframe.hidden && iframe.style.display !== 'none');
-
-    assert.equal(isVisible(), false);
+    assert.equal(loader.iframe, undefined);
     assert.equal(button.textContent, 'Share feedback');
 
     button.listeners.get('click')?.(undefined);
+    const iframe = loader.getIframe();
+    assert.ok(iframe);
+    const isVisible = () => iframe.style.display === 'block' || (!iframe.hidden && iframe.style.display !== 'none');
     assert.equal(isVisible(), true);
     assert.equal(button.textContent, 'Close feedback');
 
@@ -415,6 +799,7 @@ void test('keeps the feedback panel hidden until opened and hides it again when 
 
 void test('applies saved appearance from the expected iframe and application origin', async () => {
     const { loader, container, iframe, button } = createAppearanceContext();
+    button.listeners.get('click')?.(undefined);
 
     await applyAppearance(loader, {
         button_label_en: 'Tell us',
@@ -447,10 +832,11 @@ void test('applies saved appearance from the expected iframe and application ori
 
 void test('uses the localized loader label when the active appearance label is null', async () => {
     const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }), { locale: 'es' });
-    const iframe = loader.iframe;
     const button = loader.button;
-    assert.ok(iframe);
     assert.ok(button);
+    const iframe = loader.open();
+    assert.ok(iframe);
+    button.listeners.get('click')?.(undefined);
 
     await loader.onMessage?.({
         source: iframe.contentWindow,
@@ -466,10 +852,11 @@ void test('uses the localized loader label when the active appearance label is n
 
 void test('ignores appearance messages from a different source or origin', async () => {
     const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
-    const iframe = loader.iframe;
     const button = loader.button;
-    assert.ok(iframe);
     assert.ok(button);
+    const iframe = loader.open();
+    assert.ok(iframe);
+    button.listeners.get('click')?.(undefined);
     const data = {
         type: 'feedback:appearance',
         appearance: { button_label_en: 'Changed', button_background_color: '#112233' },
@@ -488,10 +875,11 @@ void test('ignores appearance messages from a different source or origin', async
 
 void test('rejects unsafe values and renders appearance labels as plain text', async () => {
     const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
-    const iframe = loader.iframe;
     const button = loader.button;
-    assert.ok(iframe);
     assert.ok(button);
+    const iframe = loader.open();
+    assert.ok(iframe);
+    button.listeners.get('click')?.(undefined);
 
     await loader.onMessage?.({
         source: iframe.contentWindow,
@@ -523,6 +911,7 @@ void test('rejects unsafe values and renders appearance labels as plain text', a
 
 void test('ignores each invalid style while applying the other valid appearance fields', async () => {
     const { loader, container, iframe, button } = createAppearanceContext();
+    button.listeners.get('click')?.(undefined);
 
     const initialAppearance = {
         button_label_en: 'Original label',
@@ -561,13 +950,18 @@ void test('ignores each invalid style while applying the other valid appearance 
 void test('submits the selected category from the app iframe through the host page', async () => {
     const requests: { input: unknown; init: unknown }[] = [];
     const loader = startLoader(async (input, init) => {
-        requests.push({ input, init });
-        return { ok: true, status: 201, json: async () => ({}) };
+        if (String(input).includes('/api/feedback/')) {
+            requests.push({ input, init });
+            return { ok: true, status: 201, json: async () => ({}) };
+        }
+        return { ok: true, status: 200, json: async () => ({}) };
     });
 
     assert.equal(typeof loader.onMessage, 'function');
-    const iframe = loader.iframe;
+    const iframe = loader.open();
     assert.ok(iframe);
+    iframe.contentWindow.messages.length = 0;
+
     await loader.onMessage?.({
         source: iframe.contentWindow,
         origin: applicationOrigin,
@@ -618,9 +1012,15 @@ void test('forwards HTTP status codes and body.error for 429, 403, 422, and 503 
         { ok: false, status: 503, json: async () => ({ message: 'Service unavailable' }) },
     ];
     let index = 0;
-    const loader = startLoader(async () => responses[index++]);
-    const iframe = loader.iframe;
+    const loader = startLoader(async (input) => {
+        if (String(input).includes('/api/feedback/')) {
+            return responses[index++];
+        }
+        return { ok: true, status: 204, json: async () => ({}) };
+    });
+    const iframe = loader.open();
     assert.ok(iframe);
+    iframe.contentWindow.messages.length = 0;
 
     for (let attempt = 0; attempt < responses.length; attempt += 1) {
         await loader.onMessage?.({
@@ -677,8 +1077,9 @@ void test('forwards a structured networkError flag without hardcoded English tex
     const loader = startLoader(async () => {
         throw new TypeError('Failed to fetch');
     });
-    const iframe = loader.iframe;
+    const iframe = loader.open();
     assert.ok(iframe);
+    iframe.contentWindow.messages.length = 0;
 
     await loader.onMessage?.({
         source: iframe.contentWindow,
@@ -708,7 +1109,7 @@ void test('returns only sanitized context to a valid request from the app iframe
         viewportWidth: 1365,
         viewportHeight: 768,
     });
-    const iframe = loader.iframe;
+    const iframe = loader.open();
     assert.ok(iframe);
 
     const response = await requestContext(loader, iframe.contentWindow);
@@ -728,7 +1129,7 @@ void test('shares an explicitly configured static path without the query, fragme
         pagePath: '/support/articles',
         routeTemplate: '/support/articles',
     });
-    const iframe = loader.iframe;
+    const iframe = loader.open();
     assert.ok(iframe);
 
     const response = (await requestContext(loader, iframe.contentWindow)) as { context?: unknown };
@@ -744,7 +1145,7 @@ void test('keeps only viewport context when no route template is configured for 
     const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }), {
         pagePath: '/account/alice',
     });
-    const iframe = loader.iframe;
+    const iframe = loader.open();
     assert.ok(iframe);
 
     const response = await requestContext(loader, iframe.contentWindow);
@@ -765,7 +1166,7 @@ void test('omits unsafe configured paths and invalid app versions from the conte
         routeTemplate: '/account/:id?token=private',
         appVersion: 'release candidate with private data',
     });
-    const iframe = loader.iframe;
+    const iframe = loader.open();
     assert.ok(iframe);
 
     const response = (await requestContext(loader, iframe.contentWindow)) as {
@@ -777,8 +1178,9 @@ void test('omits unsafe configured paths and invalid app versions from the conte
 
 void test('ignores context requests from another iframe or origin', async () => {
     const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }));
-    const iframe = loader.iframe;
+    const iframe = loader.open();
     assert.ok(iframe);
+    iframe.contentWindow.messages.length = 0;
 
     await requestContext(loader, createElement('iframe').contentWindow);
     await requestContext(loader, iframe.contentWindow, 'https://other.example');
@@ -789,10 +1191,12 @@ void test('ignores context requests from another iframe or origin', async () => 
 void test('forwards previewed context only with a bug report', async () => {
     const requests: { input: unknown; init: unknown }[] = [];
     const loader = startLoader(async (input, init) => {
-        requests.push({ input, init });
+        if (String(input).includes('/api/feedback/')) {
+            requests.push({ input, init });
+        }
         return { ok: true, json: async () => ({}) };
     });
-    const iframe = loader.iframe;
+    const iframe = loader.open();
     assert.ok(iframe);
     const reproductionContext = {
         page_path: '/account/:accountId/settings',
@@ -839,9 +1243,10 @@ void test('forwards previewed context only with a bug report', async () => {
 });
 
 void test('keeps the feedback panel open after a successful submission', async () => {
-    const { loader, iframe, button } = createWidgetContext();
+    const { loader, button } = createWidgetContext();
 
-    button.listeners.get('click')?.(undefined);
+    const iframe = loader.open();
+    assert.ok(iframe);
     assert.equal(iframe.hidden, false);
 
     await loader.onMessage?.({
@@ -855,8 +1260,9 @@ void test('keeps the feedback panel open after a successful submission', async (
     assert.equal(button.attributes.get('aria-expanded'), 'true');
 });
 
-void test('opens the widget from the landing page trigger event', () => {
-    const { loader, iframe, button } = createWidgetContext();
+void test('opens and lazily mounts the widget from the landing page trigger event', () => {
+    const { loader, button } = createWidgetContext();
+    assert.equal(loader.iframe, undefined);
     const trigger = {
         isConnected: true,
         focusCount: 0,
@@ -866,6 +1272,9 @@ void test('opens the widget from the landing page trigger event', () => {
     };
     loader.onOpen?.({ detail: { trigger } });
 
+    const iframe = loader.getIframe();
+    assert.ok(iframe);
+    assert.equal(iframe.src, `${applicationOrigin}/embed/42?locale=en`);
     assert.equal(iframe.hidden, false);
     assert.equal(iframe.focusCount, 1);
     assert.equal(button.textContent, 'Close feedback');
@@ -884,9 +1293,10 @@ void test('opens the widget from the landing page trigger event', () => {
 });
 
 void test('closes on a valid widget close request and restores focus to the trigger', async () => {
-    const { loader, iframe, button } = createWidgetContext();
+    const { loader, button } = createWidgetContext();
 
-    button.listeners.get('click')?.(undefined);
+    const iframe = loader.open();
+    assert.ok(iframe);
     assert.equal(iframe.hidden, false);
 
     await loader.onMessage?.({
@@ -909,12 +1319,11 @@ void test('closes on a valid widget close request and restores focus to the trig
 
 void test('keeps the feedback panel open when a submission fails', async () => {
     const loader = startLoader(async () => ({ ok: false, json: async () => ({}) }));
-    const iframe = loader.iframe;
     const button = loader.button;
-    assert.ok(iframe);
     assert.ok(button);
 
-    button.listeners.get('click')?.(undefined);
+    const iframe = loader.open();
+    assert.ok(iframe);
     await loader.onMessage?.({
         source: iframe.contentWindow,
         origin: applicationOrigin,
@@ -926,31 +1335,48 @@ void test('keeps the feedback panel open when a submission fails', async () => {
     assert.equal(button.attributes.get('aria-expanded'), 'true');
 });
 
-void test('rejects unsupported categories without sending a request', async () => {
+function startFeedbackRequestCounter() {
     let requestCount = 0;
-    const loader = startLoader(async () => {
-        requestCount += 1;
+    const loader = startLoader(async (url) => {
+        if (String(url).includes('/api/feedback/')) {
+            requestCount += 1;
+        }
         return { ok: true, json: async () => ({}) };
     });
+    const iframe = loader.open();
+    assert.ok(iframe);
+    return {
+        loader,
+        iframe,
+        getRequestCount: () => requestCount,
+    };
+}
+
+void test('rejects unsupported categories without sending a request', async () => {
+    const { loader, iframe, getRequestCount } = startFeedbackRequestCounter();
 
     await loader.onMessage?.({
-        source: loader.iframe?.contentWindow,
+        source: iframe.contentWindow,
         origin: applicationOrigin,
         data: { type: 'feedback:submit', message: 'Please add dark mode.', category: 'unsupported' },
     });
 
-    assert.equal(requestCount, 0);
+    assert.equal(getRequestCount(), 0);
 });
 
 void test('continues to submit valid messages from older iframes without a category', async () => {
     const requests: { init: unknown }[] = [];
-    const loader = startLoader(async (_input, init) => {
-        requests.push({ init });
+    const loader = startLoader(async (url, init) => {
+        if (String(url).includes('/api/feedback/')) {
+            requests.push({ init });
+        }
         return { ok: true, json: async () => ({}) };
     });
+    const iframe = loader.open();
+    assert.ok(iframe);
 
     await loader.onMessage?.({
-        source: loader.iframe?.contentWindow,
+        source: iframe.contentWindow,
         origin: applicationOrigin,
         data: { type: 'feedback:submit', message: 'Legacy message' },
     });
@@ -966,11 +1392,7 @@ void test('continues to submit valid messages from older iframes without a categ
 });
 
 void test('ignores messages from a different source or origin', async () => {
-    let requestCount = 0;
-    const loader = startLoader(async () => {
-        requestCount += 1;
-        return { ok: true, json: async () => ({}) };
-    });
+    const { loader, iframe, getRequestCount } = startFeedbackRequestCounter();
 
     await loader.onMessage?.({
         source: createElement('iframe').contentWindow,
@@ -978,47 +1400,45 @@ void test('ignores messages from a different source or origin', async () => {
         data: { type: 'feedback:submit', message: 'Valid message' },
     });
     await loader.onMessage?.({
-        source: loader.iframe?.contentWindow,
+        source: iframe.contentWindow,
         origin: 'https://other.example',
         data: { type: 'feedback:submit', message: 'Valid message' },
     });
 
-    assert.equal(requestCount, 0);
+    assert.equal(getRequestCount(), 0);
 });
 
 void test('ignores malformed and oversized messages', async () => {
-    let requestCount = 0;
-    const loader = startLoader(async () => {
-        requestCount += 1;
-        return { ok: true, json: async () => ({}) };
-    });
+    const { loader, iframe, getRequestCount } = startFeedbackRequestCounter();
 
     await loader.onMessage?.({
-        source: loader.iframe?.contentWindow,
+        source: iframe.contentWindow,
         origin: applicationOrigin,
         data: null,
     });
     await loader.onMessage?.({
-        source: loader.iframe?.contentWindow,
+        source: iframe.contentWindow,
         origin: applicationOrigin,
         data: { type: 'feedback:submit', message: '   ' },
     });
     await loader.onMessage?.({
-        source: loader.iframe?.contentWindow,
+        source: iframe.contentWindow,
         origin: applicationOrigin,
         data: { type: 'feedback:submit', message: 'x'.repeat(2001) },
     });
 
-    assert.equal(requestCount, 0);
+    assert.equal(getRequestCount(), 0);
 });
 
 void test('relays the Turnstile proof in the authorized iframe submission', async () => {
     const bodies: unknown[] = [];
-    const loader = startLoader(async (_input, init) => {
-        bodies.push(JSON.parse((init as { body: string }).body));
+    const loader = startLoader(async (url, init) => {
+        if (String(url).includes('/api/feedback/')) {
+            bodies.push(JSON.parse((init as { body: string }).body));
+        }
         return { ok: true, json: async () => ({}) };
     });
-    const iframe = loader.iframe;
+    const iframe = loader.open();
     assert.ok(iframe);
     await loader.onMessage?.({
         source: iframe.contentWindow,
@@ -1031,10 +1451,12 @@ void test('relays the Turnstile proof in the authorized iframe submission', asyn
 void test('relays a bug report screenshot as multipart/form-data with optional reproduction context', async () => {
     const requests: { input: unknown; init: Record<string, unknown> }[] = [];
     const loader = startLoader(async (input, init) => {
-        requests.push({ input, init: init as Record<string, unknown> });
+        if (String(input).includes('/api/feedback/')) {
+            requests.push({ input, init: init as Record<string, unknown> });
+        }
         return { ok: true, json: async () => ({}) };
     });
-    const iframe = loader.iframe;
+    const iframe = loader.open();
     assert.ok(iframe);
 
     const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -1087,14 +1509,7 @@ void test('relays a bug report screenshot as multipart/form-data with optional r
 });
 
 void test('rejects invalid or non-bug screenshots without sending a request', async () => {
-    let requestCount = 0;
-    const loader = startLoader(async () => {
-        requestCount += 1;
-        return { ok: true, json: async () => ({}) };
-    });
-    const iframe = loader.iframe;
-    assert.ok(iframe);
-
+    const { loader, iframe, getRequestCount } = startFeedbackRequestCounter();
     const validBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 
     await loader.onMessage?.({
@@ -1132,5 +1547,127 @@ void test('rejects invalid or non-bug screenshots without sending a request', as
         },
     });
 
-    assert.equal(requestCount, 0);
+    assert.equal(getRequestCount(), 0);
+});
+
+void test('ignores pre-mount postMessages and preserves WebMCP allow="tools" and postMessage relay after deferred mount', async () => {
+    const feedbackPosts: unknown[] = [];
+    const loader = startLoader(async (url, init) => {
+        if (String(url).includes('/api/feedback/')) {
+            feedbackPosts.push(JSON.parse((init as { body: string }).body));
+        }
+        return { ok: true, status: 201, json: async () => ({ message: 'Feedback received.' }) };
+    });
+
+    // Before iframe mount, premature postMessages must be ignored safely.
+    assert.equal(loader.iframe, undefined);
+    await loader.onMessage?.({
+        source: createElement('iframe').contentWindow,
+        origin: applicationOrigin,
+        data: { type: 'feedback:submit', message: 'Before mount', category: 'bug' },
+    });
+    assert.equal(feedbackPosts.length, 0);
+
+    // Once opened, iframe mounts with WebMCP allow="tools", matching id for aria-controls, and working relay.
+    const iframe = loader.open();
+    assert.ok(iframe);
+    assert.equal(iframe.attributes.get('allow'), 'tools');
+    assert.equal(iframe.attributes.get('sandbox'), 'allow-forms allow-scripts allow-same-origin');
+    assert.equal(iframe.attributes.get('id'), loader.button?.attributes.get('aria-controls'));
+    assert.equal(loader.button?.attributes.get('aria-expanded'), 'true');
+    assert.equal(iframe.focusCount, 1);
+
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: { type: 'feedback:ready' },
+    });
+    assert.ok(
+        iframe.contentWindow.messages.some(
+            (msg) => JSON.stringify(msg.data) === JSON.stringify({ type: 'feedback:init' }),
+        ),
+    );
+    assert.ok(
+        iframe.contentWindow.messages.some(
+            (msg) => JSON.stringify(msg.data) === JSON.stringify({ type: 'feedback:open' }),
+        ),
+    );
+
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: { type: 'feedback:submit', message: 'After deferred mount', category: 'feature' },
+    });
+    assert.deepEqual(feedbackPosts, [{ message: 'After deferred mount', category: 'feature' }]);
+    assert.deepEqual(JSON.parse(JSON.stringify(iframe.contentWindow.messages.at(-1)?.data)), {
+        type: 'feedback:response',
+        ok: true,
+        status: 201,
+        error: null,
+        errors: null,
+        message: 'Feedback received.',
+        networkError: false,
+    });
+});
+
+void test('mounts hidden iframe during init when WebMCP document.modelContext is available', async () => {
+    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }), {
+        modelContext: {
+            registerTool: async () => undefined,
+        },
+    });
+
+    const iframe = loader.getIframe();
+    assert.ok(iframe);
+    assert.equal(iframe.hidden, true);
+    assert.equal(iframe.src, `${applicationOrigin}/embed/42?locale=en`);
+    assert.equal(iframe.attributes.get('allow'), 'tools');
+    assert.equal(iframe.attributes.get('sandbox'), 'allow-forms allow-scripts allow-same-origin');
+    assert.equal(loader.button?.attributes.get('aria-expanded'), 'false');
+
+    // Ready handshake initializes the passive iframe without opening the dialog.
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: { type: 'feedback:ready' },
+    });
+    assert.deepEqual(
+        iframe.contentWindow.messages.map((msg) => JSON.parse(JSON.stringify(msg.data))),
+        [{ type: 'feedback:init' }],
+    );
+
+    // Later human click opens the already-mounted iframe rather than creating a second one.
+    loader.button?.listeners.get('click')?.(undefined);
+    assert.equal(loader.getIframe(), iframe);
+    assert.equal(iframe.hidden, false);
+    assert.equal(loader.button?.attributes.get('aria-expanded'), 'true');
+});
+
+void test('keeps iframe deferred when document.modelContext is incomplete or throws', () => {
+    const incompleteLoader = startLoader(async () => ({ ok: true, json: async () => ({}) }), {
+        modelContext: {},
+    });
+    assert.equal(incompleteLoader.iframe, undefined);
+
+    const throwingLoader = startLoader(async () => ({ ok: true, json: async () => ({}) }), {
+        throwOnModelContext: true,
+    });
+    assert.equal(throwingLoader.iframe, undefined);
+});
+
+void test('minified feedback-loader.min.js preserves lazy mount behavior when built', () => {
+    const minifiedUrl = new URL('../../../public/build/feedback-loader.min.js', import.meta.url);
+    if (!existsSync(minifiedUrl)) {
+        return;
+    }
+
+    const minifiedSource = readFileSync(minifiedUrl, 'utf8');
+    assert.ok(minifiedSource.length < source.length);
+    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }), {
+        scriptSource: minifiedSource,
+    });
+    assert.equal(loader.iframe, undefined);
+    const iframe = loader.open();
+    assert.ok(iframe);
+    assert.equal(iframe.src, `${applicationOrigin}/embed/42?locale=en`);
 });

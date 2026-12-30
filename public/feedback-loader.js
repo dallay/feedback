@@ -1,12 +1,21 @@
 (() => {
     const script = document.currentScript;
-    const projectId = script?.dataset.projectId;
+    const rawProjectId = script?.dataset.projectId;
 
-    if (!script || !projectId || !/^\d+$/.test(projectId)) {
+    if (!script || !rawProjectId || !/^\d+$/.test(rawProjectId)) {
         return;
     }
 
-    const applicationOrigin = new URL(script.src, document.baseURI).origin;
+    const numericProjectId = Number.parseInt(rawProjectId, 10);
+    if (!Number.isSafeInteger(numericProjectId)) {
+        return;
+    }
+
+    const projectId = String(numericProjectId);
+    const applicationOrigin = resolveApplicationOrigin(script.src);
+    if (!applicationOrigin) {
+        return;
+    }
     const browserLanguages =
         typeof navigator === 'undefined' ? [] : [...(navigator.languages ?? []), navigator.language ?? ''];
     const locale = resolveLocale(script.dataset.locale, browserLanguages);
@@ -29,10 +38,31 @@
         ['top-right', { top: '24px', right: '24px', bottom: 'auto', left: 'auto' }],
         ['top-left', { top: '24px', right: 'auto', bottom: 'auto', left: '24px' }],
     ]);
+    const appearanceFields = [
+        'button_label_en',
+        'button_label_es',
+        'button_background_color',
+        'button_text_color',
+        'button_radius',
+        'button_position',
+        'panel_background_color',
+        'panel_text_color',
+        'panel_accent_color',
+        'panel_width',
+    ];
+    const presenceStorageKey = `margindrop:presence:${applicationOrigin}:${projectId}`;
+    const presenceTtlMs = 30 * 60 * 1000;
+    const maxPresenceAttempts = 3;
+    const widgetId = `margindrop-widget-${projectId}`;
     let openLabel = copy[locale].open;
+    let currentAppearance = null;
+    let iframe = null;
+    let preconnected = false;
+    let presenceSent = false;
+    let presenceInFlight = null;
+    let presenceAttempts = 0;
     const container = document.createElement('div');
     const button = document.createElement('button');
-    const iframe = document.createElement('iframe');
     let widgetOpen = false;
     let lastTrigger = button;
 
@@ -48,6 +78,7 @@
     button.type = 'button';
     button.textContent = copy[locale].open;
     button.setAttribute('aria-expanded', 'false');
+    button.setAttribute('aria-controls', widgetId);
     button.style.border = '0';
     button.style.borderRadius = '9999px';
     button.style.padding = '12px 18px';
@@ -55,29 +86,8 @@
     button.style.color = '#ffffff';
     button.style.cursor = 'pointer';
 
-    iframe.title = copy[locale].open;
-    iframe.setAttribute('id', `margindrop-widget-${projectId}`);
-    button.setAttribute('aria-controls', `margindrop-widget-${projectId}`);
-    const iframeUrl = new URL(`${applicationOrigin}/embed/${encodeURIComponent(projectId)}`);
-    iframeUrl.searchParams.set('locale', locale);
-    iframe.src = iframeUrl.toString();
-    iframe.hidden = true;
-    iframe.referrerPolicy = 'no-referrer';
-    iframe.setAttribute('sandbox', 'allow-forms allow-scripts allow-same-origin');
-    iframe.setAttribute('allow', 'tools');
-    iframe.style.width = 'min(380px, calc(100vw - 32px))';
-    iframe.style.height = 'min(560px, calc(100vh - 100px))';
-    iframe.style.border = '0';
-    iframe.style.borderRadius = '16px';
-    iframe.style.background = '#ffffff';
-    iframe.style.boxShadow = '0 20px 50px rgba(0, 0, 0, 0.2)';
-    iframe.addEventListener('load', () => {
-        iframe.contentWindow?.postMessage(initialization, applicationOrigin);
-        if (widgetOpen) {
-            iframe.contentWindow?.postMessage({ type: 'feedback:open' }, applicationOrigin);
-        }
-    });
-
+    button.addEventListener('pointerenter', preconnectWidgetOrigin);
+    button.addEventListener('focus', preconnectWidgetOrigin);
     button.addEventListener('click', () => {
         if (widgetOpen) {
             setWidgetOpen(false, button, true);
@@ -86,9 +96,14 @@
         }
     });
 
-    container.appendChild(iframe);
     container.appendChild(button);
     document.body.appendChild(container);
+
+    void loadWidgetAppearanceConfig();
+    scheduleWidgetPresence();
+    if (hasWebMcpSupport()) {
+        ensureIframeMounted();
+    }
 
     window.addEventListener('margindrop:open', (event) => {
         if (!widgetOpen) {
@@ -97,44 +112,49 @@
     });
 
     window.addEventListener('message', async (event) => {
-        if (isWidgetReady(event, iframe.contentWindow, applicationOrigin)) {
-            iframe.contentWindow.postMessage(initialization, applicationOrigin);
+        const iframeWindow = iframe?.contentWindow;
+        if (!iframeWindow) {
+            return;
+        }
+
+        if (isWidgetReady(event, iframeWindow, applicationOrigin)) {
+            iframeWindow.postMessage(initialization, applicationOrigin);
             if (widgetOpen) {
-                iframe.contentWindow.postMessage({ type: 'feedback:open' }, applicationOrigin);
+                iframeWindow.postMessage({ type: 'feedback:open' }, applicationOrigin);
             }
             recordWidgetPresence();
             return;
         }
 
-        if (isWidgetCloseRequest(event, iframe.contentWindow, applicationOrigin)) {
+        if (isWidgetCloseRequest(event, iframeWindow, applicationOrigin)) {
             setWidgetOpen(false, button, true);
             return;
         }
 
-        if (isWidgetContextRequest(event, iframe.contentWindow, applicationOrigin)) {
-            iframe.contentWindow.postMessage(
+        if (isWidgetContextRequest(event, iframeWindow, applicationOrigin)) {
+            iframeWindow.postMessage(
                 { type: 'feedback:context', context: readReproductionContext() },
                 applicationOrigin,
             );
             return;
         }
 
-        const appearance = readWidgetAppearance(event, iframe.contentWindow, applicationOrigin);
+        const appearance = readWidgetAppearance(event, iframeWindow, applicationOrigin);
 
         if (appearance) {
             applyWidgetAppearance(appearance);
             return;
         }
 
-        const submission = readWidgetSubmission(event, iframe.contentWindow, applicationOrigin);
+        const submission = readWidgetSubmission(event, iframeWindow, applicationOrigin);
 
-        if (!submission || !iframe.contentWindow) {
+        if (!submission) {
             return;
         }
 
         try {
             const requestInit = buildSubmissionRequest(submission);
-            const response = await fetch(`${applicationOrigin}/api/feedback/${encodeURIComponent(projectId)}`, {
+            const response = await fetch(`${applicationOrigin}/api/feedback/${numericProjectId}`, {
                 method: 'POST',
                 mode: 'cors',
                 credentials: 'omit',
@@ -142,7 +162,7 @@
             });
             const body = await response.json().catch(() => ({}));
 
-            iframe.contentWindow.postMessage(
+            iframeWindow.postMessage(
                 {
                     type: 'feedback:response',
                     ok: response.ok,
@@ -155,7 +175,7 @@
                 applicationOrigin,
             );
         } catch {
-            iframe.contentWindow.postMessage(
+            iframeWindow.postMessage(
                 {
                     type: 'feedback:response',
                     ok: false,
@@ -170,19 +190,88 @@
         }
     });
 
+    function hasWebMcpSupport() {
+        try {
+            return typeof document.modelContext?.registerTool === 'function';
+        } catch {
+            return false;
+        }
+    }
+
+    function preconnectWidgetOrigin() {
+        if (preconnected || !document.head || typeof document.head.appendChild !== 'function') {
+            return;
+        }
+
+        preconnected = true;
+        const link = document.createElement('link');
+        link.setAttribute('rel', 'preconnect');
+        link.setAttribute('href', applicationOrigin);
+        document.head.appendChild(link);
+    }
+
+    function ensureIframeMounted() {
+        if (iframe) {
+            return iframe;
+        }
+
+        const frame = document.createElement('iframe');
+        frame.title = openLabel;
+        frame.setAttribute('id', widgetId);
+        const iframeUrl = new URL(`/embed/${numericProjectId}`, applicationOrigin);
+        iframeUrl.searchParams.set('locale', locale);
+        frame.hidden = true;
+        frame.referrerPolicy = 'no-referrer';
+        frame.setAttribute('sandbox', 'allow-forms allow-scripts allow-same-origin');
+        frame.setAttribute('allow', 'tools');
+        frame.style.width = 'min(380px, calc(100vw - 32px))';
+        frame.style.height = 'min(560px, calc(100vh - 100px))';
+        frame.style.border = '0';
+        frame.style.borderRadius = '16px';
+        frame.style.background = '#ffffff';
+        frame.style.boxShadow = '0 20px 50px rgba(0, 0, 0, 0.2)';
+        frame.addEventListener('load', () => {
+            frame.contentWindow?.postMessage(initialization, applicationOrigin);
+            if (widgetOpen) {
+                frame.contentWindow?.postMessage({ type: 'feedback:open' }, applicationOrigin);
+            }
+        });
+
+        iframe = frame;
+        if (currentAppearance) {
+            applyIframeAppearance(currentAppearance);
+        }
+
+        if (typeof button.before === 'function') {
+            button.before(frame);
+        } else {
+            container.appendChild(frame);
+        }
+        frame.src = iframeUrl.toString();
+
+        return frame;
+    }
+
     function setWidgetOpen(open, trigger = button, restoreFocus = false) {
         if (open && !widgetOpen) {
             lastTrigger = isFocusableTrigger(trigger) ? trigger : button;
         }
 
+        const frame = open ? ensureIframeMounted() : iframe;
         widgetOpen = open;
-        iframe.hidden = !open;
+        if (frame) {
+            frame.hidden = !open;
+        }
         button.textContent = open ? copy[locale].close : openLabel;
         button.setAttribute('aria-expanded', String(open));
-        if (open) {
-            iframe.focus();
+        if (open && frame) {
+            frame.focus();
         }
-        iframe.contentWindow?.postMessage({ type: open ? 'feedback:open' : 'feedback:close' }, applicationOrigin);
+        frame?.contentWindow?.postMessage({ type: open ? 'feedback:open' : 'feedback:close' }, applicationOrigin);
+
+        if (open) {
+            recordWidgetPresence();
+        }
 
         if (!open && restoreFocus) {
             lastTrigger.focus();
@@ -196,6 +285,22 @@
             typeof value.focus === 'function' &&
             value.isConnected === true
         );
+    }
+
+    function resolveApplicationOrigin(src) {
+        if (typeof src !== 'string' || src === '') {
+            return null;
+        }
+
+        try {
+            const parsed = new URL(src);
+            if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+                return null;
+            }
+            return parsed.origin;
+        } catch {
+            return null;
+        }
     }
 
     function resolveLocale(explicitLocale, languages) {
@@ -489,13 +594,92 @@
         );
     }
 
+    function shouldRecordPresence() {
+        try {
+            const raw = window.sessionStorage?.getItem(presenceStorageKey);
+            if (!raw) {
+                return true;
+            }
+            const recordedAt = Number(raw);
+            return !Number.isFinite(recordedAt) || Date.now() - recordedAt >= presenceTtlMs;
+        } catch {
+            return true;
+        }
+    }
+
+    function markPresenceRecorded() {
+        try {
+            window.sessionStorage?.setItem(presenceStorageKey, String(Date.now()));
+        } catch {
+            // Storage may be unavailable in restricted contexts.
+        }
+    }
+
+    function scheduleWidgetPresence() {
+        if (!shouldRecordPresence()) {
+            return;
+        }
+
+        if (typeof window.requestIdleCallback === 'function') {
+            window.requestIdleCallback(() => recordWidgetPresence(), { timeout: 2000 });
+        } else if (typeof setTimeout === 'function') {
+            setTimeout(() => recordWidgetPresence(), 0);
+        } else {
+            recordWidgetPresence();
+        }
+    }
+
+    async function sendWidgetPresence() {
+        try {
+            const response = await fetch(`${applicationOrigin}/api/widget-presence/${numericProjectId}`, {
+                method: 'POST',
+                mode: 'cors',
+                credentials: 'omit',
+                cache: 'no-store',
+                keepalive: true,
+            });
+            if (response?.status === 204) {
+                presenceSent = true;
+                markPresenceRecorded();
+            }
+        } catch {
+            // Bounded retry remains available on subsequent interaction or reload.
+        }
+    }
+
     function recordWidgetPresence() {
-        void fetch(`${applicationOrigin}/api/widget-presence/${encodeURIComponent(projectId)}`, {
-            method: 'POST',
-            mode: 'cors',
-            credentials: 'omit',
-            cache: 'no-store',
-        }).catch(() => {});
+        if (presenceSent || presenceInFlight || presenceAttempts >= maxPresenceAttempts || !shouldRecordPresence()) {
+            return;
+        }
+
+        presenceAttempts += 1;
+        presenceInFlight = sendWidgetPresence().finally(() => {
+            presenceInFlight = null;
+        });
+    }
+
+    async function loadWidgetAppearanceConfig() {
+        try {
+            const response = await fetch(`${applicationOrigin}/api/widget-config/${numericProjectId}`, {
+                mode: 'cors',
+                credentials: 'omit',
+            });
+            if (!response.ok) {
+                return;
+            }
+            const payload = await response.json().catch(() => null);
+            let appearance = null;
+            if (isAppearanceObject(payload?.appearance)) {
+                appearance = payload.appearance;
+            } else if (isAppearanceObject(payload)) {
+                appearance = payload;
+            }
+            if (appearance) {
+                applyWidgetAppearance(appearance);
+            }
+        } catch {
+            // Keep default launcher appearance when config is unreachable.
+        }
     }
 
     function isWidgetCloseRequest(event, iframeWindow, origin) {
@@ -506,6 +690,16 @@
             event.data !== null &&
             !Array.isArray(event.data) &&
             event.data.type === 'feedback:close'
+        );
+    }
+
+    function isAppearanceObject(value) {
+        return (
+            typeof value === 'object' &&
+            value !== null &&
+            !Array.isArray(value) &&
+            Object.keys(value).length === appearanceFields.length &&
+            appearanceFields.every((field) => Object.hasOwn(value, field))
         );
     }
 
@@ -520,27 +714,8 @@
         }
 
         const data = event.data;
-        const appearanceFields = [
-            'button_label_en',
-            'button_label_es',
-            'button_background_color',
-            'button_text_color',
-            'button_radius',
-            'button_position',
-            'panel_background_color',
-            'panel_text_color',
-            'panel_accent_color',
-            'panel_width',
-        ];
 
-        if (
-            data.type !== 'feedback:appearance' ||
-            typeof data.appearance !== 'object' ||
-            data.appearance === null ||
-            Array.isArray(data.appearance) ||
-            Object.keys(data.appearance).length !== appearanceFields.length ||
-            !appearanceFields.every((field) => Object.hasOwn(data.appearance, field))
-        ) {
+        if (data.type !== 'feedback:appearance' || !isAppearanceObject(data.appearance)) {
             return null;
         }
 
@@ -548,10 +723,10 @@
     }
 
     function applyWidgetAppearance(appearance) {
+        currentAppearance = appearance;
         const buttonLabel = locale === 'es' ? appearance.button_label_es : appearance.button_label_en;
         openLabel = isButtonLabel(buttonLabel) ? buttonLabel : copy[locale].open;
         button.textContent = widgetOpen ? copy[locale].close : openLabel;
-        iframe.title = openLabel;
 
         if (isColor(appearance.button_background_color)) {
             button.style.background = appearance.button_background_color;
@@ -575,6 +750,17 @@
             container.style.alignItems = appearance.button_position.endsWith('-left') ? 'flex-start' : 'flex-end';
         }
 
+        if (iframe) {
+            applyIframeAppearance(appearance);
+        }
+    }
+
+    function applyIframeAppearance(appearance) {
+        if (!iframe) {
+            return;
+        }
+
+        iframe.title = openLabel;
         const panelWidth = appearance.panel_width;
         if (Number.isInteger(panelWidth) && panelWidth >= 320 && panelWidth <= 520) {
             iframe.style.width = `min(${panelWidth}px, calc(100vw - 32px))`;

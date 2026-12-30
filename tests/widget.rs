@@ -249,11 +249,245 @@ async fn widget_presence_has_a_rate_limit_separate_from_feedback_submissions(app
 
 #[laravel::test]
 async fn loader_script_is_served_as_javascript(app: Application) {
-    app.get("/feedback-loader.js")
-        .await
+    let response = app.get("/feedback-loader.js").await;
+    response
         .assert_ok()
         .assert_header("content-type", "text/javascript; charset=utf-8")
+        .assert_header("cache-control", "public, max-age=300, stale-while-revalidate=600")
         .assert_see("feedback:submit");
+
+    let etag = response.header("etag").map(str::to_owned).unwrap_or_default();
+    assert!(etag.starts_with("W/\""), "expected weak etag, got {etag}");
+
+    app.get("/feedback-loader.js")
+        .header("if-none-match", etag)
+        .await
+        .assert_status(304)
+        .assert_header("cache-control", "public, max-age=300, stale-while-revalidate=600");
+
+    if let Ok(minified) = std::fs::read_to_string("public/build/feedback-loader.min.js") {
+        let source = std::fs::read_to_string("public/feedback-loader.js").unwrap_or_default();
+        assert!(
+            minified.len() < source.len(),
+            "expected minified loader ({}) to be smaller than source ({})",
+            minified.len(),
+            source.len()
+        );
+        assert_eq!(response.text(), minified);
+    }
+}
+
+fn extract_inertia_version(response: &laravel::testing::TestResponse) -> String {
+    let html = response.text();
+    let raw_json = if let Some(script_pos) = html.find("data-page=\"app\"") {
+        let open_end = html[script_pos..]
+            .find('>')
+            .expect("expected closing > on Inertia script tag")
+            + script_pos
+            + 1;
+        let close_start = html[open_end..]
+            .find("</script>")
+            .expect("expected closing </script> for Inertia payload")
+            + open_end;
+        html[open_end..close_start].to_owned()
+    } else if let Some(pos) = html.find("data-page=\"") {
+        let start = pos + "data-page=\"".len();
+        let end = html[start..].find('"').expect("expected closing quote for data-page") + start;
+        html[start..end]
+            .replace("&quot;", "\"")
+            .replace("&#34;", "\"")
+            .replace("&#x27;", "'")
+            .replace("&#39;", "'")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&amp;", "&")
+    } else {
+        panic!("expected Inertia page payload in HTML");
+    };
+    let page: serde_json::Value = serde_json::from_str(&raw_json).expect("expected valid Inertia JSON");
+    page["version"].as_str().unwrap_or_default().to_owned()
+}
+
+#[laravel::test(app = with_widget_turnstile)]
+async fn embed_returns_no_store_without_etag_for_html_and_inertia_across_sessions(
+    app: Application,
+) -> laravel::Result<()> {
+    let project = app::testing::legacy_project().await?;
+    create!(ProjectOrigin {
+        project_id: project.id,
+        origin: "https://customer.example",
+    })
+    .await?;
+
+    let path = format!("/embed/{}", project.id);
+
+    for session_flash in ["session-alpha-flash", "session-beta-flash"] {
+        let html_response = app
+            .get(&path)
+            .with_session(json!({ "status": session_flash }))
+            .header("if-none-match", "W/\"stale-etag\"")
+            .await;
+
+        html_response
+            .assert_ok()
+            .assert_header("cache-control", "no-store")
+            .assert_header_missing("etag")
+            .assert_header_contains("content-security-policy", "frame-ancestors https://customer.example")
+            .assert_header("x-content-type-options", "nosniff")
+            .assert_header_missing("x-frame-options")
+            .assert_inertia()
+            .component("Widget")
+            .equals("projectId", project.id)
+            .equals("allowedOrigins", json!(["https://customer.example"]))
+            .equals("turnstileSiteKey", "synthetic-public-site")
+            .equals("status", serde_json::Value::Null);
+
+        let inertia_version = extract_inertia_version(&html_response);
+
+        let mut inertia_request = app
+            .get(&path)
+            .with_session(json!({ "status": session_flash }))
+            .header("x-inertia", "true")
+            .header("if-none-match", "*");
+        if !inertia_version.is_empty() {
+            inertia_request = inertia_request.header("x-inertia-version", &inertia_version);
+        }
+
+        let inertia_response = inertia_request.await;
+        inertia_response
+            .assert_ok()
+            .assert_header("x-inertia", "true")
+            .assert_header("cache-control", "no-store")
+            .assert_header_missing("etag")
+            .assert_header_contains("content-security-policy", "frame-ancestors https://customer.example")
+            .assert_header("x-content-type-options", "nosniff")
+            .assert_header_missing("x-frame-options");
+
+        let payload: serde_json::Value = serde_json::from_str(&inertia_response.text())?;
+        assert_eq!(payload["component"], "Widget");
+        assert_eq!(payload["props"]["projectId"], project.id);
+        assert_eq!(payload["props"]["allowedOrigins"], json!(["https://customer.example"]));
+        assert_eq!(payload["props"]["turnstileSiteKey"], "synthetic-public-site");
+        assert_eq!(payload["props"]["status"], serde_json::Value::Null);
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn embed_immediately_reflects_origin_revocation_with_no_store(app: Application) -> laravel::Result<()> {
+    let project = app::testing::legacy_project().await?;
+    let primary = create!(ProjectOrigin {
+        project_id: project.id,
+        origin: "https://customer.example",
+    })
+    .await?;
+    let revoked = create!(ProjectOrigin {
+        project_id: project.id,
+        origin: "https://revoked.example",
+    })
+    .await?;
+
+    let path = format!("/embed/{}", project.id);
+    let initial = app.get(&path).await;
+    initial
+        .assert_ok()
+        .assert_header("cache-control", "no-store")
+        .assert_header_missing("etag")
+        .assert_header_contains("content-security-policy", "https://customer.example")
+        .assert_header_contains("content-security-policy", "https://revoked.example");
+    let inertia_version = extract_inertia_version(&initial);
+
+    revoked.delete().await?;
+
+    let after_partial_revoke = app.get(&path).header("if-none-match", "*").await;
+    after_partial_revoke
+        .assert_ok()
+        .assert_header("cache-control", "no-store")
+        .assert_header_missing("etag")
+        .assert_header_contains("content-security-policy", "frame-ancestors https://customer.example")
+        .assert_inertia()
+        .component("Widget")
+        .equals("allowedOrigins", json!(["https://customer.example"]));
+    let csp = after_partial_revoke
+        .header("content-security-policy")
+        .unwrap_or_default();
+    assert!(
+        !csp.contains("https://revoked.example"),
+        "revoked origin must be removed from CSP immediately: {csp}"
+    );
+
+    let mut inertia_after_revoke = app.get(&path).header("x-inertia", "true").header("if-none-match", "*");
+    if !inertia_version.is_empty() {
+        inertia_after_revoke = inertia_after_revoke.header("x-inertia-version", &inertia_version);
+    }
+    let inertia_response = inertia_after_revoke.await;
+    inertia_response
+        .assert_ok()
+        .assert_header("cache-control", "no-store")
+        .assert_header_missing("etag");
+    let inertia_payload: serde_json::Value = serde_json::from_str(&inertia_response.text())?;
+    assert_eq!(
+        inertia_payload["props"]["allowedOrigins"],
+        json!(["https://customer.example"])
+    );
+
+    primary.delete().await?;
+
+    app.get(&path)
+        .header("if-none-match", "*")
+        .await
+        .assert_ok()
+        .assert_header("cache-control", "no-store")
+        .assert_header_missing("etag")
+        .assert_header_contains("content-security-policy", "frame-ancestors 'none'")
+        .assert_inertia()
+        .component("Widget")
+        .equals("allowedOrigins", json!([]));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn widget_config_returns_cacheable_public_appearance_and_supports_etag(app: Application) -> laravel::Result<()> {
+    let mut project = app::testing::legacy_project().await?;
+    let button_label_en = Some("Tell us".to_owned());
+    let button_background_color = Some("#112233".to_owned());
+    let button_position = Some("top-left".to_owned());
+    update!(project {
+        button_label_en: &button_label_en,
+        button_background_color: &button_background_color,
+        button_position: &button_position,
+    })
+    .await?;
+
+    let path = format!("/api/widget-config/{}", project.id);
+    let response = app.get(&path).await;
+    response
+        .assert_ok()
+        .assert_header("access-control-allow-origin", "*")
+        .assert_header("cache-control", "public, max-age=60, stale-while-revalidate=300")
+        .assert_header("x-content-type-options", "nosniff");
+
+    let body: serde_json::Value = serde_json::from_str(&response.text())?;
+    assert_eq!(body["appearance"]["button_label_en"], "Tell us");
+    assert_eq!(body["appearance"]["button_background_color"], "#112233");
+    assert_eq!(body["appearance"]["button_position"], "top-left");
+    assert!(body.get("allowedOrigins").is_none());
+
+    let etag = response.header("etag").map(str::to_owned).unwrap_or_default();
+    assert!(etag.starts_with("W/\""), "expected weak etag, got {etag}");
+
+    app.get(&path)
+        .header("if-none-match", etag)
+        .await
+        .assert_status(304)
+        .assert_header("access-control-allow-origin", "*")
+        .assert_header("cache-control", "public, max-age=60, stale-while-revalidate=300");
+
+    app.get("/api/widget-config/999999").await.assert_status(404);
+
+    Ok(())
 }
 
 #[laravel::test]
@@ -371,14 +605,25 @@ async fn archived_workspace_stops_widget_embed_and_intake(app: Application) -> l
         origin: "https://customer.example",
     })
     .await?;
-    app.get(format!("/embed/{}", project.id)).await.assert_ok();
+    app.get(format!("/embed/{}", project.id))
+        .await
+        .assert_ok()
+        .assert_header("cache-control", "no-store")
+        .assert_header_missing("etag");
 
     laravel::db::default_connection()?
         .query("UPDATE workspaces SET archived_at = 100 WHERE slug = 'legacy'")
         .statement()
         .await?;
 
-    app.get(format!("/embed/{}", project.id)).await.assert_status(404);
+    app.get(format!("/embed/{}", project.id))
+        .header("if-none-match", "*")
+        .await
+        .assert_status(404);
+    app.get(format!("/api/widget-config/{}", project.id))
+        .header("if-none-match", "*")
+        .await
+        .assert_status(404);
     app.post(format!("/api/feedback/{}", project.id))
         .header("origin", "https://customer.example")
         .json(serde_json::json!({ "message": "Do not store this." }))

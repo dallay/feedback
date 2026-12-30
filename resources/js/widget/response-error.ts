@@ -1,4 +1,4 @@
-import { currentLocale, translate, translateFieldError, type Locale } from '../i18n.ts';
+import { currentLocale, translate, translateFieldError, type Locale } from './i18n.ts';
 
 export interface FeedbackResponseErrors {
     messageError: string;
