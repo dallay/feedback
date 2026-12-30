@@ -2,7 +2,7 @@
 
 The repository root contains a Render Blueprint in `render.yaml`. The Render button on the landing
 page opens that Blueprint. It creates a web service, a queue worker, a scheduler and PostgreSQL
-from the pinned `0.6.0` container image.
+from the pinned `0.16.1` container image.
 
 The Blueprint uses paid `0.5c-512mb` app services and a persistent PostgreSQL plan. Review Render's
 current pricing and the plan choices before approving deployment. The database and app services

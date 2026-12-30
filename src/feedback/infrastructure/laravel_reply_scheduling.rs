@@ -1,7 +1,9 @@
 use laravel::model::create;
 
 use crate::feedback::application::schedule_reply::{QueuedReply, ReplyDispatcher, ReplySchedulingStore};
-use crate::feedback::domain::reply_request::{InvalidReply, ReplyDraft, reply_subject};
+use crate::feedback::domain::reply_request::{
+    InvalidReply, MAX_REPLIES_PER_FEEDBACK, REPLY_SUBJECT, ReplyDraft, reply_body,
+};
 use crate::jobs::SendFeedbackReply;
 use crate::models::{Feedback, FeedbackReply, Project};
 
@@ -23,10 +25,16 @@ impl ReplySchedulingStore for LaravelReplyScheduling {
             )
             .await?
             .ok_or_else(|| laravel::abort(404))?;
-            let feedback =
-                Feedback::first_where(Feedback::project_id.eq(project.id) & Feedback::id.eq(self.feedback_id))
-                    .await?
-                    .ok_or_else(|| laravel::abort(404))?;
+            // Lock the feedback row for the rest of the transaction, before
+            // the idempotency lookup and the reply-cap count below. Without
+            // it, concurrent requests could each count fewer than the cap
+            // and queue replies past it (or race the same idempotency key).
+            let feedback = Feedback::query()
+                .filter(Feedback::project_id.eq(project.id) & Feedback::id.eq(self.feedback_id))
+                .lock_for_update()
+                .first()
+                .await?
+                .ok_or_else(|| laravel::abort(404))?;
 
             let prepared = match draft.prepare(feedback.reply_consent_at.is_some(), feedback.email.as_deref()) {
                 Ok(prepared) => prepared,
@@ -56,13 +64,28 @@ impl ReplySchedulingStore for LaravelReplyScheduling {
                 }));
             }
 
+            // After the idempotency check, so retries of an already queued
+            // reply are never blocked by the cap they themselves consumed.
+            let delivered_or_queued = FeedbackReply::query()
+                .filter(FeedbackReply::feedback_id.eq(feedback.id))
+                .filter(FeedbackReply::status.is_in(["queued", "sent"]))
+                .count()
+                .await?;
+            if delivered_or_queued >= MAX_REPLIES_PER_FEEDBACK {
+                // A distinct error key, not `body`: the UI maps `body`
+                // errors to the length message, which would mask the limit.
+                laravel::validation::invalid!(
+                    reply_limit => "This feedback item has reached the reply limit for its unverified address."
+                );
+            }
+
             let reply = create!(FeedbackReply {
                 feedback_id: feedback.id,
                 workspace_id: Some(self.workspace_id),
                 idempotency_key: prepared.idempotency_key,
                 to_email: prepared.recipient,
-                subject: reply_subject(&feedback.message),
-                body: prepared.body,
+                subject: REPLY_SUBJECT,
+                body: reply_body(prepared.body),
                 status: "queued",
                 delivery_attempts: 0,
             })

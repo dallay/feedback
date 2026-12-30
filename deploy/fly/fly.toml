@@ -4,7 +4,7 @@ kill_signal = "SIGTERM"
 kill_timeout = 30
 
 [build]
-  image = "ghcr.io/dallay/feedback:0.6.0@sha256:5dd5c306b0e5c478a913b028d7748ab13df27b5c8c8f5b6cb82228da8af3015d"
+  image = "ghcr.io/dallay/feedback:0.16.1@sha256:96d374163177c73278f16d3122a1d572f5de2f6dc921c1647e3333c70f60b238"
 
 [env]
   APP_NAME = "Margindrop"
@@ -13,6 +13,8 @@ kill_timeout = 30
   APP_URL = "https://margindrop-change-this.fly.dev"
   DB_CONNECTION = "postgres"
   SESSION_DRIVER = "database"
+  SESSION_SECURE_COOKIE = "true"
+  SESSION_ENCRYPT = "true"
   CACHE_STORE = "database"
   QUEUE_CONNECTION = "database"
   MAIL_MAILER = "log"

@@ -1,6 +1,6 @@
 # Docker Compose quickstart
 
-This quickstart uses the published Margindrop `0.6.0` container image and a pinned PostgreSQL 18
+This quickstart uses the published Margindrop `0.16.1` container image and a pinned PostgreSQL 18
 image. It does not build the application from source. Use it for a small self-hosted deployment;
 the web port binds to `127.0.0.1` so a reverse proxy on the same host can provide HTTPS.
 

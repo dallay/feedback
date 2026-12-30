@@ -51,19 +51,25 @@ pub(crate) fn reply_recipient(consent: bool, recipient: Option<&str>) -> Result<
         .ok_or(InvalidReply::MissingRecipient)
 }
 
-/// Keep the subject preview and queued reply in agreement.
-pub(crate) fn reply_subject(message: &str) -> String {
-    let excerpt = message
-        .lines()
-        .find(|line| !line.trim().is_empty())
-        .unwrap_or("Feedback")
-        .trim()
-        .chars()
-        .take(80)
-        .collect::<String>();
+/// Fixed subject, shared by the preview and the queued reply. The visitor's
+/// message must never control it: the address is self-declared and unverified,
+/// so echoing visitor text into a subject line sent from the owner's domain
+/// would let anyone put words in that domain's mouth.
+pub(crate) const REPLY_SUBJECT: &str = "A reply to your feedback / Una respuesta a tu comentario";
 
-    format!("Re: {excerpt}")
+/// Informational footer appended when the reply is queued, so the history
+/// shows exactly what was sent. There is no opt-out mechanism yet; this only
+/// explains why the mail arrived, mirroring the invitation email.
+pub(crate) const REPLY_FOOTER: &str = "\n\n--\nYou're receiving this because this address was given when feedback was submitted. If that wasn't you, you can ignore this email. / Recibes este correo porque esta dirección se facilitó al enviar un comentario. Si no fuiste tú, puedes ignorarlo.";
+
+pub(crate) fn reply_body(body: &str) -> String {
+    format!("{body}{REPLY_FOOTER}")
 }
+
+/// Lifetime cap of queued/sent replies per feedback item. A reply goes to an
+/// unverified address, so repeated sends to the same item are bounded even
+/// for a legitimate owner; failed deliveries do not consume the cap.
+pub(crate) const MAX_REPLIES_PER_FEEDBACK: u64 = 3;
 
 #[cfg(test)]
 mod tests {
@@ -105,9 +111,17 @@ mod tests {
     }
 
     #[test]
-    fn subject_uses_the_first_nonblank_line_and_limits_unicode_scalars() {
-        assert_eq!(reply_subject(" \n\t Hello \n ignored"), "Re: Hello");
-        assert_eq!(reply_subject("  \n"), "Re: Feedback");
-        assert_eq!(reply_subject(&"é".repeat(90)), format!("Re: {}", "é".repeat(80)));
+    fn subject_is_fixed_and_never_visitor_controlled() {
+        assert_eq!(
+            REPLY_SUBJECT,
+            "A reply to your feedback / Una respuesta a tu comentario"
+        );
+    }
+
+    #[test]
+    fn body_carries_the_informational_footer() {
+        let body = reply_body("Thanks for reporting this.");
+        assert!(body.starts_with("Thanks for reporting this.\n\n--\n"));
+        assert!(body.contains("If that wasn't you, you can ignore this email."));
     }
 }

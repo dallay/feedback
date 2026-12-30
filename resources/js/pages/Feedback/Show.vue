@@ -122,9 +122,18 @@ const timeline = computed(() =>
         ...props.statusEvents.map((event) => ({ ...event, kind: 'status' as const })),
     ].sort((left, right) => left.created_at.localeCompare(right.created_at) || left.id - right.id),
 );
-const replyBodyError = computed(
-    () => replyFormError.value || (replyForm.errors.body ? t('feedback.replyBodyInvalid') : ''),
-);
+const replyBodyError = computed(() => {
+    if (replyFormError.value) {
+        return replyFormError.value;
+    }
+    // The reply cap is reported under its own error key so it is not masked
+    // by the body-length message below.
+    const errors = replyForm.errors as Record<string, string | undefined>;
+    if (errors.reply_limit) {
+        return t('feedback.replyLimitReached');
+    }
+    return replyForm.errors.body ? t('feedback.replyBodyInvalid') : '';
+});
 const replyUrl = computed(() =>
     workspacePath(`/projects/${props.feedback.project_id}/feedback/${props.feedback.id}/replies`),
 );
@@ -799,6 +808,9 @@ onUnmounted(() => {
                                     </div>
                                 </dl>
                                 <p class="whitespace-pre-wrap wrap-anywhere leading-6">{{ replyPreview }}</p>
+                                <p class="whitespace-pre-wrap wrap-anywhere text-sm text-muted-foreground">
+                                    {{ t('feedback.replyFooter') }}
+                                </p>
                                 <Button :disabled="replyForm.processing" type="button" @click="sendReply">
                                     {{ replyForm.processing ? t('feedback.replySending') : t('feedback.replySend') }}
                                 </Button>

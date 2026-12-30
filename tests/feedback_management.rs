@@ -847,22 +847,21 @@ async fn reply_submissions_are_throttled_without_charging_workspace_creation() -
         laravel::db::table("workspace_memberships")
             .insert(laravel::db::values! { workspace_id: workspace_id, user_id: owner.id, role: "owner" })
             .await?;
-        let feedback = create_feedback_with_email_and_consent(project.id, Some("visitor@example.com"), true).await?;
-        let detail_path = format!("/projects/{}/feedback/{}", project.id, feedback.id);
         let mail = laravel::mail::fake();
         let queue = laravel::queue::fake();
 
-        for key in [
-            "reply-rate-limit-1",
-            "reply-rate-limit-2",
-            "reply-rate-limit-3",
-            "reply-rate-limit-4",
-            "reply-rate-limit-5",
-        ] {
+        // Distinct feedback items: replies to one item are capped at three,
+        // which must not mask the route throttle under test here.
+        let mut detail_path = String::new();
+        for index in 1..=5 {
+            let feedback =
+                create_feedback_with_email_and_consent(project.id, Some("visitor@example.com"), true).await?;
+            detail_path = format!("/projects/{}/feedback/{}", project.id, feedback.id);
+            let key = format!("reply-rate-limit-{index}");
             app.post(format!("{detail_path}/replies"))
                 .acting_as(&owner)
                 .from(&detail_path)
-                .form([("body", "Thanks for sharing this."), ("idempotency_key", key)])
+                .form([("body", "Thanks for sharing this."), ("idempotency_key", key.as_str())])
                 .await
                 .assert_redirect();
         }
@@ -920,13 +919,46 @@ async fn repeated_reply_requests_with_the_same_key_create_one_reply(app: Applica
             "feedback_id": feedback.id,
             "idempotency_key": "reply-request-idempotent",
             "workspace_id": project.workspace_id,
-            "body": "Thanks for sharing this.",
+            "subject": "A reply to your feedback / Una respuesta a tu comentario",
             "status": "queued",
         }),
     )
     .await;
     queue.assert_pushed_times::<app::jobs::SendFeedbackReply>(2);
     mail.assert_not_sent::<laravel::mail::Message>();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn replies_to_one_feedback_item_are_capped(app: Application) -> laravel::Result<()> {
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
+    let feedback = create_feedback_with_email_and_consent(project.id, Some("visitor@example.com"), true).await?;
+    let detail_path = format!("/projects/{}/feedback/{}", project.id, feedback.id);
+    let _mail = laravel::mail::fake();
+    let _queue = laravel::queue::fake();
+
+    for index in 1..=3 {
+        let key = format!("reply-cap-{index}");
+        app.post(format!("{detail_path}/replies"))
+            .acting_as(&owner)
+            .from(&detail_path)
+            .form([("body", "Thanks for sharing this."), ("idempotency_key", key.as_str())])
+            .await
+            .assert_redirect();
+    }
+
+    app.post(format!("{detail_path}/replies"))
+        .acting_as(&owner)
+        .from(&detail_path)
+        .form([("body", "One reply too many."), ("idempotency_key", "reply-cap-4")])
+        .await
+        .assert_redirect_back_with_errors(&["reply_limit"]);
+
+    app.assert_database_count("feedback_replies", 3).await;
+    app.assert_database_missing("feedback_replies", json!({ "idempotency_key": "reply-cap-4" }))
+        .await;
 
     Ok(())
 }

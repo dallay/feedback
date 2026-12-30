@@ -36,6 +36,7 @@ pub fn configure() -> ApplicationBuilder {
                 .remove::<ConvertEmptyStringsToNull>()
                 .append(FeedbackSecurityHeaders::configured(
                     config.section::<FeedbackSecurityConfig>(),
+                    &config.app.url,
                 ))
                 .web(|web| {
                     web.append(ConvertEmptyStringsToNull::default())
