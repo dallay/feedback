@@ -166,8 +166,11 @@
                 {
                     type: 'feedback:response',
                     ok: response.ok,
+                    status: typeof response.status === 'number' ? response.status : null,
+                    error: typeof body.error === 'string' ? body.error : null,
                     errors: body.errors ?? null,
                     message: body.message ?? null,
+                    networkError: false,
                 },
                 applicationOrigin,
             );
@@ -176,8 +179,11 @@
                 {
                     type: 'feedback:response',
                     ok: false,
+                    status: null,
+                    error: null,
                     errors: null,
-                    message: 'Unable to submit. Please try again.',
+                    message: null,
+                    networkError: true,
                 },
                 applicationOrigin,
             );

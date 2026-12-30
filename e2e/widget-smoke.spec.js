@@ -26,6 +26,9 @@ function hostUrl(origin, widgetProjectId = projectId, options = {}) {
     if (options.composer) {
         url.searchParams.set('composer', options.composer);
     }
+    if (options.locale) {
+        url.searchParams.set('locale', options.locale);
+    }
     return url.toString();
 }
 
@@ -144,9 +147,11 @@ test('allowed widget submissions reach the owner inbox and other origins are rej
     await widget.getByRole('button', { name: 'Send feedback' }).click();
     expect((await submission).status()).toBe(201);
     await expect(widget.getByRole('status')).toContainText('Feedback received.');
+    await expect(widget.getByLabel('Message')).toHaveCount(0);
+    await expect(widget.getByRole('button', { name: 'Send another message' })).toBeVisible();
+    await expect(widget.getByRole('button', { name: 'Close', exact: true })).toBeVisible();
     await expect(widgetToggle).toHaveAttribute('aria-expanded', 'true');
 
-    await widget.getByLabel('Message').focus();
     await page.keyboard.press('Escape');
     await expect(page.locator('iframe')).toBeHidden();
     await expect(widgetToggle).toHaveAttribute('aria-expanded', 'false');
@@ -642,4 +647,195 @@ test('launcher keyboard and focus contract works with deferred iframe and custom
     await expect(iframe).toBeHidden();
     await expect(launcher).toHaveAttribute('aria-expanded', 'false');
     await expect(page.locator('#custom-feedback-trigger')).toBeFocused();
+});
+
+for (const localeConfig of [
+    {
+        locale: 'en',
+        toggleName: 'Share feedback',
+        categoryBug: 'Bug',
+        contextLabel: 'Include reproduction context',
+        messageLabel: 'Message',
+        emailLabel: 'Email (optional)',
+        replyConsentLabel: 'I would like a reply by email.',
+        sendButton: 'Send feedback',
+        sendAnotherButton: 'Send another message',
+        closeButton: 'Close',
+        successText: 'Feedback received.',
+        initialCounter: '0 / 2,000 characters',
+        typedCounter: '16 / 2,000 characters',
+    },
+    {
+        locale: 'es',
+        toggleName: 'Compartir comentarios',
+        categoryBug: 'Error',
+        contextLabel: 'Incluir contexto de reproducción',
+        messageLabel: 'Mensaje',
+        emailLabel: 'Correo electrónico (opcional)',
+        replyConsentLabel: 'Quiero recibir una respuesta por correo electrónico.',
+        sendButton: 'Enviar comentario',
+        sendAnotherButton: 'Enviar otro mensaje',
+        closeButton: 'Cerrar',
+        successText: 'Recibimos tus comentarios.',
+        initialCounter: '0 / 2.000 caracteres',
+        typedCounter: '16 / 2.000 caracteres',
+    },
+]) {
+    test(`maps structured errors, preserves inputs, counts characters, and confirms submission in ${localeConfig.locale}`, async ({
+        page,
+    }) => {
+        const draftMessage = 'Sixteen chars!!!';
+        const draftEmail = 'visitor@example.com';
+
+        await page.goto(
+            hostUrl(allowedOrigin, projectId, {
+                locale: localeConfig.locale,
+                routeTemplate: '/checkout',
+                appVersion: '3.0.0',
+            }),
+        );
+
+        const widgetToggle = page.locator('button[aria-expanded]');
+        await widgetToggle.click();
+        const widget = page.frameLocator(`iframe[title="${localeConfig.toggleName}"]`);
+
+        await expect(widget.getByText(localeConfig.initialCounter, { exact: true })).toBeVisible();
+        await widget.getByRole('combobox').click();
+        await widget.getByRole('option', { name: localeConfig.categoryBug, exact: true }).click();
+        await widget.getByRole('checkbox', { name: localeConfig.contextLabel }).check();
+        await expect(widget.getByText('/checkout', { exact: true })).toBeVisible();
+        await widget.getByLabel(localeConfig.messageLabel).fill(draftMessage);
+        await expect(widget.getByText(localeConfig.typedCounter, { exact: true })).toBeVisible();
+        await widget.getByRole('textbox', { name: localeConfig.emailLabel }).fill(draftEmail);
+        await widget.getByRole('checkbox', { name: localeConfig.replyConsentLabel }).check();
+
+        const outcomes = [
+            {
+                status: 429,
+                body: { error: 'Too many submissions.' },
+                expectedText:
+                    localeConfig.locale === 'en'
+                        ? 'You have reached the limit of 5 submissions per minute. Wait a minute and try again.'
+                        : 'Alcanzaste el límite de 5 envíos por minuto. Espera un minuto e inténtalo de nuevo.',
+            },
+            {
+                status: 403,
+                body: { error: 'Origin not allowed.' },
+                expectedText:
+                    localeConfig.locale === 'en'
+                        ? 'This website is not authorized to send feedback here. Contact the site owner if this keeps happening.'
+                        : 'Este sitio web no está autorizado para enviar comentarios aquí. Contacta al propietario del sitio si el problema continúa.',
+            },
+            {
+                status: 422,
+                body: { errors: { reproduction_context: ['Invalid context.'] } },
+                expectedText:
+                    localeConfig.locale === 'en'
+                        ? 'The attached reproduction context could not be accepted. Turn off reproduction context and try again.'
+                        : 'No se pudo aceptar el contexto de reproducción adjunto. Desactiva el contexto de reproducción e inténtalo de nuevo.',
+            },
+            {
+                status: 503,
+                body: { message: 'Internal outage detail' },
+                expectedText:
+                    localeConfig.locale === 'en'
+                        ? 'The feedback service is temporarily unavailable. Your message is still here. Try again in a moment.'
+                        : 'El servicio de comentarios no está disponible temporalmente. Tu mensaje sigue aquí. Inténtalo de nuevo en un momento.',
+            },
+            {
+                abort: true,
+                expectedText:
+                    localeConfig.locale === 'en'
+                        ? 'Could not reach the feedback service. Check your connection and try again.'
+                        : 'No se pudo conectar con el servicio de comentarios. Revisa tu conexión e inténtalo de nuevo.',
+            },
+            { status: 201, body: { message: 'Feedback received.' } },
+        ];
+        let step = 0;
+
+        await page.route(`${appUrl}/api/feedback/${projectId}`, async (route) => {
+            if (route.request().method() !== 'POST') {
+                await route.continue();
+                return;
+            }
+
+            const next = outcomes[step++];
+            if (next?.abort) {
+                await route.abort('failed');
+                return;
+            }
+
+            await route.fulfill({
+                status: next.status,
+                contentType: 'application/json',
+                headers: { 'Access-Control-Allow-Origin': allowedOrigin },
+                body: JSON.stringify(next.body),
+            });
+        });
+
+        for (const outcome of outcomes.slice(0, 5)) {
+            await widget.getByRole('button', { name: localeConfig.sendButton }).click();
+            const alert = widget.getByRole('alert');
+            await expect(alert).toContainText(outcome.expectedText);
+
+            // Inputs and toggles stay intact across every failure mode.
+            await expect(widget.getByLabel(localeConfig.messageLabel)).toHaveValue(draftMessage);
+            await expect(widget.getByRole('combobox')).toHaveText(localeConfig.categoryBug);
+            await expect(widget.getByRole('textbox', { name: localeConfig.emailLabel })).toHaveValue(draftEmail);
+            await expect(widget.getByRole('checkbox', { name: localeConfig.replyConsentLabel })).toBeChecked();
+            await expect(widget.getByRole('checkbox', { name: localeConfig.contextLabel })).toBeChecked();
+        }
+
+        // Final attempt succeeds and transitions to the confirmation view.
+        await widget.getByRole('button', { name: localeConfig.sendButton }).click();
+        await expect(widget.getByRole('status')).toContainText(localeConfig.successText);
+        await expect(widget.getByLabel(localeConfig.messageLabel)).toHaveCount(0);
+
+        await widget.getByRole('button', { name: localeConfig.sendAnotherButton }).click();
+        await expect(widget.getByLabel(localeConfig.messageLabel)).toBeVisible();
+        await expect(widget.getByLabel(localeConfig.messageLabel)).toHaveValue('');
+        await expect(widget.getByText(localeConfig.initialCounter, { exact: true })).toBeVisible();
+    });
+}
+
+test('applies custom widget panel colors to the portaled category dropdown menu', async ({ page }) => {
+    const projectName = `Themed widget ${randomUUID()}`;
+
+    await page.addInitScript(() => window.localStorage.setItem('feedback.locale', 'en'));
+    await page.goto(`${appUrl}/dashboard`);
+    await page.goto(`${appUrl}/projects`);
+    await page.getByRole('button', { name: 'New project' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Create a project' });
+    await dialog.getByLabel('Project name').fill(projectName);
+    await dialog.getByLabel('Website origin').fill(allowedOrigin);
+    await dialog.getByRole('button', { name: 'Create project' }).click();
+    await expect(page).toHaveURL(/\/projects\/\d+\?tab=installation$/);
+    const themedProjectId = new URL(page.url()).pathname.split('/').at(-1);
+
+    await page.goto(`${appUrl}/projects/${themedProjectId}?tab=appearance`);
+    await page.getByLabel('Panel background color').fill('#102030');
+    await page.getByLabel('Panel text color').fill('#f4f6f8');
+    await page.getByRole('button', { name: 'Save appearance' }).click();
+    await expect(page.getByText('Appearance saved.', { exact: true })).toBeVisible();
+
+    const hostPage = await page.context().newPage();
+    await hostPage.goto(hostUrl(allowedOrigin, themedProjectId));
+    await hostPage.getByRole('button', { name: 'Share feedback' }).click();
+    const widget = hostPage.frameLocator('iframe[title="Share feedback"]');
+    await widget.getByRole('combobox').click();
+
+    const menu = widget.locator('[data-slot="select-content"]');
+    await expect(menu).toBeVisible();
+    const colors = await menu.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return {
+            backgroundColor: style.backgroundColor,
+            color: style.color,
+        };
+    });
+    expect(colors).toEqual({
+        backgroundColor: 'rgb(16, 32, 48)',
+        color: 'rgb(244, 246, 248)',
+    });
+    await hostPage.close();
 });

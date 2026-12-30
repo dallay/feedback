@@ -204,3 +204,22 @@ test('keeps waitlist actions and queued notices localized', () => {
     assert.equal(translate('waitlist.queuedNotice', 'en'), 'Invitation queued.');
     assert.equal(translate('waitlist.queuedNotice', 'es'), 'Invitación puesta en cola.');
 });
+
+test('localizes structured widget errors, character counter, and confirmation actions in both languages', () => {
+    assert.equal(translate('widget.success', 'en'), 'Feedback received.');
+    assert.equal(translate('widget.success', 'es'), 'Recibimos tus comentarios.');
+    assert.equal(translate('widget.sendAnother', 'en'), 'Send another message');
+    assert.equal(translate('widget.sendAnother', 'es'), 'Enviar otro mensaje');
+    assert.equal(translate('widget.closePanel', 'en'), 'Close');
+    assert.equal(translate('widget.closePanel', 'es'), 'Cerrar');
+    assert.equal(translate('widget.characters', 'en'), 'characters');
+    assert.equal(translate('widget.characters', 'es'), 'caracteres');
+    assert.notEqual(translate('widget.rateLimited', 'en'), translate('widget.rateLimited', 'es'));
+    assert.notEqual(translate('widget.originNotAllowed', 'en'), translate('widget.originNotAllowed', 'es'));
+    assert.notEqual(
+        translate('widget.reproductionContextFailed', 'en'),
+        translate('widget.reproductionContextFailed', 'es'),
+    );
+    assert.notEqual(translate('widget.serviceUnavailable', 'en'), translate('widget.serviceUnavailable', 'es'));
+    assert.notEqual(translate('widget.networkError', 'en'), translate('widget.networkError', 'es'));
+});
