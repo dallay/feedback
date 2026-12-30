@@ -1,9 +1,10 @@
 <script lang="ts" setup>
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { Badge, type BadgeVariants } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
@@ -14,6 +15,7 @@ import {
     type FeedbackStatus,
 } from '@/types/feedback';
 import { formatDate, t, type TranslationKey } from '@/i18n';
+import { createStatusUpdateCallbacks, type StatusUpdateErrorKey } from '@/lib/status-update';
 import { triageHref } from '@/lib/triage-navigation';
 import { useWorkspacePath } from '@/workspaces/paths';
 
@@ -39,12 +41,16 @@ const props = defineProps<{
     showProject?: boolean;
 }>();
 
+const pendingStatusIds = ref<Record<number, boolean>>({});
+const statusErrors = ref<Record<number, StatusUpdateErrorKey>>({});
+const statusResetKeys = ref<Record<number, number>>({});
+
 const tableColumns = computed(() => [
     { label: t('feedback.table.date'), class: 'hidden xl:table-cell xl:w-32' },
     { label: t('feedback.table.message'), class: 'w-full xl:min-w-60' },
     { label: t('feedback.table.category'), class: 'hidden xl:table-cell xl:w-32' },
     { label: t('feedback.table.status'), class: 'hidden xl:table-cell xl:min-w-48' },
-    ...(props.showProject ? [{ label: t('feedback.table.project'), class: 'hidden xl:table-cell xl:w-24' }] : []),
+    ...(props.showProject ? [{ label: t('feedback.table.project'), class: 'hidden xl:table-cell xl:w-40' }] : []),
     { label: t('feedback.table.actions'), class: 'hidden xl:table-cell xl:w-32' },
 ]);
 
@@ -53,21 +59,70 @@ function reportHref(message: FeedbackMessage): string {
     return triageHref(path, page.url, props.showProject === true);
 }
 
+function projectHref(message: FeedbackMessage): string {
+    return workspacePath(`/projects/${message.project_id}`);
+}
+
+function projectName(message: FeedbackMessage): string {
+    const name = message.project_name?.trim();
+    return name || t('feedback.project');
+}
+
+function isStatusPending(id: number): boolean {
+    return Boolean(pendingStatusIds.value[id]);
+}
+
+function statusError(id: number): StatusUpdateErrorKey | undefined {
+    return statusErrors.value[id];
+}
+
+function setRowPending(id: number, pending: boolean): void {
+    const next = { ...pendingStatusIds.value };
+    if (pending) {
+        next[id] = true;
+    } else {
+        delete next[id];
+    }
+    pendingStatusIds.value = next;
+}
+
+function setRowError(id: number, errorKey: StatusUpdateErrorKey | null): void {
+    const next = { ...statusErrors.value };
+    if (errorKey === null) {
+        delete next[id];
+    } else {
+        next[id] = errorKey;
+        statusResetKeys.value = {
+            ...statusResetKeys.value,
+            [id]: (statusResetKeys.value[id] ?? 0) + 1,
+        };
+    }
+    statusErrors.value = next;
+}
+
 function updateStatus(id: number, status: unknown): void {
-    if (!isFeedbackStatus(status)) {
+    if (!isFeedbackStatus(status) || isStatusPending(id)) {
         return;
     }
 
     const message = props.messages.find((item) => item.id === id);
 
-    if (!message) {
+    if (!message || message.status === status) {
         return;
     }
+
+    const callbacks = createStatusUpdateCallbacks({
+        setPending: (pending) => setRowPending(id, pending),
+        setError: (errorKey) => setRowError(id, errorKey),
+    });
 
     router.patch(
         workspacePath(`/projects/${message.project_id}/feedback/${id}/status`),
         { status },
-        { preserveScroll: true },
+        {
+            preserveScroll: true,
+            ...callbacks,
+        },
     );
 }
 
@@ -119,14 +174,57 @@ function categoryLabel(category: FeedbackCategory | null): string {
                             <p class="line-clamp-3 whitespace-pre-wrap wrap-anywhere leading-6 xl:line-clamp-none">
                                 {{ message.message }}
                             </p>
-                            <div class="flex flex-wrap items-center gap-1.5 pt-1 xl:hidden">
+                            <div class="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1 xl:hidden">
                                 <Badge variant="outline">{{ categoryLabel(message.category) }}</Badge>
                                 <Badge :variant="statusVariant(message.status)">{{
                                     statusLabel(message.status)
                                 }}</Badge>
-                                <span v-if="showProject" class="text-xs text-muted-foreground"
-                                    >{{ t('feedback.project') }} #{{ message.project_id }}</span
+                                <Link
+                                    v-if="showProject"
+                                    :href="projectHref(message)"
+                                    class="inline-flex min-h-11 items-center text-xs font-medium text-primary underline underline-offset-4 hover:text-primary/80"
                                 >
+                                    {{ projectName(message) }}
+                                </Link>
+                            </div>
+                            <div class="flex flex-col gap-1.5 pt-1 xl:hidden">
+                                <ToggleGroup
+                                    :key="`compact-status-${message.id}-${statusResetKeys[message.id] ?? 0}`"
+                                    :aria-label="`${t('feedback.statusFor')} ${message.id}`"
+                                    :disabled="isStatusPending(message.id)"
+                                    :model-value="message.status"
+                                    size="sm"
+                                    type="single"
+                                    variant="outline"
+                                    @update:model-value="updateStatus(message.id, $event)"
+                                >
+                                    <ToggleGroupItem
+                                        class="min-h-11 px-2.5 text-xs sm:px-3"
+                                        :value="FEEDBACK_STATUS.New"
+                                        >{{ t('status.new') }}
+                                    </ToggleGroupItem>
+                                    <ToggleGroupItem
+                                        class="min-h-11 px-2.5 text-xs sm:px-3"
+                                        :value="FEEDBACK_STATUS.InProgress"
+                                        >{{ t('status.inProgress') }}
+                                    </ToggleGroupItem>
+                                    <ToggleGroupItem
+                                        class="min-h-11 px-2.5 text-xs sm:px-3"
+                                        :value="FEEDBACK_STATUS.Resolved"
+                                        >{{ t('status.resolved') }}
+                                    </ToggleGroupItem>
+                                </ToggleGroup>
+                                <p
+                                    v-if="isStatusPending(message.id)"
+                                    role="status"
+                                    class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+                                >
+                                    <Spinner class="size-3.5" />
+                                    <span>{{ t('feedback.statusSaving') }}</span>
+                                </p>
+                                <p v-else-if="statusError(message.id)" role="alert" class="text-xs text-destructive">
+                                    {{ t(statusError(message.id)!) }}
+                                </p>
                             </div>
                             <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 xl:hidden">
                                 <time :datetime="message.created_at" class="text-xs text-muted-foreground">{{
@@ -149,7 +247,9 @@ function categoryLabel(category: FeedbackCategory | null): string {
                         <div class="flex flex-col items-start gap-2">
                             <Badge :variant="statusVariant(message.status)">{{ statusLabel(message.status) }} </Badge>
                             <ToggleGroup
+                                :key="`desktop-status-${message.id}-${statusResetKeys[message.id] ?? 0}`"
                                 :aria-label="`${t('feedback.statusFor')} ${message.id}`"
+                                :disabled="isStatusPending(message.id)"
                                 :model-value="message.status"
                                 size="sm"
                                 type="single"
@@ -164,10 +264,26 @@ function categoryLabel(category: FeedbackCategory | null): string {
                                     >{{ t('status.resolved') }}
                                 </ToggleGroupItem>
                             </ToggleGroup>
+                            <p
+                                v-if="isStatusPending(message.id)"
+                                role="status"
+                                class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+                            >
+                                <Spinner class="size-3.5" />
+                                <span>{{ t('feedback.statusSaving') }}</span>
+                            </p>
+                            <p v-else-if="statusError(message.id)" role="alert" class="text-xs text-destructive">
+                                {{ t(statusError(message.id)!) }}
+                            </p>
                         </div>
                     </TableCell>
                     <TableCell v-if="showProject" class="hidden align-top xl:table-cell">
-                        {{ message.project_id }}
+                        <Link
+                            :href="projectHref(message)"
+                            class="font-medium text-primary underline underline-offset-4 hover:text-primary/80"
+                        >
+                            {{ projectName(message) }}
+                        </Link>
                     </TableCell>
                     <TableCell class="hidden align-top xl:table-cell">
                         <Button as-child size="sm" variant="ghost">

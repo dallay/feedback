@@ -33,8 +33,12 @@ test('workspace metrics preserve their period when inbox filters change and fit 
     const firstReport = page.getByRole('row').filter({ hasText: message });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(firstReport.getByRole('link', { name: 'Open triage' })).toBeInViewport({ ratio: 1 });
-    await expect(firstReport.getByText('New', { exact: true }).filter({ visible: true })).toBeVisible();
-    await expect(firstReport.getByText('Project #' + process.env.E2E_PROJECT_ID, { exact: true })).toBeVisible();
+    await expect(firstReport.locator('[data-slot="badge"]').filter({ hasText: /^New$/, visible: true })).toBeVisible();
+    await expect(firstReport.getByRole('button', { name: 'New', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(firstReport.getByRole('link', { name: 'CI widget smoke test', exact: true })).toHaveAttribute(
+        'href',
+        '/projects/' + process.env.E2E_PROJECT_ID,
+    );
     const fits = await firstReport.evaluate((row) => {
         const container = row.closest('[data-slot=table-container]');
         return container.scrollWidth <= container.clientWidth;

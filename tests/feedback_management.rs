@@ -1103,3 +1103,31 @@ async fn private_feedback_writes_use_the_authorized_transaction_workspace(app: A
     }
     Ok(())
 }
+
+#[laravel::test]
+async fn dashboard_includes_project_names_for_each_message(app: Application) -> laravel::Result<()> {
+    let owner = app::testing::legacy_owner().await?;
+    let marketing = app::testing::legacy_project().await?;
+    let workspace_id = marketing.workspace_id.expect("legacy project has a workspace");
+    let docs = create!(Project {
+        workspace_id: Some(workspace_id),
+        name: "Documentation Site",
+    })
+    .await?;
+
+    let first = create_feedback(marketing.id, "Homepage banner overlaps navigation", "new").await?;
+    let second = create_feedback(docs.id, "API reference search returns 404", "in progress").await?;
+
+    app.get("/dashboard")
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .component("Dashboard")
+        .equals("messages.0.id", second.id)
+        .equals("messages.0.project_name", "Documentation Site")
+        .equals("messages.1.id", first.id)
+        .equals("messages.1.project_name", marketing.name.as_str())
+        .missing("messages.2");
+
+    Ok(())
+}
