@@ -1,5 +1,55 @@
 # Changelog
 
+## [0.17.0](https://github.com/dallay/feedback/compare/v0.16.1...v0.17.0) (2026-12-30)
+
+
+### Features
+
+* add searchable duplicate picker and show report IDs in inbox ([98eacea](https://github.com/dallay/feedback/commit/98eaceace48ca913e843ea4c327b5065c180c7c7))
+* add searchable duplicate picker and show report IDs in inbox ([f755aa1](https://github.com/dallay/feedback/commit/f755aa126ca98d3f0d1e9aa4f4047f2495cb5fd8))
+* **feedback:** add optional bug report screenshot attachments ([#238](https://github.com/dallay/feedback/issues/238)) ([31d7f83](https://github.com/dallay/feedback/commit/31d7f835058f1e1ebe6adec46e00954045de5797))
+* **landing:** standardize Astro SEO artifacts ([5b68d4e](https://github.com/dallay/feedback/commit/5b68d4e39b6bfdb285cd3923bc3f05f1b87612cb))
+
+
+### Bug Fixes
+
+* **landing:** remediate domutils security advisories ([033d7cc](https://github.com/dallay/feedback/commit/033d7cc0606efe264602c9ca0495bd6848e56a4d))
+* **security:** address 2026-12-25 security review findings ([#241](https://github.com/dallay/feedback/issues/241)) ([85dc1d4](https://github.com/dallay/feedback/commit/85dc1d4c693ac0e2baab7dda6bea0486f32c6b82))
+* **widget:** improve keyboard focus and contrast ([#245](https://github.com/dallay/feedback/issues/245)) ([cac7b28](https://github.com/dallay/feedback/commit/cac7b28542ed7c7bc38be14c10037adefaf5ebd6))
+
+
+### Performance
+
+* add composite feedback indexes, exists check, and dashboard partial reloads ([#246](https://github.com/dallay/feedback/issues/246)) ([8f6c304](https://github.com/dallay/feedback/commit/8f6c304cd80484386d1cc0c8172de3af2c5460d4))
+* use shared workspace row locks for child writes and non-locking settings reads ([08c3593](https://github.com/dallay/feedback/commit/08c3593d8c807fa94b3ff0c040e2b0442654337b))
+* use shared workspace row locks for child writes and non-locking settings reads ([d531615](https://github.com/dallay/feedback/commit/d531615064868d8c0ce01ac0d8c4f7ebadf57639))
+* **widget:** lazy-load widget iframe with dedicated bundle and cached config ([#244](https://github.com/dallay/feedback/issues/244)) ([ee38feb](https://github.com/dallay/feedback/commit/ee38feb3881868b02f28fccfdd7883ed360c6998))
+
+
+### Continuous Integration
+
+* enable Buildx GHA caching and Cargo cache mounts ([8c87046](https://github.com/dallay/feedback/commit/8c87046787773d8c2057202b65609de8a5d21f0e))
+* enable Buildx GHA caching and Cargo cache mounts ([518d6d9](https://github.com/dallay/feedback/commit/518d6d9ce5d5576473f587375c79ff06bc553e7a))
+* lint full e2e directory in CI and lefthook ([0902592](https://github.com/dallay/feedback/commit/0902592142722363b9756422f781cc1af6fa14c0))
+* lint full e2e directory in CI and lefthook ([a352f93](https://github.com/dallay/feedback/commit/a352f93121ac07523978d871a3a1b970d12ce03c))
+* support merge queue validation ([09e4e09](https://github.com/dallay/feedback/commit/09e4e0958f3914ed9120081fb1814c0edf1f0bf2))
+* support merge queue validation ([185998d](https://github.com/dallay/feedback/commit/185998dc97487e8d91de08b93064949d18270db5))
+
+
+### Chores
+
+* **deps:** pin dependencies ([#229](https://github.com/dallay/feedback/issues/229)) ([e062d13](https://github.com/dallay/feedback/commit/e062d137bf8094ca5c7860d36b5717c9c52dd1fc))
+* **deps:** update dependency laravel-vite-plugin to v3.2.2 ([#248](https://github.com/dallay/feedback/issues/248)) ([beb0e77](https://github.com/dallay/feedback/commit/beb0e77e89f50ef3d006a9e5b4fbc3d99cf31783))
+* **deps:** update dependency minimatch to v11.0.18 ([8a14d6c](https://github.com/dallay/feedback/commit/8a14d6c28e5320e020974575020d044853e9e9b9))
+* **deps:** update dependency minimatch to v11.0.25 [security] ([#249](https://github.com/dallay/feedback/issues/249)) ([1384de3](https://github.com/dallay/feedback/commit/1384de304b59cae5e0dcf16afbc5b430fe7194fd))
+* **deps:** update dependency vite-plus to v1.12.0 [security] ([#247](https://github.com/dallay/feedback/issues/247)) ([23c7a0f](https://github.com/dallay/feedback/commit/23c7a0f6d9a33d643c8fae13a201cd06f5b5478c))
+* **deps:** update dependency vue-tsc to v3.4.4 ([#228](https://github.com/dallay/feedback/issues/228)) ([c21e653](https://github.com/dallay/feedback/commit/c21e6534cc44a6fc5483afe22230b5cd52fb7dd5))
+* **deps:** update github actions non-major ([5ad60a7](https://github.com/dallay/feedback/commit/5ad60a762a82df0567e3c113eb208c3f2fbfcbf3))
+* **deps:** update github actions non-major ([9e9de20](https://github.com/dallay/feedback/commit/9e9de2089270a115e8b132707a7bdb3b69810af9))
+* **deps:** update googleapis/release-please-action action to v5.0.3 ([bb7ee34](https://github.com/dallay/feedback/commit/bb7ee34870656c5405e5a60c8838d56663019854))
+* **deps:** update rust crate tracing to v0.1.45 ([6c565d9](https://github.com/dallay/feedback/commit/6c565d9d15743ae2142444fc8f561986d310ae57))
+* **deps:** update vite plus ([28463f5](https://github.com/dallay/feedback/commit/28463f5c57375eeca73be20f38a5db3f6112ec9a))
+
 ## [0.16.1](https://github.com/dallay/feedback/compare/v0.16.0...v0.16.1) (2026-12-21)
 
 
