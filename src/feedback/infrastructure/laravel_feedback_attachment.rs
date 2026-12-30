@@ -55,7 +55,7 @@ impl FeedbackAttachmentDeleter for LaravelFeedbackAttachment {
     type Error = laravel::Error;
 
     async fn delete(&self, feedback_id: u64) -> laravel::Result<()> {
-        let removed = postgres_workspace::transaction(self.workspace_id, async move || {
+        let target = postgres_workspace::transaction(self.workspace_id, async move || {
             let _project = Project::first_where(
                 Project::id.eq(self.project_id) & Project::workspace_id.eq(Some(self.workspace_id)),
             )
@@ -70,18 +70,24 @@ impl FeedbackAttachmentDeleter for LaravelFeedbackAttachment {
             else {
                 return Ok(None);
             };
-            db::table("feedback_attachments")
-                .filter(col("id").eq(attachment.id))
-                .delete()
-                .await?;
-            Ok(Some((attachment.disk, attachment.storage_key)))
+            Ok(Some((attachment.id, attachment.disk, attachment.storage_key)))
         })
         .await?;
 
-        if let Some((disk, storage_key)) = removed {
-            attachment_storage::delete_object(&disk, &storage_key).await?;
-        }
-        Ok(())
+        let Some((attachment_id, disk, storage_key)) = target else {
+            return Ok(());
+        };
+
+        attachment_storage::delete_object(&disk, &storage_key).await?;
+
+        postgres_workspace::transaction(self.workspace_id, async move || {
+            db::table("feedback_attachments")
+                .filter(col("id").eq(attachment_id))
+                .delete()
+                .await?;
+            Ok(())
+        })
+        .await
     }
 }
 
@@ -92,40 +98,40 @@ pub(crate) async fn purge_expired_attachments() -> laravel::Result<u64> {
     let cutoff = Timestamp::from_second(cutoff_epoch).map_err(|_| laravel::abort(500))?;
 
     let mut total_purged = 0u64;
+    let mut after_id = 0u64;
     loop {
-        let batch = db::transaction(async move |_| {
-            let expired = db::table("feedback_attachments")
-                .select(["id", "disk", "storage_key"])
-                .filter(col("created_at").le(cutoff))
-                .order_by(col("created_at").asc())
-                .order_by(col("id").asc())
-                .limit(PURGE_BATCH)
-                .get::<ExpiredAttachmentRow>()
-                .await?;
+        let expired = db::table("feedback_attachments")
+            .select(["id", "disk", "storage_key"])
+            .filter(col("created_at").le(cutoff))
+            .filter(col("id").gt(after_id))
+            .order_by(col("id").asc())
+            .limit(PURGE_BATCH)
+            .get::<ExpiredAttachmentRow>()
+            .await?;
 
-            if expired.is_empty() {
-                return Ok(Vec::new());
-            }
-
-            let mut objects = Vec::with_capacity(expired.len());
-            for row in expired {
-                db::table("feedback_attachments")
-                    .filter(col("id").eq(row.id))
-                    .delete()
-                    .await?;
-                objects.push((row.disk, row.storage_key));
-            }
-            Ok(objects)
-        })
-        .await?;
-
-        if batch.is_empty() {
+        if expired.is_empty() {
             break;
         }
 
-        let batch_len = u64::try_from(batch.len()).unwrap_or(0);
-        attachment_storage::delete_objects_best_effort(&batch).await;
-        total_purged += batch_len;
+        let batch_len = u64::try_from(expired.len()).unwrap_or(0);
+        for row in expired {
+            after_id = row.id;
+            if let Err(error) = attachment_storage::delete_object(&row.disk, &row.storage_key).await {
+                tracing::warn!(
+                    attachment_id = row.id,
+                    disk = %row.disk,
+                    storage_key = %row.storage_key,
+                    %error,
+                    "failed to delete expired feedback attachment object; keeping metadata row for retry"
+                );
+                continue;
+            }
+            db::table("feedback_attachments")
+                .filter(col("id").eq(row.id))
+                .delete()
+                .await?;
+            total_purged += 1;
+        }
 
         if batch_len < PURGE_BATCH {
             break;

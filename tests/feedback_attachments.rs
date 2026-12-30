@@ -543,3 +543,182 @@ async fn related_duplicate_summaries_never_expose_attachment_urls_or_storage_key
 
     Ok(())
 }
+
+#[laravel::test]
+async fn attachment_read_enforces_byte_cap_and_rejects_public_disk(app: Application) -> laravel::Result<()> {
+    let disk = storage::fake("local")?;
+    let owner = app::testing::legacy_owner().await?;
+    let project = setup_project_with_origin("https://customer.example").await?;
+
+    let oversized_feedback = db::table("feedbacks")
+        .insert_get_id(
+            values! {
+                project_id: project.id,
+                workspace_id: project.workspace_id,
+                message: "Oversized stored attachment",
+                category: "bug",
+                status: "new",
+            },
+            "id",
+        )
+        .await?;
+    let now = laravel::now().timestamp();
+    let oversized_key = format!(
+        "feedback-attachments/w{}/p{}/oversized.png",
+        project.workspace_id.unwrap_or(0),
+        project.id
+    );
+    disk.put(&oversized_key, vec![0u8; MAX_SCREENSHOT_BYTES + 1]).await?;
+    db::table("feedback_attachments")
+        .insert(values! {
+            feedback_id: oversized_feedback,
+            workspace_id: project.workspace_id,
+            disk: "local",
+            storage_key: oversized_key.as_str(),
+            content_type: "image/png",
+            size_bytes: i64::try_from(MAX_SCREENSHOT_BYTES + 1).unwrap_or(0),
+            width: 4i32,
+            height: 5i32,
+            created_at: now,
+            updated_at: now,
+        })
+        .await?;
+
+    app.get(format!(
+        "/projects/{}/feedback/{}/attachment",
+        project.id, oversized_feedback
+    ))
+    .acting_as(&owner)
+    .await
+    .assert_status(500);
+
+    let public_disk_feedback = db::table("feedbacks")
+        .insert_get_id(
+            values! {
+                project_id: project.id,
+                workspace_id: project.workspace_id,
+                message: "Public disk attachment",
+                category: "bug",
+                status: "new",
+            },
+            "id",
+        )
+        .await?;
+    db::table("feedback_attachments")
+        .insert(values! {
+            feedback_id: public_disk_feedback,
+            workspace_id: project.workspace_id,
+            disk: "public",
+            storage_key: "feedback-attachments/public-should-fail.png",
+            content_type: "image/png",
+            size_bytes: 64i64,
+            width: 4i32,
+            height: 5i32,
+            created_at: now,
+            updated_at: now,
+        })
+        .await?;
+
+    app.get(format!(
+        "/projects/{}/feedback/{}/attachment",
+        project.id, public_disk_feedback
+    ))
+    .acting_as(&owner)
+    .await
+    .assert_status(500);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn expired_purge_keeps_db_metadata_row_as_retry_pointer_when_object_deletion_fails(
+    app: Application,
+) -> laravel::Result<()> {
+    let disk = storage::fake("local")?;
+    app.freeze_time();
+    let now = laravel::now().timestamp();
+    let project = setup_project_with_origin("https://customer.example").await?;
+
+    // Row 1: points to an unconfigured disk so storage deletion fails.
+    let failing_feedback = db::table("feedbacks")
+        .insert_get_id(
+            values! {
+                project_id: project.id,
+                workspace_id: project.workspace_id,
+                message: "Failing storage delete",
+                category: "bug",
+                status: "new",
+            },
+            "id",
+        )
+        .await?;
+    let failing_attachment_id = db::table("feedback_attachments")
+        .insert_get_id(
+            values! {
+                feedback_id: failing_feedback,
+                workspace_id: project.workspace_id,
+                disk: "unavailable_disk",
+                storage_key: "feedback-attachments/w1/p1/failing.png",
+                content_type: "image/png",
+                size_bytes: 64i64,
+                width: 4i32,
+                height: 5i32,
+                created_at: now,
+                updated_at: now,
+            },
+            "id",
+        )
+        .await?;
+
+    // Row 2: valid local disk object that should still be purged in the same run.
+    let succeeding_feedback = db::table("feedbacks")
+        .insert_get_id(
+            values! {
+                project_id: project.id,
+                workspace_id: project.workspace_id,
+                message: "Succeeding storage delete",
+                category: "bug",
+                status: "new",
+            },
+            "id",
+        )
+        .await?;
+    let succeeding_key = "feedback-attachments/w1/p1/succeeding.png";
+    disk.put(succeeding_key, sample_png_with_exif()).await?;
+    let succeeding_attachment_id = db::table("feedback_attachments")
+        .insert_get_id(
+            values! {
+                feedback_id: succeeding_feedback,
+                workspace_id: project.workspace_id,
+                disk: "local",
+                storage_key: succeeding_key,
+                content_type: "image/png",
+                size_bytes: 128i64,
+                width: 4i32,
+                height: 5i32,
+                created_at: now,
+                updated_at: now,
+            },
+            "id",
+        )
+        .await?;
+
+    app.travel(91.days());
+    app.command("attachments:purge-expired").await.assert_successful();
+
+    // Failing row remains in DB as a retry pointer.
+    assert!(
+        FeedbackAttachment::first_where(FeedbackAttachment::id.eq(failing_attachment_id))
+            .await?
+            .is_some()
+    );
+    // Succeeding row and its object were both deleted.
+    assert!(!disk.exists(succeeding_key).await?);
+    assert!(
+        FeedbackAttachment::first_where(FeedbackAttachment::id.eq(succeeding_attachment_id))
+            .await?
+            .is_none()
+    );
+
+    Ok(())
+}
