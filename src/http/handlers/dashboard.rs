@@ -1,5 +1,5 @@
 use super::workspace::{LAST_WORKSPACE, PrivateWorkspace, WorkspaceParams};
-use crate::feedback::application::load_dashboard::load_dashboard;
+use crate::feedback::application::load_dashboard::{load_dashboard, load_dashboard_metrics};
 use crate::feedback::infrastructure::laravel_dashboard::LaravelDashboard;
 use crate::models::{Feedback, User};
 use laravel::auth::Authenticated;
@@ -54,7 +54,7 @@ pub(crate) async fn show(
     let reader = LaravelDashboard {
         workspace_id: workspace.verified_id(),
     };
-    let (snapshot, filters) = load_dashboard(
+    let (inbox, filters, range) = load_dashboard(
         &reader,
         filter.status.as_deref(),
         filter.category.as_deref(),
@@ -62,7 +62,7 @@ pub(crate) async fn show(
         filter.days.as_deref(),
     )
     .await?;
-    let paginator = snapshot.page.with_query_string();
+    let paginator = inbox.page.with_query_string();
     let pagination = json!({
         "currentPage": paginator.current_page(),
         "lastPage": paginator.last_page(),
@@ -71,8 +71,7 @@ pub(crate) async fn show(
         "previousUrl": paginator.previous_page_url(),
         "nextUrl": paginator.next_page_url(),
     });
-    let metrics = snapshot.metrics;
-    let project_names = snapshot.project_names;
+    let project_names = inbox.project_names;
     let messages: Vec<DashboardFeedbackMessage> = paginator
         .into_items()
         .into_iter()
@@ -87,7 +86,7 @@ pub(crate) async fn show(
         props! {
             ownerName => &owner.name,
             messages,
-            metrics,
+            metrics => inertia::lazy(async move || load_dashboard_metrics(&reader, range).await),
             pagination,
             selectedStatus => filters.selected_status(),
             selectedCategory => filters.category.as_str(),

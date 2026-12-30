@@ -425,6 +425,93 @@ async fn dashboard_search_returns_an_empty_page_when_nothing_matches(app: Applic
 }
 
 #[laravel::test]
+async fn dashboard_partial_reload_skips_metrics_while_range_change_refreshes_metrics(
+    app: Application,
+) -> laravel::Result<()> {
+    app.travel_to("2026-12-14T12:00:00Z".parse::<laravel::time::Timestamp>().unwrap());
+    let owner = app::testing::legacy_owner().await?;
+    let project = app::testing::legacy_project().await?;
+    let recent_match = create!(Feedback {
+        project_id: project.id,
+        workspace_id: project.workspace_id,
+        message: "Needle resolved bug",
+        category: Some("bug".to_owned()),
+        email: None,
+        status: "resolved",
+    })
+    .await?;
+    create!(Feedback {
+        project_id: project.id,
+        workspace_id: project.workspace_id,
+        message: "Other new feature",
+        category: Some("feature".to_owned()),
+        email: None,
+        status: "new",
+    })
+    .await?;
+    let older_report = create!(Feedback {
+        project_id: project.id,
+        workspace_id: project.workspace_id,
+        message: "Older report outside 7-day window",
+        category: Some("bug".to_owned()),
+        email: None,
+        status: "resolved",
+    })
+    .await?;
+    laravel::db::table("feedbacks")
+        .filter(laravel::db::col("id").eq(older_report.id))
+        .update(laravel::db::values! {
+            created_at: "2026-12-01T10:00:00Z".parse::<laravel::time::Timestamp>().unwrap(),
+        })
+        .await?;
+
+    let initial = app.get("/dashboard?days=30").acting_as(&owner).await.assert_inertia();
+    initial
+        .component("Dashboard")
+        .equals("metrics.days", 30)
+        .equals("metrics.received", 3)
+        .equals("pagination.total", 3);
+    let version = initial.page().version.as_str();
+
+    // Simulate Dashboard.vue inbox filter partial reload (only excludes `metrics`).
+    app.get("/dashboard?days=30&status=resolved&category=bug&search=Needle")
+        .acting_as(&owner)
+        .header("x-inertia", "true")
+        .header("x-inertia-version", version)
+        .header("x-inertia-partial-component", "Dashboard")
+        .header(
+            "x-inertia-partial-data",
+            "messages,pagination,selectedStatus,selectedCategory,selectedSearch",
+        )
+        .await
+        .assert_inertia()
+        .component("Dashboard")
+        .equals("messages.0.id", recent_match.id)
+        .missing("messages.1")
+        .equals("pagination.total", 1)
+        .equals("selectedStatus", "resolved")
+        .equals("selectedCategory", "bug")
+        .equals("selectedSearch", "Needle")
+        .missing("metrics");
+
+    // Simulate Dashboard.vue range change (reloads fresh metrics for the 7-day window).
+    app.get("/dashboard?days=7&status=resolved&category=bug&search=Needle")
+        .acting_as(&owner)
+        .header("x-inertia", "true")
+        .header("x-inertia-version", version)
+        .await
+        .assert_inertia()
+        .component("Dashboard")
+        .equals("messages.0.id", recent_match.id)
+        .equals("pagination.total", 1)
+        .equals("metrics.days", 7)
+        .equals("metrics.received", 2)
+        .equals("metrics.resolved", 1);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn guest_cannot_open_feedback_triage_details(app: Application) -> laravel::Result<()> {
     let project = app::testing::legacy_project().await?;
     let feedback = create_feedback(project.id, "Private report", "new").await?;
