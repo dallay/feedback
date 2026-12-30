@@ -137,8 +137,13 @@ function isButtonPosition(value: string | null | undefined): value is ButtonPosi
     return typeof value === 'string' && BUTTON_POSITION_VALUES.some((position) => position === value);
 }
 
+const DEFAULT_PANEL_BACKGROUND_HEX = '#ffffff';
+
 export function panelThemeStyles(appearance: ResolvedWidgetAppearance): PanelThemeStyles {
     const styles: PanelThemeStyles = {};
+    const panelContrastBackground = isColor(appearance.panel_background_color)
+        ? appearance.panel_background_color
+        : DEFAULT_PANEL_BACKGROUND_HEX;
 
     if (isColor(appearance.panel_background_color)) {
         styles['--background'] = appearance.panel_background_color;
@@ -147,7 +152,7 @@ export function panelThemeStyles(appearance: ResolvedWidgetAppearance): PanelThe
     }
 
     if (isColor(appearance.panel_text_color)) {
-        const panelTextColor = ensureContrastColor(appearance.panel_text_color, appearance.panel_background_color, 4.5);
+        const panelTextColor = ensureContrastColor(appearance.panel_text_color, panelContrastBackground, 4.5);
         styles['--foreground'] = panelTextColor;
         styles['--card-foreground'] = panelTextColor;
         styles['--popover-foreground'] = panelTextColor;
@@ -157,7 +162,7 @@ export function panelThemeStyles(appearance: ResolvedWidgetAppearance): PanelThe
     if (isColor(appearance.panel_accent_color)) {
         styles['--primary'] = appearance.panel_accent_color;
         styles['--primary-foreground'] = contrastingTextColor(appearance.panel_accent_color);
-        styles['--ring'] = ensureContrastColor(appearance.panel_accent_color, appearance.panel_background_color, 3);
+        styles['--ring'] = ensureContrastColor(appearance.panel_accent_color, panelContrastBackground, 3);
     }
 
     return styles;
@@ -185,10 +190,11 @@ export function resolveWidgetAppearance(appearance: WidgetAppearance | null): Re
     const panelBackgroundColor = isColor(values.panel_background_color)
         ? values.panel_background_color
         : DEFAULT_APPEARANCE.panel_background_color;
+    const panelContrastBackground = isColor(panelBackgroundColor) ? panelBackgroundColor : DEFAULT_PANEL_BACKGROUND_HEX;
     const rawPanelTextColor = isColor(values.panel_text_color)
         ? values.panel_text_color
         : DEFAULT_APPEARANCE.panel_text_color;
-    const panelTextColor = ensureContrastColor(rawPanelTextColor, panelBackgroundColor, 4.5);
+    const panelTextColor = ensureContrastColor(rawPanelTextColor, panelContrastBackground, 4.5);
     const panelAccentColor = values.panel_accent_color;
 
     return {

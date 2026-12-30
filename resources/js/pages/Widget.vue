@@ -198,20 +198,39 @@ async function openPanel(): Promise<void> {
     }
 }
 
+function firstInvalidFieldId(): string | null {
+    if (categoryError.value) {
+        return 'feedback-category';
+    }
+    if (messageError.value) {
+        return 'feedback-message';
+    }
+    if (emailError.value) {
+        return 'feedback-email';
+    }
+    return null;
+}
+
 async function focusFirstInvalidField(): Promise<void> {
     await nextTick();
-    const targetId = categoryError.value
-        ? 'feedback-category'
-        : messageError.value
-          ? 'feedback-message'
-          : emailError.value
-            ? 'feedback-email'
-            : null;
+    const targetId = firstInvalidFieldId();
     if (!targetId) {
         return;
     }
 
     panelDialog.value?.querySelector<HTMLElement>(`#${targetId}`)?.focus();
+}
+
+function isValidClientEmail(value: string): boolean {
+    const input = panelDialog.value?.querySelector<HTMLInputElement>('#feedback-email');
+    if (input && input.value.trim() === value) {
+        return !input.validity.typeMismatch;
+    }
+
+    const probe = document.createElement('input');
+    probe.type = 'email';
+    probe.value = value;
+    return probe.validity.valid;
 }
 
 function closePanelFromParent(): void {
@@ -512,14 +531,22 @@ async function submit(): Promise<void> {
         return;
     }
 
+    const trimmedEmail = email.value.trim();
+
     if (email.value.length > 254) {
         emailError.value = t('widget.emailTooLong');
         await focusFirstInvalidField();
         return;
     }
 
-    if (replyConsent.value && !email.value.trim()) {
+    if (replyConsent.value && !trimmedEmail) {
         emailError.value = t('widget.replyEmailRequired');
+        await focusFirstInvalidField();
+        return;
+    }
+
+    if (trimmedEmail && !isValidClientEmail(trimmedEmail)) {
+        emailError.value = t('error.feedbackEmail');
         await focusFirstInvalidField();
         return;
     }
@@ -534,7 +561,7 @@ async function submit(): Promise<void> {
     // Capture the validated values before an interactive challenge can yield to further edits.
     const submission = {
         message: message.value,
-        email: email.value.trim() || undefined,
+        email: trimmedEmail || undefined,
         category: selectedCategory.value,
         replyConsent: replyConsent.value,
         reproductionContext: includeReproductionContext.value ? (reproductionContext.value ?? undefined) : undefined,

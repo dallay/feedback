@@ -216,4 +216,15 @@ void test('falls back to high-contrast foreground colors when tenant button or p
     assert.equal(unguardedStyles['--card-foreground'], '#000000');
     assert.equal(unguardedStyles['--muted-foreground'], '#000000');
     assert.equal(unguardedStyles['--ring'], '#000000');
+
+    // Default panel_background_color (null -> var(--background), which is #ffffff in widget.css) also guards low-contrast text/ring.
+    const defaultBackgroundLowContrast = resolveWidgetAppearance(
+        createAppearance({
+            panel_text_color: '#e5e5e5',
+            panel_accent_color: '#e5e5e5',
+        }),
+    );
+    assert.equal(defaultBackgroundLowContrast.panel_background_color, 'var(--background)');
+    assert.equal(defaultBackgroundLowContrast.panel_text_color, '#000000');
+    assert.equal(panelThemeStyles(defaultBackgroundLowContrast)['--ring'], '#000000');
 });

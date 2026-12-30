@@ -839,3 +839,238 @@ test('applies custom widget panel colors to the portaled category dropdown menu'
     });
     await hostPage.close();
 });
+
+test('validates first invalid control, links aria-describedby, and blocks malformed optional email before POST', async ({
+    page,
+}) => {
+    const feedbackPosts = [];
+    await page.route(`${appUrl}/api/feedback/${projectId}`, async (route) => {
+        if (route.request().method() !== 'POST') {
+            await route.continue();
+            return;
+        }
+        feedbackPosts.push(route.request().postDataJSON());
+        await route.fulfill({
+            status: 201,
+            contentType: 'application/json',
+            headers: { 'Access-Control-Allow-Origin': allowedOrigin },
+            body: JSON.stringify({ message: 'Feedback received.' }),
+        });
+    });
+
+    await page.goto(hostUrl(allowedOrigin, projectId, { locale: 'en' }));
+    await page.getByRole('button', { name: 'Share feedback' }).click();
+    const widget = page.frameLocator('iframe[title="Share feedback"]');
+    const category = widget.locator('#feedback-category');
+    const message = widget.locator('#feedback-message');
+    const email = widget.locator('#feedback-email');
+    const sendButton = widget.getByRole('button', { name: 'Send feedback' });
+
+    // Empty submit focuses the first invalid control (category) and links its FieldError via aria-describedby.
+    await sendButton.click();
+    await expect(category).toHaveAttribute('aria-invalid', 'true');
+    await expect(category).toHaveAttribute('aria-describedby', 'feedback-category-error');
+    await expect(widget.locator('#feedback-category-error')).toHaveText('Choose a valid feedback category.');
+    await expect(category).toBeFocused();
+    expect(feedbackPosts).toHaveLength(0);
+
+    // Valid category + empty message focuses message and links both error and counter via aria-describedby.
+    await category.click();
+    await widget.getByRole('option', { name: 'Bug', exact: true }).click();
+    await sendButton.click();
+    await expect(message).toHaveAttribute('aria-invalid', 'true');
+    await expect(message).toHaveAttribute('aria-describedby', 'feedback-message-error feedback-message-counter');
+    await expect(widget.locator('#feedback-message-error')).toHaveText('Enter a message.');
+    await expect(message).toBeFocused();
+    expect(feedbackPosts).toHaveLength(0);
+
+    // Nonempty malformed optional email is blocked client-side with localized error, focus, preserved fields, and zero POSTs.
+    await message.fill('Reproducible issue details');
+    await email.fill('  not-an-email  ');
+    await sendButton.click();
+    await expect(email).toHaveAttribute('aria-invalid', 'true');
+    await expect(email).toHaveAttribute('aria-describedby', 'feedback-email-error');
+    await expect(widget.locator('#feedback-email-error')).toHaveText('Check the email address and try again.');
+    await expect(email).toBeFocused();
+    await expect(category).toHaveText('Bug');
+    await expect(message).toHaveValue('Reproducible issue details');
+    await expect(email).toHaveValue('not-an-email');
+    expect(feedbackPosts).toHaveLength(0);
+
+    // Valid email still submits.
+    await email.fill('visitor@example.com');
+    await sendButton.click();
+    await expect(widget.getByRole('status')).toContainText('Feedback received.');
+    expect(feedbackPosts).toHaveLength(1);
+    expect(feedbackPosts[0].email).toBe('visitor@example.com');
+
+    // Omitting optional email still submits.
+    await widget.getByRole('button', { name: 'Send another message' }).click();
+    await category.click();
+    await widget.getByRole('option', { name: 'Bug', exact: true }).click();
+    await message.fill('Feedback without optional email');
+    await sendButton.click();
+    await expect(widget.getByRole('status')).toContainText('Feedback received.');
+    expect(feedbackPosts).toHaveLength(2);
+    expect(feedbackPosts[1].email).toBeUndefined();
+
+    // Localized Spanish malformed email error blocks submission before POST and preserves fields.
+    await page.goto(hostUrl(allowedOrigin, projectId, { locale: 'es' }));
+    await page.getByRole('button', { name: 'Compartir comentarios' }).click();
+    const esWidget = page.frameLocator('iframe[title="Compartir comentarios"]');
+    const esCategory = esWidget.locator('#feedback-category');
+    const esMessage = esWidget.locator('#feedback-message');
+    const esEmail = esWidget.locator('#feedback-email');
+
+    await esCategory.click();
+    await esWidget.getByRole('option', { name: 'Error', exact: true }).click();
+    await esMessage.fill('Detalles del problema');
+    await esEmail.fill('correo-invalido');
+    await esWidget.getByRole('button', { name: 'Enviar comentario' }).click();
+
+    await expect(esEmail).toHaveAttribute('aria-invalid', 'true');
+    await expect(esEmail).toHaveAttribute('aria-describedby', 'feedback-email-error');
+    await expect(esWidget.locator('#feedback-email-error')).toHaveText(
+        'Revisa la dirección de correo electrónico e inténtalo de nuevo.',
+    );
+    await expect(esEmail).toBeFocused();
+    await expect(esCategory).toHaveText('Error');
+    await expect(esMessage).toHaveValue('Detalles del problema');
+    await expect(esEmail).toHaveValue('correo-invalido');
+    expect(feedbackPosts).toHaveLength(2);
+});
+
+test('host Escape restores launcher or custom trigger focus and nested select consumes Escape first', async ({
+    page,
+}) => {
+    await page.addInitScript(() => window.localStorage.setItem('feedback.locale', 'en'));
+    await page.goto(hostUrl(allowedOrigin));
+
+    const launcher = page.locator('button[data-margindrop-launcher]');
+    const iframe = page.locator(`iframe#margindrop-widget-${projectId}`);
+    const widget = page.frameLocator(`iframe#margindrop-widget-${projectId}`);
+
+    await page.evaluate(() => {
+        const outside = document.createElement('button');
+        outside.id = 'host-outside-focus';
+        outside.type = 'button';
+        outside.textContent = 'Host outside button';
+        document.body.appendChild(outside);
+
+        const customTrigger = document.createElement('button');
+        customTrigger.id = 'custom-host-trigger';
+        customTrigger.type = 'button';
+        customTrigger.textContent = 'Custom host trigger';
+        document.body.appendChild(customTrigger);
+    });
+
+    await launcher.click();
+    await expect(iframe).toBeVisible();
+    await expect(widget.locator('#feedback-widget-title')).toBeFocused();
+
+    // Launcher precedes iframe in DOM order so Tab moves naturally from launcher into the panel.
+    const launcherBeforeIframe = await page.evaluate((id) => {
+        const btn = document.querySelector('button[data-margindrop-launcher]');
+        const frame = document.getElementById(id);
+        return Boolean(btn && frame && btn.compareDocumentPosition(frame) & Node.DOCUMENT_POSITION_FOLLOWING);
+    }, `margindrop-widget-${projectId}`);
+    expect(launcherBeforeIframe).toBe(true);
+
+    // Nested SelectContent consumes the first Escape without closing the dialog.
+    await widget.getByRole('combobox').click();
+    await expect(widget.getByRole('option', { name: 'Bug', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(widget.getByRole('option', { name: 'Bug', exact: true })).toBeHidden();
+    await expect(widget.locator('dialog')).toBeVisible();
+    await expect(iframe).toBeVisible();
+
+    // Pressing Escape while focus is on the host page closes the widget and returns focus to the launcher.
+    await page.locator('#host-outside-focus').focus();
+    await expect(page.locator('#host-outside-focus')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(iframe).toBeHidden();
+    await expect(launcher).toHaveAttribute('aria-expanded', 'false');
+    await expect(launcher).toBeFocused();
+
+    // Opening via a custom trigger and pressing Escape while focus is elsewhere on the host restores the custom trigger.
+    await page.evaluate(() => {
+        const trigger = document.getElementById('custom-host-trigger');
+        window.dispatchEvent(new CustomEvent('margindrop:open', { detail: { trigger } }));
+    });
+    await expect(iframe).toBeVisible();
+    await page.locator('#host-outside-focus').focus();
+    await expect(page.locator('#host-outside-focus')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(iframe).toBeHidden();
+    await expect(launcher).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('#custom-host-trigger')).toBeFocused();
+});
+
+test('enforces high-contrast fallback and visible focus indicator under a restrictive host style reset', async ({
+    page,
+}) => {
+    const projectName = `Low contrast widget ${randomUUID()}`;
+
+    await page.addInitScript(() => window.localStorage.setItem('feedback.locale', 'en'));
+    await page.goto(`${appUrl}/dashboard`);
+    await page.goto(`${appUrl}/projects`);
+    await page.getByRole('button', { name: 'New project' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Create a project' });
+    await dialog.getByLabel('Project name').fill(projectName);
+    await dialog.getByLabel('Website origin').fill(allowedOrigin);
+    await dialog.getByRole('button', { name: 'Create project' }).click();
+    await expect(page).toHaveURL(/\/projects\/\d+\?tab=installation$/);
+    const lowContrastProjectId = new URL(page.url()).pathname.split('/').at(-1);
+
+    await page.goto(`${appUrl}/projects/${lowContrastProjectId}?tab=appearance`);
+    await page.getByLabel('Button background color').fill('#ffffff');
+    await page.getByLabel('Button text color').fill('#e5e5e5');
+    await page.getByLabel('Panel background color').fill('#ffffff');
+    await page.getByLabel('Panel text color').fill('#e5e5e5');
+    await page.getByLabel('Panel accent color').fill('#e5e5e5');
+    await page.getByRole('button', { name: 'Save appearance' }).click();
+    await expect(page.getByText('Appearance saved.', { exact: true })).toBeVisible();
+
+    const hostPage = await page.context().newPage();
+    await hostPage.addInitScript(() => {
+        const style = document.createElement('style');
+        style.textContent = '*:focus { outline: none !important; box-shadow: none !important; }';
+        document.addEventListener('DOMContentLoaded', () => document.head.appendChild(style));
+    });
+    await hostPage.goto(hostUrl(allowedOrigin, lowContrastProjectId));
+
+    const launcher = hostPage.locator('button[data-margindrop-launcher]');
+    await expect(launcher).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(launcher).toHaveCSS('color', 'rgb(0, 0, 0)');
+
+    // Keyboard focus on the launcher preserves a visible two-color indicator despite the host reset.
+    for (let step = 0; step < 5; step += 1) {
+        await hostPage.keyboard.press('Tab');
+        if (await launcher.evaluate((el) => el === document.activeElement)) break;
+    }
+    await expect(launcher).toBeFocused();
+    const focusStyle = await launcher.evaluate((el) => {
+        const computed = getComputedStyle(el);
+        return {
+            outlineStyle: computed.outlineStyle,
+            outlineWidth: computed.outlineWidth,
+            boxShadow: computed.boxShadow,
+        };
+    });
+    expect(focusStyle.outlineStyle).not.toBe('none');
+    expect(focusStyle.outlineWidth).not.toBe('0px');
+    expect(focusStyle.boxShadow).not.toBe('none');
+
+    // Opening the widget enforces >= 4.5:1 panel text and >= 3:1 focus ring fallback colors.
+    await hostPage.keyboard.press('Enter');
+    const widget = hostPage.frameLocator('iframe[title="Share feedback"]');
+    const title = widget.locator('#feedback-widget-title');
+    await expect(title).toBeVisible();
+    await expect(title).toHaveCSS('color', 'rgb(0, 0, 0)');
+    const ringToken = await title.evaluate((el) =>
+        getComputedStyle(el.ownerDocument.documentElement).getPropertyValue('--ring').trim(),
+    );
+    expect(ringToken).toBe('#000000');
+
+    await hostPage.close();
+});
