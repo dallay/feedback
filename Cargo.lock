@@ -1563,7 +1563,7 @@ dependencies = [
 
 [[package]]
 name = "feedback"
-version = "0.16.1"
+version = "0.17.0"
 dependencies = [
  "email_address",
  "getrandom 0.4.4",
