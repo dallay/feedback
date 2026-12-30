@@ -509,10 +509,30 @@ void test('does not mark presence recorded on 403, 429, or 5xx and enforces boun
     }
 });
 
+async function assertPresenceRecoversOnOpen(
+    fetcher: (...args: unknown[]) => Promise<unknown>,
+    currentTime: number,
+    readPresenceCount: () => number,
+): Promise<{ loader: ReturnType<typeof startLoader>; iframe: FakeElement }> {
+    const sharedStorage = createMemoryStorage();
+    const loader = startLoader(fetcher, { sessionStorage: sharedStorage, now: () => currentTime });
+    loader.flushIdle();
+    await flushMicrotasks();
+    assert.equal(readPresenceCount(), 1);
+    assert.equal(sharedStorage.getItem(`margindrop:presence:${applicationOrigin}:42`), null);
+
+    // Opening the widget retries presence and records storage once 204 succeeds.
+    const iframe = loader.open();
+    assert.ok(iframe);
+    await flushMicrotasks();
+    assert.equal(readPresenceCount(), 2);
+    assert.equal(sharedStorage.getItem(`margindrop:presence:${applicationOrigin}:42`), String(currentTime));
+
+    return { loader, iframe };
+}
+
 void test('retries presence after a network error and records storage once a retry returns 204', async () => {
     let presenceCount = 0;
-    const sharedStorage = createMemoryStorage();
-    const currentTime = 2_000_000;
 
     const fetcher = async (url: unknown) => {
         if (String(url).includes('/api/widget-presence/')) {
@@ -525,18 +545,7 @@ void test('retries presence after a network error and records storage once a ret
         return { ok: true, status: 200, json: async () => ({}) };
     };
 
-    const loader = startLoader(fetcher, { sessionStorage: sharedStorage, now: () => currentTime });
-    loader.flushIdle();
-    await flushMicrotasks();
-    assert.equal(presenceCount, 1);
-    assert.equal(sharedStorage.getItem(`margindrop:presence:${applicationOrigin}:42`), null);
-
-    // Opening the widget retries presence and succeeds with 204.
-    const iframe = loader.open();
-    assert.ok(iframe);
-    await flushMicrotasks();
-    assert.equal(presenceCount, 2);
-    assert.equal(sharedStorage.getItem(`margindrop:presence:${applicationOrigin}:42`), String(currentTime));
+    const { loader, iframe } = await assertPresenceRecoversOnOpen(fetcher, 2_000_000, () => presenceCount);
 
     // Subsequent feedback:ready does not fire another ping.
     await loader.onMessage?.({
@@ -550,8 +559,6 @@ void test('retries presence after a network error and records storage once a ret
 
 void test('recovers from a synchronous fetch throw during presence and retries cleanly on widget open', async () => {
     let presenceCount = 0;
-    const sharedStorage = createMemoryStorage();
-    const currentTime = 2_500_000;
 
     const fetcher = (url: unknown) => {
         if (String(url).includes('/api/widget-presence/')) {
@@ -564,18 +571,7 @@ void test('recovers from a synchronous fetch throw during presence and retries c
         return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
     };
 
-    const loader = startLoader(fetcher, { sessionStorage: sharedStorage, now: () => currentTime });
-    loader.flushIdle();
-    await flushMicrotasks();
-    assert.equal(presenceCount, 1);
-    assert.equal(sharedStorage.getItem(`margindrop:presence:${applicationOrigin}:42`), null);
-
-    // Opening the widget retries presence after clearing presenceInFlight and records 204.
-    const iframe = loader.open();
-    assert.ok(iframe);
-    await flushMicrotasks();
-    assert.equal(presenceCount, 2);
-    assert.equal(sharedStorage.getItem(`margindrop:presence:${applicationOrigin}:42`), String(currentTime));
+    await assertPresenceRecoversOnOpen(fetcher, 2_500_000, () => presenceCount);
 });
 
 void test('deduplicates concurrent in-flight presence requests from idle, open, and feedback:ready', async () => {
@@ -1335,7 +1331,7 @@ void test('keeps the feedback panel open when a submission fails', async () => {
     assert.equal(button.attributes.get('aria-expanded'), 'true');
 });
 
-void test('rejects unsupported categories without sending a request', async () => {
+function startFeedbackRequestCounter() {
     let requestCount = 0;
     const loader = startLoader(async (url) => {
         if (String(url).includes('/api/feedback/')) {
@@ -1345,6 +1341,15 @@ void test('rejects unsupported categories without sending a request', async () =
     });
     const iframe = loader.open();
     assert.ok(iframe);
+    return {
+        loader,
+        iframe,
+        getRequestCount: () => requestCount,
+    };
+}
+
+void test('rejects unsupported categories without sending a request', async () => {
+    const { loader, iframe, getRequestCount } = startFeedbackRequestCounter();
 
     await loader.onMessage?.({
         source: iframe.contentWindow,
@@ -1352,7 +1357,7 @@ void test('rejects unsupported categories without sending a request', async () =
         data: { type: 'feedback:submit', message: 'Please add dark mode.', category: 'unsupported' },
     });
 
-    assert.equal(requestCount, 0);
+    assert.equal(getRequestCount(), 0);
 });
 
 void test('continues to submit valid messages from older iframes without a category', async () => {
@@ -1383,15 +1388,7 @@ void test('continues to submit valid messages from older iframes without a categ
 });
 
 void test('ignores messages from a different source or origin', async () => {
-    let requestCount = 0;
-    const loader = startLoader(async (url) => {
-        if (String(url).includes('/api/feedback/')) {
-            requestCount += 1;
-        }
-        return { ok: true, json: async () => ({}) };
-    });
-    const iframe = loader.open();
-    assert.ok(iframe);
+    const { loader, iframe, getRequestCount } = startFeedbackRequestCounter();
 
     await loader.onMessage?.({
         source: createElement('iframe').contentWindow,
@@ -1404,19 +1401,11 @@ void test('ignores messages from a different source or origin', async () => {
         data: { type: 'feedback:submit', message: 'Valid message' },
     });
 
-    assert.equal(requestCount, 0);
+    assert.equal(getRequestCount(), 0);
 });
 
 void test('ignores malformed and oversized messages', async () => {
-    let requestCount = 0;
-    const loader = startLoader(async (url) => {
-        if (String(url).includes('/api/feedback/')) {
-            requestCount += 1;
-        }
-        return { ok: true, json: async () => ({}) };
-    });
-    const iframe = loader.open();
-    assert.ok(iframe);
+    const { loader, iframe, getRequestCount } = startFeedbackRequestCounter();
 
     await loader.onMessage?.({
         source: iframe.contentWindow,
@@ -1434,7 +1423,7 @@ void test('ignores malformed and oversized messages', async () => {
         data: { type: 'feedback:submit', message: 'x'.repeat(2001) },
     });
 
-    assert.equal(requestCount, 0);
+    assert.equal(getRequestCount(), 0);
 });
 
 void test('relays the Turnstile proof in the authorized iframe submission', async () => {

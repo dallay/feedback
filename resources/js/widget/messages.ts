@@ -8,7 +8,7 @@ export const reproductionContextLabels = {
     viewport: ['Approximate viewport', 'Tamaño aproximado de la ventana'],
 } as const;
 
-export const widgetMessages = {
+const widgetCategoryMessages = {
     'category.bug': ['Bug', 'Error'],
     'category.feature': ['Feature request', 'Idea o mejora'],
     'category.question': ['Question', 'Pregunta'],
@@ -22,6 +22,9 @@ export const widgetMessages = {
         'Revisa la dirección de correo electrónico e inténtalo de nuevo.',
     ],
     'error.feedbackCategory': ['Choose a valid feedback category.', 'Elige una categoría de comentarios válida.'],
+} as const;
+
+const widgetFormMessages = {
     'widget.title': ['Share feedback', 'Compartir comentarios'],
     'widget.close': ['Close feedback', 'Cerrar comentarios'],
     'widget.description': [
@@ -37,6 +40,9 @@ export const widgetMessages = {
     'widget.messageLabel': ['Message', 'Mensaje'],
     'widget.messagePlaceholder': ['What should we know?', '¿Qué deberíamos saber?'],
     'widget.emailLabel': ['Email (optional)', 'Correo electrónico (opcional)'],
+} as const;
+
+const widgetContextMessages = {
     'widget.emailPlaceholder': ['you@example.com', 'tu@ejemplo.com'],
     'widget.replyConsent': ['I would like a reply by email.', 'Quiero recibir una respuesta por correo electrónico.'],
     'widget.replyConsentDescription': [
@@ -58,6 +64,9 @@ export const widgetMessages = {
     'widget.contextPathOmitted': reproductionContextLabels.pathOmitted,
     'widget.contextAppVersion': reproductionContextLabels.appVersion,
     'widget.contextViewport': reproductionContextLabels.viewport,
+} as const;
+
+const widgetValidationMessages = {
     'widget.replyEmailRequired': [
         'Enter your email address to request a reply.',
         'Escribe tu correo electrónico para solicitar una respuesta.',
@@ -75,6 +84,9 @@ export const widgetMessages = {
         'El correo electrónico no puede superar los 254 caracteres.',
     ],
     'widget.characters': ['characters', 'caracteres'],
+} as const;
+
+const widgetErrorMessages = {
     'widget.requestFailed': [
         'The message could not be submitted. Please try again.',
         'No se pudo enviar el mensaje. Inténtalo de nuevo.',
@@ -107,6 +119,9 @@ export const widgetMessages = {
         'The submission timed out. Please try again.',
         'Se agotó el tiempo de envío. Inténtalo de nuevo.',
     ],
+} as const;
+
+const widgetConfirmationMessages = {
     'widget.success': ['Feedback received.', 'Recibimos tus comentarios.'],
     'widget.confirmationDescription': [
         'Thank you for sharing your feedback. The team will review your message.',
@@ -114,4 +129,13 @@ export const widgetMessages = {
     ],
     'widget.sendAnother': ['Send another message', 'Enviar otro mensaje'],
     'widget.closePanel': ['Close', 'Cerrar'],
+} as const;
+
+export const widgetMessages = {
+    ...widgetCategoryMessages,
+    ...widgetFormMessages,
+    ...widgetContextMessages,
+    ...widgetValidationMessages,
+    ...widgetErrorMessages,
+    ...widgetConfirmationMessages,
 } as const;
