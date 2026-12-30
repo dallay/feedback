@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, shallowRef, type CSSProperties } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch, type CSSProperties } from 'vue';
 import { Head } from '@inertiajs/vue3';
 import { cn } from 'cn';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -14,6 +14,7 @@ import { normalizeLocale, setLocale, t, translateFieldError } from '@/i18n';
 import { createWidgetAppearanceMessage, panelThemeStyles, resolveWidgetAppearance } from '@/widget/appearance';
 import { isFeedbackCategory } from '@/widget/category';
 import { formatScreenshotSize, validateScreenshotFile } from '@/widget/screenshot';
+import { resolveFeedbackResponseErrors } from '@/widget/response-error';
 import { verifyWidgetVisitor } from '@/widget/turnstile';
 import { registerTools, type ToolRegistration, type WebMCPTool } from '@/webmcp/register-tools';
 
@@ -29,9 +30,13 @@ const widgetLocale = normalizeLocale(
 );
 setLocale(widgetLocale, false);
 
+const MAX_MESSAGE_LENGTH = 2000;
+const numberFormatter = new Intl.NumberFormat(widgetLocale, { useGrouping: 'always' });
+
 const resolvedAppearance = computed(() => resolveWidgetAppearance(props.appearance));
+const themeStyles = computed(() => panelThemeStyles(resolvedAppearance.value));
 const panelStyle = computed<CSSProperties>(() => ({
-    ...panelThemeStyles(resolvedAppearance.value),
+    ...themeStyles.value,
     '--feedback-panel-background': resolvedAppearance.value.panel_background_color,
     '--feedback-panel-text': resolvedAppearance.value.panel_text_color,
     '--feedback-panel-accent': resolvedAppearance.value.panel_accent_color,
@@ -43,7 +48,33 @@ const accentStyle: CSSProperties = {
     borderColor: 'var(--feedback-panel-accent)',
 };
 
+const appliedRootTokens = new Set<string>();
+
+function applyRootThemeStyles(styles: Record<string, string | undefined>): void {
+    if (typeof document === 'undefined') {
+        return;
+    }
+
+    const rootStyle = document.documentElement.style;
+    for (const token of appliedRootTokens) {
+        if (!(token in styles) || styles[token] === undefined) {
+            rootStyle.removeProperty(token);
+            appliedRootTokens.delete(token);
+        }
+    }
+
+    for (const [token, value] of Object.entries(styles)) {
+        if (value !== undefined) {
+            rootStyle.setProperty(token, value);
+            appliedRootTokens.add(token);
+        }
+    }
+}
+
+watch(themeStyles, (styles) => applyRootThemeStyles(styles), { immediate: true });
+
 const panelDialog = ref<HTMLDialogElement | null>(null);
+const confirmationStatus = ref<HTMLElement | null>(null);
 const turnstileContainer = ref<HTMLElement | null>(null);
 const parentOrigin = ref<string | null>(null);
 const roomyComposer = ref(false);
@@ -63,25 +94,18 @@ const categoryError = ref('');
 const screenshotError = ref('');
 const requestError = ref('');
 const successMessage = ref('');
+const isSubmitted = ref(false);
 const isSubmitting = ref(false);
+const messageCharacterCount = computed(
+    () =>
+        `${numberFormatter.format(message.value.length)} / ${numberFormatter.format(MAX_MESSAGE_LENGTH)} ${t('widget.characters')}`,
+);
 let responseTimeout: ReturnType<typeof setTimeout> | undefined;
 let reproductionContextTimeout: ReturnType<typeof setTimeout> | undefined;
 let webMcpRegistration: ToolRegistration | undefined;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null;
-}
-
-function hasFieldError(
-    payload: Record<string, unknown>,
-    field: 'message' | 'email' | 'category' | 'screenshot',
-): boolean {
-    if (!isRecord(payload.errors) || !Array.isArray(payload.errors[field])) {
-        return false;
-    }
-
-    const [error] = payload.errors[field];
-    return typeof error === 'string';
 }
 
 function hasControlCharacter(value: string): boolean {
@@ -354,6 +378,7 @@ function fillFeedbackForm(input: unknown): string {
     categoryError.value = '';
     requestError.value = '';
     successMessage.value = '';
+    isSubmitted.value = false;
 
     return 'Form filled. Feedback was not submitted.';
 }
@@ -436,6 +461,16 @@ function updateReproductionContext(data: Record<string, unknown>): void {
     }
 }
 
+function resetToForm(): void {
+    isSubmitted.value = false;
+    successMessage.value = '';
+    messageError.value = '';
+    emailError.value = '';
+    categoryError.value = '';
+    screenshotError.value = '';
+    requestError.value = '';
+}
+
 function handleFeedbackResponse(data: Record<string, unknown>, ok: boolean): void {
     if (responseTimeout) {
         clearTimeout(responseTimeout);
@@ -444,6 +479,7 @@ function handleFeedbackResponse(data: Record<string, unknown>, ok: boolean): voi
     isSubmitting.value = false;
 
     if (ok) {
+        isSubmitted.value = true;
         successMessage.value = t('widget.success');
         messageError.value = '';
         emailError.value = '';
@@ -455,21 +491,18 @@ function handleFeedbackResponse(data: Record<string, unknown>, ok: boolean): voi
         selectedCategory.value = '';
         resetReproductionContext();
         clearScreenshot();
+        void nextTick(() => {
+            confirmationStatus.value?.focus();
+        });
         return;
     }
 
-    messageError.value = hasFieldError(data, 'message') ? translateFieldError('feedbackMessage') : '';
-    emailError.value = hasFieldError(data, 'email') ? translateFieldError('feedbackEmail') : '';
-    categoryError.value = hasFieldError(data, 'category') ? translateFieldError('feedbackCategory') : '';
-    screenshotError.value = hasFieldError(data, 'screenshot') ? translateFieldError('feedbackScreenshot') : '';
-    if (isRecord(data.errors) && Array.isArray(data.errors.turnstile_token)) {
-        requestError.value = t('widget.verificationFailed');
-    } else {
-        requestError.value =
-            messageError.value || emailError.value || categoryError.value || screenshotError.value
-                ? ''
-                : t('widget.requestFailed');
-    }
+    const errors = resolveFeedbackResponseErrors(data, widgetLocale);
+    messageError.value = errors.messageError;
+    emailError.value = errors.emailError;
+    categoryError.value = errors.categoryError;
+    screenshotError.value = errors.screenshotError;
+    requestError.value = errors.requestError;
 }
 
 function toggleReproductionContext(event: Event): void {
@@ -594,6 +627,7 @@ onUnmounted(() => {
     webMcpRegistration?.dispose();
     window.removeEventListener('message', handleParentMessage);
     document.removeEventListener('keydown', handlePanelKeydown);
+    applyRootThemeStyles({});
     if (responseTimeout) {
         clearTimeout(responseTimeout);
     }
@@ -628,6 +662,30 @@ onUnmounted(() => {
                     <output v-if="!parentOrigin" aria-live="polite" class="text-sm text-muted-foreground">
                         {{ t('widget.openAllowed') }}
                     </output>
+                    <section v-else-if="isSubmitted" class="flex flex-col gap-4 py-2">
+                        <div class="flex flex-col gap-1.5">
+                            <output
+                                ref="confirmationStatus"
+                                role="status"
+                                aria-live="polite"
+                                tabindex="-1"
+                                class="text-base font-medium leading-snug focus:outline-none"
+                            >
+                                {{ successMessage }}
+                            </output>
+                            <p class="text-sm text-muted-foreground">
+                                {{ t('widget.confirmationDescription') }}
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <Button type="button" :style="accentStyle" @click="resetToForm">
+                                {{ t('widget.sendAnother') }}
+                            </Button>
+                            <Button type="button" variant="outline" @click="requestPanelClose">
+                                {{ t('widget.closePanel') }}
+                            </Button>
+                        </div>
+                    </section>
                     <form v-else class="flex flex-col gap-5" @submit.prevent="submit" @paste="handleScreenshotPaste">
                         <FieldGroup>
                             <Field :data-invalid="categoryError ? 'true' : undefined">
@@ -640,7 +698,7 @@ onUnmounted(() => {
                                     >
                                         <SelectValue :placeholder="t('widget.categoryPlaceholder')" />
                                     </SelectTrigger>
-                                    <SelectContent>
+                                    <SelectContent :to="panelDialog ?? undefined">
                                         <SelectGroup>
                                             <SelectItem value="bug">{{ t('category.bug') }}</SelectItem>
                                             <SelectItem value="feature">{{ t('category.feature') }}</SelectItem>
@@ -652,7 +710,15 @@ onUnmounted(() => {
                                 <FieldError v-if="categoryError">{{ categoryError }}</FieldError>
                             </Field>
                             <Field :data-invalid="messageError ? 'true' : undefined">
-                                <FieldLabel for="feedback-message">{{ t('widget.messageLabel') }}</FieldLabel>
+                                <div class="flex items-baseline justify-between gap-2">
+                                    <FieldLabel for="feedback-message">{{ t('widget.messageLabel') }}</FieldLabel>
+                                    <span
+                                        id="feedback-message-counter"
+                                        class="text-xs tabular-nums text-muted-foreground"
+                                    >
+                                        {{ messageCharacterCount }}
+                                    </span>
+                                </div>
                                 <Textarea
                                     id="feedback-message"
                                     :class="cn(roomyComposer && 'min-h-[clamp(6rem,22dvh,9rem)]')"
@@ -662,6 +728,7 @@ onUnmounted(() => {
                                     :placeholder="t('widget.messagePlaceholder')"
                                     :model-value="message"
                                     :aria-invalid="Boolean(messageError)"
+                                    aria-describedby="feedback-message-counter"
                                     @update:model-value="message = String($event)"
                                 />
                                 <FieldError v-if="messageError">{{ messageError }}</FieldError>
@@ -827,9 +894,6 @@ onUnmounted(() => {
                             <AlertTitle>{{ t('widget.submitFailed') }}</AlertTitle>
                             <AlertDescription>{{ requestError }}</AlertDescription>
                         </Alert>
-                        <output v-if="successMessage" aria-live="polite" class="text-sm text-muted-foreground">
-                            {{ successMessage }}
-                        </output>
                         <Button
                             type="submit"
                             :disabled="isSubmitting || (includeReproductionContext && !reproductionContext)"

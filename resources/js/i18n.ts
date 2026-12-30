@@ -142,6 +142,15 @@ const pairedMessages = {
     'feedback.duplicateClearSelection': ['Clear selected report', 'Quitar reporte seleccionado'],
     'feedback.linkDuplicate': ['Link report', 'Vincular reporte'],
     'feedback.unlinkDuplicate': ['Unlink', 'Desvincular'],
+    'feedback.statusSaving': ['Saving…', 'Guardando…'],
+    'feedback.statusRateLimited': [
+        'Too many status updates. Wait a moment and try again.',
+        'Demasiados cambios de estado. Espera un momento e inténtalo de nuevo.',
+    ],
+    'feedback.statusUpdateFailed': [
+        'Could not update status. Try again.',
+        'No se pudo actualizar el estado. Inténtalo de nuevo.',
+    ],
     'feedback.duplicateMember': [
         'This report is part of the group for report',
         'Este reporte forma parte del grupo del reporte',
@@ -525,10 +534,22 @@ const en = {
     'widget.messageRequired': 'Enter a message.',
     'widget.messageTooLong': 'Message must be 2,000 characters or fewer.',
     'widget.emailTooLong': 'Email must be 254 characters or fewer.',
+    'widget.characters': 'characters',
     'widget.requestFailed': 'The message could not be submitted. Please try again.',
+    'widget.rateLimited': 'You have reached the limit of 5 submissions per minute. Wait a minute and try again.',
+    'widget.originNotAllowed':
+        'This website is not authorized to send feedback here. Contact the site owner if this keeps happening.',
+    'widget.reproductionContextFailed':
+        'The attached reproduction context could not be accepted. Turn off reproduction context and try again.',
+    'widget.serviceUnavailable':
+        'The feedback service is temporarily unavailable. Your message is still here. Try again in a moment.',
+    'widget.networkError': 'Could not reach the feedback service. Check your connection and try again.',
     'widget.verificationFailed': 'Verification could not be completed. Your message is still here. Try again.',
     'widget.timedOut': 'The submission timed out. Please try again.',
     'widget.success': 'Feedback received.',
+    'widget.confirmationDescription': 'Thank you for sharing your feedback. The team will review your message.',
+    'widget.sendAnother': 'Send another message',
+    'widget.closePanel': 'Close',
 } as const;
 
 export type TranslationKey =
@@ -706,9 +727,22 @@ const es: Record<CatalogKey, string> = {
     'widget.messageRequired': 'Escribe un mensaje.',
     'widget.messageTooLong': 'El mensaje no puede superar los 2.000 caracteres.',
     'widget.emailTooLong': 'El correo electrónico no puede superar los 254 caracteres.',
+    'widget.characters': 'caracteres',
     'widget.requestFailed': 'No se pudo enviar el mensaje. Inténtalo de nuevo.',
+    'widget.rateLimited': 'Alcanzaste el límite de 5 envíos por minuto. Espera un minuto e inténtalo de nuevo.',
+    'widget.originNotAllowed':
+        'Este sitio web no está autorizado para enviar comentarios aquí. Contacta al propietario del sitio si el problema continúa.',
+    'widget.reproductionContextFailed':
+        'No se pudo aceptar el contexto de reproducción adjunto. Desactiva el contexto de reproducción e inténtalo de nuevo.',
+    'widget.serviceUnavailable':
+        'El servicio de comentarios no está disponible temporalmente. Tu mensaje sigue aquí. Inténtalo de nuevo en un momento.',
+    'widget.networkError':
+        'No se pudo conectar con el servicio de comentarios. Revisa tu conexión e inténtalo de nuevo.',
     'widget.timedOut': 'Se agotó el tiempo de envío. Inténtalo de nuevo.',
     'widget.success': 'Recibimos tus comentarios.',
+    'widget.confirmationDescription': 'Gracias por compartir tus comentarios. El equipo revisará tu mensaje.',
+    'widget.sendAnother': 'Enviar otro mensaje',
+    'widget.closePanel': 'Cerrar',
 };
 
 const catalogs: Record<Locale, Record<CatalogKey, string>> = { en, es };

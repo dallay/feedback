@@ -36,6 +36,8 @@ const selectedStatus = ref<FeedbackFilter>(props.selectedStatus);
 const selectedCategory = ref<FeedbackCategoryFilter>(props.selectedCategory);
 const search = ref(props.selectedSearch);
 
+const INBOX_FILTER_PROPS = ['messages', 'pagination', 'selectedStatus', 'selectedCategory', 'selectedSearch'];
+
 function changeRange(days: MetricsDays): void {
     if (days !== props.metrics.days) {
         visitDashboard(days);
@@ -43,10 +45,10 @@ function changeRange(days: MetricsDays): void {
 }
 
 function searchMessages(): void {
-    visitDashboard(props.metrics.days);
+    visitDashboard(props.metrics.days, INBOX_FILTER_PROPS);
 }
 
-function visitDashboard(days: MetricsDays): void {
+function visitDashboard(days: MetricsDays, only?: string[]): void {
     router.get(
         workspacePath('/dashboard'),
         {
@@ -55,7 +57,7 @@ function visitDashboard(days: MetricsDays): void {
             category: selectedCategory.value,
             search: search.value.trim() || undefined,
         },
-        { preserveState: true, preserveScroll: true, replace: true },
+        { preserveState: true, preserveScroll: true, replace: true, ...(only ? { only } : {}) },
     );
 }
 
@@ -65,7 +67,7 @@ function filterMessages(value: unknown): void {
     }
 
     selectedStatus.value = value;
-    visitDashboard(props.metrics.days);
+    visitDashboard(props.metrics.days, INBOX_FILTER_PROPS);
 }
 
 function filterCategory(value: unknown): void {
@@ -74,7 +76,7 @@ function filterCategory(value: unknown): void {
     }
 
     selectedCategory.value = value;
-    visitDashboard(props.metrics.days);
+    visitDashboard(props.metrics.days, INBOX_FILTER_PROPS);
 }
 
 function isFeedbackFilter(value: unknown): value is FeedbackFilter {

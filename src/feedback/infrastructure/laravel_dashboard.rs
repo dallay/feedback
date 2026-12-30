@@ -1,4 +1,6 @@
-use laravel::db::{self, Condition, col};
+use std::collections::HashMap;
+
+use laravel::db::{self, Condition, FromRow, col};
 use laravel::pagination::Paginator;
 
 use crate::feedback::application::load_dashboard::{DashboardReader, InboxCategory, InboxFilters, MetricsRange};
@@ -9,23 +11,56 @@ use super::postgres_workspace;
 
 const INBOX_PAGE_SIZE: u64 = 25;
 
+#[derive(FromRow)]
+struct ProjectNameRow {
+    id: u64,
+    name: String,
+}
+
+pub(crate) struct DashboardInbox {
+    pub(crate) page: Paginator<Feedback>,
+    pub(crate) project_names: HashMap<u64, String>,
+}
+
+#[derive(Clone, Copy)]
 pub(crate) struct LaravelDashboard {
     pub(crate) workspace_id: u64,
 }
 
+impl LaravelDashboard {
+    fn workspace_projects(&self) -> laravel::db::Builder {
+        // Explicit project scope also protects SQLite, where workspace RLS is not available,
+        // and preserves authorized legacy feedback rows whose nullable workspace_id label is absent.
+        db::table("projects")
+            .select(["id"])
+            .filter(col("workspace_id").eq(self.workspace_id))
+    }
+}
+
 impl DashboardReader for LaravelDashboard {
-    type Snapshot = (Paginator<Feedback>, DashboardMetrics);
+    type Inbox = DashboardInbox;
+    type Metrics = DashboardMetrics;
     type Error = laravel::Error;
 
-    async fn read(&self, filters: &InboxFilters<'_>, range: MetricsRange) -> laravel::Result<Self::Snapshot> {
+    async fn read_inbox(&self, filters: &InboxFilters<'_>) -> laravel::Result<Self::Inbox> {
         postgres_workspace::transaction(self.workspace_id, async || {
-            // Explicit project scope also protects SQLite, where workspace RLS is not available.
-            let projects = db::table("projects")
-                .select(["id"])
-                .filter(col("workspace_id").eq(self.workspace_id));
-            let metrics = dashboard_metrics::load(projects.clone(), range).await?;
-            let page = inbox_page(Feedback::project_id.is_in(projects), filters).await?;
-            Ok((page, metrics))
+            let page = inbox_page(Feedback::project_id.is_in(self.workspace_projects()), filters).await?;
+            let project_names = db::table("projects")
+                .select(["id", "name"])
+                .filter(col("workspace_id").eq(self.workspace_id))
+                .get::<ProjectNameRow>()
+                .await?
+                .into_iter()
+                .map(|row| (row.id, row.name))
+                .collect();
+            Ok(DashboardInbox { page, project_names })
+        })
+        .await
+    }
+
+    async fn read_metrics(&self, range: MetricsRange) -> laravel::Result<Self::Metrics> {
+        postgres_workspace::transaction(self.workspace_id, async || {
+            dashboard_metrics::load(self.workspace_projects(), range).await
         })
         .await
     }
