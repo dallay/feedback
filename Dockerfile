@@ -15,10 +15,17 @@ RUN pnpm run build
 
 FROM rust:1.100-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS rust-build
 
+ARG TARGETARCH
+
 WORKDIR /app
 
 COPY . .
-RUN cargo build --release --locked
+RUN --mount=type=cache,id=cargo-registry-${TARGETARCH},target=/usr/local/cargo/registry \
+    --mount=type=cache,id=cargo-git-${TARGETARCH},target=/usr/local/cargo/git \
+    --mount=type=cache,id=cargo-target-${TARGETARCH},target=/app/target \
+    cargo build --release --locked \
+    && mkdir -p /out \
+    && cp /app/target/release/feedback /out/feedback
 
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS runtime
 
@@ -37,7 +44,7 @@ RUN rm -f /etc/apt/sources.list.d/debian.sources \
 
 WORKDIR /app
 
-COPY --from=rust-build /app/target/release/feedback /usr/local/bin/feedback
+COPY --from=rust-build /out/feedback /usr/local/bin/feedback
 COPY --from=rust-build /app/public ./public
 COPY --from=rust-build /app/resources/views ./resources/views
 COPY --from=frontend-build /app/public/build ./public/build
