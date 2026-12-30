@@ -131,15 +131,20 @@ Before merging the production Compose change:
 
 ## Collaboration invitation pilot
 
-Enable `WORKSPACE_INVITATIONS_ENABLED` on the web and queue worker together,
-with the same application image and the database queue. Keep Resend credentials
-and egress worker-only. The feature exposes invitation management to workspace
-owners and accepts only token-bound enrollment. It does not open public
-registration or provision a workspace for the recipient.
+Production Compose (`deploy/production/docker-compose.yml`) enables
+`WORKSPACE_INVITATIONS_ENABLED: 'true'` on both `web` and `worker`, using the
+same application image and the database queue. Keep Resend credentials and
+egress worker-only. The feature exposes invitation management to workspace
+owners and accepts only token-bound enrollment. Public registration remains
+closed; when an invitation creates a new account, enrollment atomically
+provisions one private personal workspace alongside the invited team
+membership (see [personal workspace onboarding](../../docs/personal-workspace.md)).
 
-Before enabling, check the invitation migrations and confirm there are no
-unexpected pending invitation jobs. Prefer the worker-first rollout, then
-confirm both web replicas, the worker, `/up` and `/invitations/accept`. Use a
-separately approved test recipient to verify delivery and acceptance before
-inviting pilot participants. To suspend the pilot, disable the flag on both
-services and roll the worker; do not change the image or database volume.
+Before any invitation rollout or re-enablement, check the invitation
+migrations and confirm there are no unexpected pending invitation jobs. Prefer
+the worker-first rollout, then confirm both web replicas, the worker, `/up`
+and `/invitations/accept`. Use a separately approved test recipient to verify
+delivery and acceptance before inviting new pilot participants. To suspend
+invitations, set `WORKSPACE_INVITATIONS_ENABLED: 'false'` on both `web` and
+`worker`, update this runbook, and roll the worker; do not change the image or
+database volume.

@@ -2,7 +2,7 @@
 
 See [workspace membership, closure and retention](workspace-lifecycle.md) for active ownership and deletion rules.
 
-Status: implementation in phases. Initial onboarding is invitation-only, with no public signup.
+Status: workspace tenancy and invitation-only onboarding (including automatic personal workspace provisioning; see [personal workspace onboarding](personal-workspace.md)) are active in production (`deploy/production/docker-compose.yml` sets `WORKSPACE_INVITATIONS_ENABLED: 'true'` on `web` and `worker`). Public signup remains closed, and database-level controls such as PostgreSQL RLS with restricted production runtime roles remain pending.
 
 ## Decision
 
@@ -394,15 +394,14 @@ users sign in and reopen the same email; email-only links may instead
 create a new member as described above. There is still no public signup
 without an invitation.
 
-Keep the production flag false. The original synchronous delivery in this
-phase is superseded by the worker-only design below. Staging must use a
-restricted sender and disable click tracking so the bearer URL is not rewritten. HTTP tests fake
-mail and verify the link and recipient.
-Playwright uses a debug-only test seed so it checks the real screens and
-the real enrollment transaction without touching a provider. CI attaches
-default-off, owner and mobile recipient screenshots to the invitation
-evidence artifact. A staging smoke with the real provider, production-like
-roles, queue, and rollback is still required before onboarding anyone.
+Historical Phase 4c note: the production flag was initially kept off during
+this phase, and its original synchronous delivery is superseded by the
+worker-only design below. Staging uses a restricted sender and disables click
+tracking so the bearer URL is not rewritten. HTTP tests fake mail and verify
+the link and recipient. Playwright uses a debug-only test seed so it checks
+the real screens and the real enrollment transaction without touching a
+provider. CI attaches default-off, owner and mobile recipient screenshots to
+the invitation evidence artifact.
 
 ## Phase 4d: send from the queue worker
 
@@ -423,12 +422,23 @@ same email again while it is queued dispatches the same invitation ID.
 An explicit new invite after an unconfirmed outcome creates a new link;
 there is no automatic resend.
 
-The invitation flag remains off by default. Keep it off on both web and
-worker during rollout, until both processes run the same release. For the
-pilot, verify the real database worker and least-privilege roles in staging,
-then enable both processes only for a controlled test. To stop the pilot,
-turn the flag off on both processes and restart/drain the worker; an already
-in-flight provider call cannot be cancelled by changing configuration.
+### Current production status
+
+The application default for `WORKSPACE_INVITATIONS_ENABLED` remains `false`,
+while production Compose (`deploy/production/docker-compose.yml`) enables
+`WORKSPACE_INVITATIONS_ENABLED: 'true'` on both `web` and `worker`.
+New-account invitation enrollment atomically provisions one private personal
+workspace alongside the invited team membership (see
+[personal workspace onboarding](personal-workspace.md)); public signup
+remains closed, and PostgreSQL RLS enforcement with restricted production
+runtime roles remains pending.
+
+During any future release rollout or re-enablement, keep `web` and `worker`
+on the same release and flag value. To suspend invitations in production,
+set `WORKSPACE_INVITATIONS_ENABLED: 'false'` on both processes, update this
+status and [the production runbook](../deploy/production/README.md), and
+restart/drain the worker; an already in-flight provider call cannot be
+cancelled by changing configuration.
 
 ## Private beta workspace creation
 
