@@ -143,8 +143,10 @@ impl LifecycleStore for LaravelLifecycle {
                 }
                 Change::Delete => {
                     let objects =
-                        crate::feedback::infrastructure::laravel_feedback_attachments::collect_workspace_objects(id)
-                            .await?;
+                        crate::feedback::infrastructure::laravel_feedback_attachments::enqueue_workspace_objects_in_tx(
+                            id,
+                        )
+                        .await?;
                     remove(id, user).await?;
                     erase(id).await?;
                     return Ok((Ok(Outcome::Left), objects));
@@ -155,8 +157,10 @@ impl LifecycleStore for LaravelLifecycle {
         .await?;
 
         if !objects_to_delete.is_empty() {
-            crate::feedback::infrastructure::laravel_feedback_attachments::delete_workspace_objects(&objects_to_delete)
-                .await;
+            crate::feedback::infrastructure::laravel_feedback_attachments::drain_workspace_deletions(
+                &objects_to_delete,
+            )
+            .await;
         }
 
         Ok(result)
@@ -347,14 +351,17 @@ pub(crate) async fn purge_expired() -> laravel::Result<u64> {
                 return Ok((false, Vec::new()));
             }
             let objects =
-                crate::feedback::infrastructure::laravel_feedback_attachments::collect_workspace_objects(id).await?;
+                crate::feedback::infrastructure::laravel_feedback_attachments::enqueue_workspace_objects_in_tx(id)
+                    .await?;
             erase(id).await?;
             Ok((true, objects))
         })
         .await?;
         if deleted && !objects_to_delete.is_empty() {
-            crate::feedback::infrastructure::laravel_feedback_attachments::delete_workspace_objects(&objects_to_delete)
-                .await;
+            crate::feedback::infrastructure::laravel_feedback_attachments::drain_workspace_deletions(
+                &objects_to_delete,
+            )
+            .await;
         }
         count += u64::from(deleted);
     }

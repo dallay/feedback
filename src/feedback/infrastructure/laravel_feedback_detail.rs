@@ -25,6 +25,8 @@ pub(crate) struct FeedbackAttachmentSummary {
     id: u64,
     mime_type: String,
     byte_size: i64,
+    width: i32,
+    height: i32,
     created_at: Timestamp,
 }
 
@@ -98,11 +100,12 @@ impl FeedbackDetailReader for LaravelFeedbackDetail {
                 .get()
                 .await?;
             let attachment = db::table("feedback_attachments")
-                .select(["id", "mime_type", "byte_size", "created_at"])
+                .select(["id", "mime_type", "byte_size", "width", "height", "created_at"])
                 .filter(
                     col("feedback_id").eq(feedback.id)
                         & col("project_id").eq(self.project_id)
-                        & col("workspace_id").eq(self.workspace_id),
+                        & col("workspace_id").eq(self.workspace_id)
+                        & col("deleted_at").is_null(),
                 )
                 .first::<FeedbackAttachmentSummary>()
                 .await?;

@@ -1,6 +1,7 @@
 use laravel::db::{self, values};
 use laravel::model::create;
 use laravel::time::ToSpan;
+use tracing::warn;
 
 use crate::config::attachments as attachment_config;
 use crate::feedback::application::submit_feedback::FeedbackIntakeStore;
@@ -10,11 +11,52 @@ use crate::models::Feedback;
 use crate::services::widget_scope::WidgetScope;
 use crate::webhooks::laravel_adapter::active_project_webhook_id;
 
-use super::{attachment_storage, postgres_workspace};
+use super::{attachment_storage, laravel_feedback_attachments, postgres_workspace};
+
+// Lease window for an in-flight upload before scheduled recovery treats the object as an orphan.
+const UPLOAD_ORPHAN_LEASE_SECONDS: i64 = 10 * 60;
 
 pub(crate) struct LaravelFeedbackIntake<'a> {
     pub(crate) scope: WidgetScope,
     pub(crate) origin: &'a str,
+}
+
+struct PreparedScreenshot {
+    stored: attachment_storage::StoredObject,
+    mime_type: &'static str,
+    byte_size: i64,
+    width: i32,
+    height: i32,
+}
+
+async fn upload_with_durable_lease(
+    scope: &WidgetScope,
+    screenshot: &crate::feedback::domain::attachment::SanitizedScreenshot,
+) -> laravel::Result<PreparedScreenshot> {
+    let stored =
+        attachment_storage::prepare_object_target(scope.workspace_id, scope.project_id, screenshot.format.extension())?;
+    let byte_size = i64::try_from(screenshot.bytes.len()).map_err(|_| laravel::abort(500))?;
+    let width = i32::try_from(screenshot.width).map_err(|_| laravel::abort(500))?;
+    let height = i32::try_from(screenshot.height).map_err(|_| laravel::abort(500))?;
+
+    let lease_until = laravel::now()
+        .timestamp()
+        .checked_add(UPLOAD_ORPHAN_LEASE_SECONDS.seconds())
+        .map_err(|_| laravel::abort(500))?;
+    laravel_feedback_attachments::enqueue_deletion_intent(&stored.disk, &stored.path, lease_until).await?;
+
+    if let Err(error) = attachment_storage::write_object(&stored, screenshot.bytes.clone()).await {
+        let _ = laravel_feedback_attachments::reconcile_deletion_now(&stored.disk, &stored.path).await;
+        return Err(error);
+    }
+
+    Ok(PreparedScreenshot {
+        stored,
+        mime_type: screenshot.format.mime_type(),
+        byte_size,
+        width,
+        height,
+    })
 }
 
 impl FeedbackIntakeStore for LaravelFeedbackIntake<'_> {
@@ -26,16 +68,14 @@ impl FeedbackIntakeStore for LaravelFeedbackIntake<'_> {
         let reply_consent_at = if form.reply_consent { Some(laravel::now()) } else { None };
         let reproduction_context = form.reproduction_context;
         let stored_screenshot = if let Some(screenshot) = form.screenshot.as_ref() {
-            let stored = attachment_storage::put_screenshot(scope.workspace_id, scope.project_id, screenshot).await?;
-            let byte_size = i64::try_from(screenshot.bytes.len()).map_err(|_| laravel::abort(500))?;
-            Some((stored, screenshot.format.mime_type(), byte_size))
+            Some(upload_with_durable_lease(scope, screenshot).await?)
         } else {
             None
         };
 
         let cleanup_target = stored_screenshot
             .as_ref()
-            .map(|(stored, _, _)| (stored.disk.clone(), stored.path.clone()));
+            .map(|prepared| (prepared.stored.disk.clone(), prepared.stored.path.clone()));
 
         let tx_result = postgres_workspace::transaction(scope.workspace_id, async || {
             scope.lock(origin).await?;
@@ -64,7 +104,7 @@ impl FeedbackIntakeStore for LaravelFeedbackIntake<'_> {
             })
             .await?;
 
-            if let Some((stored, mime_type, byte_size)) = stored_screenshot.as_ref() {
+            if let Some(prepared) = stored_screenshot.as_ref() {
                 let now = laravel::now().timestamp();
                 let expires_at = now
                     .checked_add(attachment_config::retention_seconds().seconds())
@@ -74,15 +114,19 @@ impl FeedbackIntakeStore for LaravelFeedbackIntake<'_> {
                         feedback_id: feedback.id,
                         project_id: scope.project_id,
                         workspace_id: scope.workspace_id,
-                        disk: stored.disk.as_str(),
-                        storage_path: stored.path.as_str(),
-                        mime_type: *mime_type,
-                        byte_size: *byte_size,
+                        disk: prepared.stored.disk.as_str(),
+                        storage_path: prepared.stored.path.as_str(),
+                        mime_type: prepared.mime_type,
+                        byte_size: prepared.byte_size,
+                        width: prepared.width,
+                        height: prepared.height,
                         expires_at: expires_at,
+                        deleted_at: None::<laravel::time::Timestamp>,
                         created_at: now,
                         updated_at: now,
                     })
                     .await?;
+                laravel_feedback_attachments::clear_deletion_intent(&prepared.stored.path).await?;
             }
 
             if let Some(project_webhook_id) = active_project_webhook_id(scope.project_id, scope.workspace_id).await? {
@@ -119,8 +163,15 @@ impl FeedbackIntakeStore for LaravelFeedbackIntake<'_> {
         let delivery_job = match tx_result {
             Ok(job) => job,
             Err(error) => {
-                if let Some(target) = cleanup_target {
-                    attachment_storage::delete_best_effort(&[target]).await;
+                if let Some((disk, path)) = cleanup_target
+                    && let Err(cleanup_error) = laravel_feedback_attachments::reconcile_deletion_now(&disk, &path).await
+                {
+                    warn!(
+                        disk = %disk,
+                        path = %path,
+                        error = %cleanup_error,
+                        "failed to clean up screenshot after DB rollback; retained in attachment_deletions for retry"
+                    );
                 }
                 return Err(error);
             }

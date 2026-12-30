@@ -6,6 +6,10 @@ use laravel::routing::Params;
 use laravel::validation::ValidRequest;
 use serde_json::json;
 use sha2::{Digest, Sha256};
+use tokio::sync::Semaphore;
+
+const MAX_CONCURRENT_IMAGE_DECODES: usize = 4;
+static IMAGE_DECODE_SEMAPHORE: Semaphore = Semaphore::const_new(MAX_CONCURRENT_IMAGE_DECODES);
 
 use crate::feedback::application::submit_feedback::{SubmitFeedbackError, submit_feedback};
 use crate::feedback::application::widget_configuration::{load_widget, record_widget_presence};
@@ -184,8 +188,15 @@ pub async fn submit(Params(project_id): Params<u64>, input: ValidRequest<SubmitF
                 laravel::validation::invalid!(screenshot => "Screenshots must be 5 MiB or smaller.");
             }
             let bytes = file.bytes().await.map_err(|_| laravel::abort(500))?;
-            match SanitizedScreenshot::validate_and_strip(&bytes, file.client_content_type(), Some(file.client_name()))
-            {
+            let client_mime = file.client_content_type().map(str::to_owned);
+            let client_name = file.client_name().to_owned();
+            let _decode_permit = IMAGE_DECODE_SEMAPHORE.try_acquire().map_err(|_| laravel::abort(503))?;
+            let sanitized = tokio::task::spawn_blocking(move || {
+                SanitizedScreenshot::validate_and_strip(&bytes, client_mime.as_deref(), Some(client_name.as_str()))
+            })
+            .await
+            .map_err(|_| laravel::abort(500))?;
+            match sanitized {
                 Ok(sanitized) => Some(sanitized),
                 Err(AttachmentError::TooLarge) => {
                     laravel::validation::invalid!(screenshot => "Screenshots must be 5 MiB or smaller.");

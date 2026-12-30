@@ -11,6 +11,9 @@ GRANT SELECT ON public.projects, public.project_origins, public.feedbacks,
     TO feedback_private_http_test;
 GRANT INSERT ON public.feedback_notes TO feedback_private_http_test;
 GRANT USAGE ON SEQUENCE public.feedback_notes_id_seq TO feedback_private_http_test;
+GRANT UPDATE (deleted_at, updated_at), DELETE ON public.feedback_attachments TO feedback_private_http_test;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.attachment_deletions TO feedback_private_http_test;
+GRANT USAGE ON SEQUENCE public.attachment_deletions_id_seq TO feedback_private_http_test;
 
 DO
 $policies$

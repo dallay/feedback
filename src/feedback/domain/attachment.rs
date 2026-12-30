@@ -1,11 +1,16 @@
+use std::io::Cursor;
 use std::path::Path;
 
+use image::codecs::jpeg::JpegEncoder;
+use image::{DynamicImage, ImageFormat, ImageReader, Limits};
+
 pub const MAX_SCREENSHOT_BYTES: usize = 5 * 1024 * 1024;
-const MAX_IMAGE_DIMENSION: u32 = 16_384;
+pub const MAX_IMAGE_DIMENSION: u32 = 8_192;
+pub const MAX_TOTAL_PIXELS: u64 = 16_777_216;
+pub const MAX_DECODE_ALLOC_BYTES: u64 = 64 * 1024 * 1024;
+const JPEG_REENCODE_QUALITY: u8 = 85;
 
 const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
-const JPEG_SOI: [u8; 2] = [0xFF, 0xD8];
-const JPEG_EOI: [u8; 2] = [0xFF, 0xD9];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AllowedImageFormat {
@@ -30,6 +35,14 @@ impl AllowedImageFormat {
             Self::Png => "png",
             Self::Jpeg => "jpg",
             Self::Webp => "webp",
+        }
+    }
+
+    const fn image_format(self) -> ImageFormat {
+        match self {
+            Self::Png => ImageFormat::Png,
+            Self::Jpeg => ImageFormat::Jpeg,
+            Self::Webp => ImageFormat::WebP,
         }
     }
 
@@ -62,12 +75,15 @@ pub enum AttachmentError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SanitizedScreenshot {
     pub format: AllowedImageFormat,
+    pub width: u32,
+    pub height: u32,
     pub bytes: Vec<u8>,
 }
 
 impl SanitizedScreenshot {
-    /// Validate size, declared MIME type, filename extension, magic bytes, and container structure,
-    /// then strip EXIF/XMP/comment metadata before persistence.
+    /// Validate size, declared MIME type, filename extension, magic bytes, and pre-decode
+    /// dimension/pixel/allocation limits, then decode and re-encode pixels cleanly so all
+    /// EXIF/XMP/IPTC/comment metadata is stripped, and verify the re-encoded output.
     pub fn validate_and_strip(
         bytes: &[u8],
         client_mime: Option<&str>,
@@ -81,36 +97,137 @@ impl SanitizedScreenshot {
         }
 
         let format = sniff_format(bytes).ok_or(AttachmentError::UnsupportedType)?;
+        verify_client_metadata(format, client_mime, client_filename)?;
 
-        if let Some(mime) = client_mime
-            && !format.matches_client_mime(mime)
-        {
-            return Err(AttachmentError::SpoofedType);
-        }
-
-        if let Some(filename) = client_filename
-            && let Some(ext) = Path::new(filename).extension().and_then(std::ffi::OsStr::to_str)
-            && !ext.is_empty()
-            && !format.matches_extension(ext)
-        {
-            return Err(AttachmentError::SpoofedType);
-        }
-
-        let stripped = match format {
-            AllowedImageFormat::Png => strip_png_metadata(bytes)?,
-            AllowedImageFormat::Jpeg => strip_jpeg_metadata(bytes)?,
-            AllowedImageFormat::Webp => strip_webp_metadata(bytes)?,
-        };
-
-        if stripped.is_empty() || stripped.len() > MAX_SCREENSHOT_BYTES {
-            return Err(AttachmentError::InvalidImage);
-        }
+        let limits = decoder_limits();
+        let (width, height) = read_and_validate_dimensions(bytes, format, &limits)?;
+        let decoded = decode_image(bytes, format, &limits, width, height)?;
+        let reencoded = reencode_without_metadata(&decoded, format)?;
+        verify_reencoded_output(&reencoded, format, width, height, &limits)?;
 
         Ok(Self {
             format,
-            bytes: stripped,
+            width,
+            height,
+            bytes: reencoded,
         })
     }
+}
+
+fn verify_client_metadata(
+    format: AllowedImageFormat,
+    client_mime: Option<&str>,
+    client_filename: Option<&str>,
+) -> Result<(), AttachmentError> {
+    if let Some(mime) = client_mime
+        && !format.matches_client_mime(mime)
+    {
+        return Err(AttachmentError::SpoofedType);
+    }
+
+    if let Some(filename) = client_filename
+        && let Some(ext) = Path::new(filename).extension().and_then(std::ffi::OsStr::to_str)
+        && !ext.is_empty()
+        && !format.matches_extension(ext)
+    {
+        return Err(AttachmentError::SpoofedType);
+    }
+
+    Ok(())
+}
+
+fn decoder_limits() -> Limits {
+    let mut limits = Limits::no_limits();
+    limits.max_image_width = Some(MAX_IMAGE_DIMENSION);
+    limits.max_image_height = Some(MAX_IMAGE_DIMENSION);
+    limits.max_alloc = Some(MAX_DECODE_ALLOC_BYTES);
+    limits
+}
+
+fn read_and_validate_dimensions(
+    bytes: &[u8],
+    format: AllowedImageFormat,
+    limits: &Limits,
+) -> Result<(u32, u32), AttachmentError> {
+    let mut reader = ImageReader::with_format(Cursor::new(bytes), format.image_format());
+    reader.limits(limits.clone());
+    let (width, height) = reader.into_dimensions().map_err(|_| AttachmentError::InvalidImage)?;
+
+    if width == 0 || height == 0 || width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION {
+        return Err(AttachmentError::InvalidImage);
+    }
+
+    let total_pixels = u64::from(width).saturating_mul(u64::from(height));
+    if total_pixels > MAX_TOTAL_PIXELS || total_pixels.saturating_mul(4) > MAX_DECODE_ALLOC_BYTES {
+        return Err(AttachmentError::InvalidImage);
+    }
+
+    Ok((width, height))
+}
+
+fn decode_image(
+    bytes: &[u8],
+    format: AllowedImageFormat,
+    limits: &Limits,
+    expected_width: u32,
+    expected_height: u32,
+) -> Result<DynamicImage, AttachmentError> {
+    let mut reader = ImageReader::with_format(Cursor::new(bytes), format.image_format());
+    reader.limits(limits.clone());
+    let decoded = reader.decode().map_err(|_| AttachmentError::InvalidImage)?;
+    if decoded.width() != expected_width || decoded.height() != expected_height {
+        return Err(AttachmentError::InvalidImage);
+    }
+    Ok(decoded)
+}
+
+fn reencode_without_metadata(image: &DynamicImage, format: AllowedImageFormat) -> Result<Vec<u8>, AttachmentError> {
+    let mut output = Vec::new();
+    match format {
+        AllowedImageFormat::Png => {
+            image
+                .write_to(&mut Cursor::new(&mut output), ImageFormat::Png)
+                .map_err(|_| AttachmentError::InvalidImage)?;
+        }
+        AllowedImageFormat::Jpeg => {
+            let rgb = image.to_rgb8();
+            let mut encoder = JpegEncoder::new_with_quality(&mut output, JPEG_REENCODE_QUALITY);
+            encoder.encode_image(&rgb).map_err(|_| AttachmentError::InvalidImage)?;
+        }
+        AllowedImageFormat::Webp => {
+            image
+                .write_to(&mut Cursor::new(&mut output), ImageFormat::WebP)
+                .map_err(|_| AttachmentError::InvalidImage)?;
+        }
+    }
+
+    if output.is_empty() {
+        return Err(AttachmentError::InvalidImage);
+    }
+    if output.len() > MAX_SCREENSHOT_BYTES {
+        return Err(AttachmentError::TooLarge);
+    }
+
+    Ok(output)
+}
+
+fn verify_reencoded_output(
+    bytes: &[u8],
+    format: AllowedImageFormat,
+    expected_width: u32,
+    expected_height: u32,
+    limits: &Limits,
+) -> Result<(), AttachmentError> {
+    if sniff_format(bytes) != Some(format) {
+        return Err(AttachmentError::InvalidImage);
+    }
+
+    let (width, height) = read_and_validate_dimensions(bytes, format, limits)?;
+    if width != expected_width || height != expected_height {
+        return Err(AttachmentError::InvalidImage);
+    }
+
+    Ok(())
 }
 
 fn sniff_format(bytes: &[u8]) -> Option<AllowedImageFormat> {
@@ -126,434 +243,184 @@ fn sniff_format(bytes: &[u8]) -> Option<AllowedImageFormat> {
     None
 }
 
-fn read_u32_be(bytes: &[u8]) -> Option<u32> {
-    let array: [u8; 4] = bytes.try_into().ok()?;
-    Some(u32::from_be_bytes(array))
-}
-
-fn read_u32_le(bytes: &[u8]) -> Option<u32> {
-    let array: [u8; 4] = bytes.try_into().ok()?;
-    Some(u32::from_le_bytes(array))
-}
-
-fn read_u16_be(bytes: &[u8]) -> Option<u16> {
-    let array: [u8; 2] = bytes.try_into().ok()?;
-    Some(u16::from_be_bytes(array))
-}
-
-fn strip_png_metadata(bytes: &[u8]) -> Result<Vec<u8>, AttachmentError> {
-    if !bytes.starts_with(&PNG_SIGNATURE) {
-        return Err(AttachmentError::InvalidImage);
-    }
-
-    let mut output = Vec::with_capacity(bytes.len());
-    output.extend_from_slice(&PNG_SIGNATURE);
-
-    let mut cursor = PNG_SIGNATURE.len();
-    let mut saw_ihdr = false;
-    let mut saw_idat = false;
-    let mut saw_iend = false;
-
-    while cursor < bytes.len() {
-        let header_end = cursor.checked_add(8).ok_or(AttachmentError::InvalidImage)?;
-        let header = bytes.get(cursor..header_end).ok_or(AttachmentError::InvalidImage)?;
-        let length = read_u32_be(&header[0..4]).ok_or(AttachmentError::InvalidImage)? as usize;
-        let chunk_type = &header[4..8];
-
-        let data_start = header_end;
-        let data_end = data_start.checked_add(length).ok_or(AttachmentError::InvalidImage)?;
-        let chunk_end = data_end.checked_add(4).ok_or(AttachmentError::InvalidImage)?;
-        let full_chunk = bytes.get(cursor..chunk_end).ok_or(AttachmentError::InvalidImage)?;
-        let data = bytes.get(data_start..data_end).ok_or(AttachmentError::InvalidImage)?;
-
-        if !saw_ihdr {
-            if chunk_type != b"IHDR" || length != 13 {
-                return Err(AttachmentError::InvalidImage);
-            }
-            let width = read_u32_be(&data[0..4]).ok_or(AttachmentError::InvalidImage)?;
-            let height = read_u32_be(&data[4..8]).ok_or(AttachmentError::InvalidImage)?;
-            if width == 0 || height == 0 || width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION {
-                return Err(AttachmentError::InvalidImage);
-            }
-            saw_ihdr = true;
-        }
-
-        if chunk_type == b"IDAT" {
-            saw_idat = true;
-        }
-
-        let is_metadata = matches!(chunk_type, b"eXIf" | b"tEXt" | b"zTXt" | b"iTXt" | b"tIME");
-        if !is_metadata {
-            output.extend_from_slice(full_chunk);
-        }
-
-        cursor = chunk_end;
-
-        if chunk_type == b"IEND" {
-            if length != 0 {
-                return Err(AttachmentError::InvalidImage);
-            }
-            saw_iend = true;
-            break;
-        }
-    }
-
-    if !saw_ihdr || !saw_idat || !saw_iend {
-        return Err(AttachmentError::InvalidImage);
-    }
-
-    Ok(output)
-}
-
-fn is_jpeg_sof_marker(marker: u8) -> bool {
-    matches!(
-        marker,
-        0xC0 | 0xC1 | 0xC2 | 0xC3 | 0xC5 | 0xC6 | 0xC7 | 0xC9 | 0xCA | 0xCB | 0xCD | 0xCE | 0xCF
-    )
-}
-
-fn read_jpeg_marker(bytes: &[u8], cursor: &mut usize) -> Result<u8, AttachmentError> {
-    if bytes.get(*cursor) != Some(&0xFF) {
-        return Err(AttachmentError::InvalidImage);
-    }
-    while bytes.get(*cursor) == Some(&0xFF) {
-        *cursor += 1;
-    }
-    let marker = *bytes.get(*cursor).ok_or(AttachmentError::InvalidImage)?;
-    *cursor += 1;
-    Ok(marker)
-}
-
-fn validate_jpeg_sof_dimensions(segment_body: &[u8]) -> Result<(), AttachmentError> {
-    if segment_body.len() < 7 {
-        return Err(AttachmentError::InvalidImage);
-    }
-    let height = u32::from(read_u16_be(&segment_body[3..5]).ok_or(AttachmentError::InvalidImage)?);
-    let width = u32::from(read_u16_be(&segment_body[5..7]).ok_or(AttachmentError::InvalidImage)?);
-    if width == 0 || height == 0 || width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION {
-        return Err(AttachmentError::InvalidImage);
-    }
-    Ok(())
-}
-
-fn advance_jpeg_entropy_scan(bytes: &[u8], mut cursor: usize) -> Result<usize, AttachmentError> {
-    while cursor < bytes.len() {
-        if bytes[cursor] != 0xFF {
-            cursor += 1;
-            continue;
-        }
-        let next = *bytes.get(cursor + 1).ok_or(AttachmentError::InvalidImage)?;
-        if next == 0x00 || (0xD0..=0xD7).contains(&next) {
-            cursor += 2;
-        } else if next == 0xFF {
-            cursor += 1;
-        } else {
-            break;
-        }
-    }
-    Ok(cursor)
-}
-
-fn strip_jpeg_metadata(bytes: &[u8]) -> Result<Vec<u8>, AttachmentError> {
-    if bytes.len() < 4 || bytes[0..2] != JPEG_SOI {
-        return Err(AttachmentError::InvalidImage);
-    }
-
-    let mut output = Vec::with_capacity(bytes.len());
-    output.extend_from_slice(&JPEG_SOI);
-
-    let mut cursor = 2usize;
-    let mut saw_sof = false;
-    let mut saw_sos = false;
-
-    while cursor < bytes.len() {
-        let marker = read_jpeg_marker(bytes, &mut cursor)?;
-
-        if marker == 0xD9 {
-            output.extend_from_slice(&JPEG_EOI);
-            break;
-        }
-
-        // Standalone markers without length payload.
-        if marker == 0x01 || (0xD0..=0xD7).contains(&marker) {
-            output.push(0xFF);
-            output.push(marker);
-            continue;
-        }
-
-        let len_end = cursor.checked_add(2).ok_or(AttachmentError::InvalidImage)?;
-        let len_bytes = bytes.get(cursor..len_end).ok_or(AttachmentError::InvalidImage)?;
-        let segment_len = usize::from(read_u16_be(len_bytes).ok_or(AttachmentError::InvalidImage)?);
-        if segment_len < 2 {
-            return Err(AttachmentError::InvalidImage);
-        }
-
-        let seg_end = cursor.checked_add(segment_len).ok_or(AttachmentError::InvalidImage)?;
-        let segment_body = bytes.get(cursor..seg_end).ok_or(AttachmentError::InvalidImage)?;
-
-        if is_jpeg_sof_marker(marker) {
-            validate_jpeg_sof_dimensions(segment_body)?;
-            saw_sof = true;
-        }
-
-        // Strip APP1 (EXIF/XMP), APP13 (IPTC/Photoshop), and COM (comments).
-        if !matches!(marker, 0xE1 | 0xED | 0xFE) {
-            output.push(0xFF);
-            output.push(marker);
-            output.extend_from_slice(segment_body);
-        }
-
-        cursor = seg_end;
-
-        if marker == 0xDA {
-            saw_sos = true;
-            let scan_start = cursor;
-            cursor = advance_jpeg_entropy_scan(bytes, cursor)?;
-            output.extend_from_slice(bytes.get(scan_start..cursor).ok_or(AttachmentError::InvalidImage)?);
-        }
-    }
-
-    if !saw_sof || !saw_sos {
-        return Err(AttachmentError::InvalidImage);
-    }
-
-    if !output.ends_with(&JPEG_EOI) {
-        output.extend_from_slice(&JPEG_EOI);
-    }
-
-    Ok(output)
-}
-
-fn strip_webp_metadata(bytes: &[u8]) -> Result<Vec<u8>, AttachmentError> {
-    if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WEBP" {
-        return Err(AttachmentError::InvalidImage);
-    }
-
-    let declared_size = read_u32_le(&bytes[4..8]).ok_or(AttachmentError::InvalidImage)? as usize;
-    let expected_total = declared_size.checked_add(8).ok_or(AttachmentError::InvalidImage)?;
-    if expected_total > bytes.len() || expected_total < 20 {
-        return Err(AttachmentError::InvalidImage);
-    }
-
-    let mut payload = Vec::with_capacity(expected_total);
-    let mut cursor = 12usize;
-    let mut saw_image_chunk = false;
-
-    while cursor < expected_total {
-        let header_end = cursor.checked_add(8).ok_or(AttachmentError::InvalidImage)?;
-        let header = bytes.get(cursor..header_end).ok_or(AttachmentError::InvalidImage)?;
-        let fourcc = &header[0..4];
-        let chunk_size = read_u32_le(&header[4..8]).ok_or(AttachmentError::InvalidImage)? as usize;
-        let data_end = header_end
-            .checked_add(chunk_size)
-            .ok_or(AttachmentError::InvalidImage)?;
-        let padded_end = data_end
-            .checked_add(chunk_size & 1)
-            .ok_or(AttachmentError::InvalidImage)?;
-        if padded_end > expected_total {
-            return Err(AttachmentError::InvalidImage);
-        }
-
-        let chunk_data = bytes.get(header_end..data_end).ok_or(AttachmentError::InvalidImage)?;
-
-        if matches!(fourcc, b"VP8 " | b"VP8L" | b"ANMF") {
-            saw_image_chunk = true;
-        }
-
-        // Strip EXIF and XMP metadata chunks.
-        if matches!(fourcc, b"EXIF" | b"XMP ") {
-            cursor = padded_end;
-            continue;
-        }
-
-        payload.extend_from_slice(fourcc);
-        payload.extend_from_slice(&header[4..8]);
-        if fourcc == b"VP8X" {
-            if chunk_data.len() != 10 {
-                return Err(AttachmentError::InvalidImage);
-            }
-            let mut vp8x = [0u8; 10];
-            vp8x.copy_from_slice(chunk_data);
-            // Clear EXIF (bit 3 = 0x08) and XMP (bit 2 = 0x04) feature flags.
-            vp8x[0] &= !(0x08 | 0x04);
-            payload.extend_from_slice(&vp8x);
-        } else {
-            payload.extend_from_slice(chunk_data);
-        }
-
-        if chunk_size & 1 == 1 {
-            payload.push(0);
-        }
-
-        cursor = padded_end;
-    }
-
-    if !saw_image_chunk {
-        return Err(AttachmentError::InvalidImage);
-    }
-
-    let riff_size = u32::try_from(4usize.checked_add(payload.len()).ok_or(AttachmentError::InvalidImage)?)
-        .map_err(|_| AttachmentError::InvalidImage)?;
-
-    let mut output = Vec::with_capacity(12 + payload.len());
-    output.extend_from_slice(b"RIFF");
-    output.extend_from_slice(&riff_size.to_le_bytes());
-    output.extend_from_slice(b"WEBP");
-    output.extend_from_slice(&payload);
-    Ok(output)
-}
-
 #[cfg(test)]
 mod tests {
+    use std::io::Cursor;
+
+    use image::{ImageBuffer, ImageFormat, Rgba};
+
     use super::*;
 
+    fn crc32(chunk_type: &[u8; 4], data: &[u8]) -> u32 {
+        let mut crc: u32 = 0xFFFF_FFFF;
+        for &byte in chunk_type.iter().chain(data.iter()) {
+            crc ^= u32::from(byte);
+            for _ in 0..8 {
+                if crc & 1 != 0 {
+                    crc = (crc >> 1) ^ 0xEDB8_8320;
+                } else {
+                    crc >>= 1;
+                }
+            }
+        }
+        !crc
+    }
+
     fn png_chunk(chunk_type: &[u8; 4], data: &[u8]) -> Vec<u8> {
-        let mut out = Vec::new();
-        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        let mut out = Vec::with_capacity(12 + data.len());
+        let len = u32::try_from(data.len()).unwrap_or(0);
+        out.extend_from_slice(&len.to_be_bytes());
         out.extend_from_slice(chunk_type);
         out.extend_from_slice(data);
-        out.extend_from_slice(&[0u8; 4]);
+        out.extend_from_slice(&crc32(chunk_type, data).to_be_bytes());
         out
     }
 
-    fn sample_png_with_exif() -> Vec<u8> {
-        let mut bytes = PNG_SIGNATURE.to_vec();
-        // 1x1 RGB PNG IHDR
-        let mut ihdr = [0u8; 13];
-        ihdr[0..4].copy_from_slice(&1u32.to_be_bytes());
-        ihdr[4..8].copy_from_slice(&1u32.to_be_bytes());
-        ihdr[8] = 8;
-        ihdr[9] = 2;
-        bytes.extend_from_slice(&png_chunk(b"IHDR", &ihdr));
-        bytes.extend_from_slice(&png_chunk(b"eXIf", b"Exif\0\0GPS_SECRET_LOCATION"));
-        bytes.extend_from_slice(&png_chunk(b"tEXt", b"Comment\0PrivateNote"));
-        bytes.extend_from_slice(&png_chunk(
-            b"IDAT",
-            &[0x78, 0x9C, 0x63, 0x00, 0x00, 0x00, 0x02, 0x00, 0x01],
-        ));
-        bytes.extend_from_slice(&png_chunk(b"IEND", &[]));
-        bytes
+    fn real_png_with_metadata() -> Vec<u8> {
+        let img = ImageBuffer::from_pixel(4, 3, Rgba([12u8, 34, 56, 255]));
+        let mut base = Vec::new();
+        assert!(
+            DynamicImage::ImageRgba8(img)
+                .write_to(&mut Cursor::new(&mut base), ImageFormat::Png)
+                .is_ok()
+        );
+        // Inject valid-CRC tEXt and eXIf chunks right after IHDR (byte offset 8 + 25 = 33).
+        let ihdr_end = 8 + 12 + 13;
+        let mut out = Vec::new();
+        out.extend_from_slice(&base[..ihdr_end]);
+        out.extend_from_slice(&png_chunk(b"tEXt", b"Comment\0GPS=secret-location"));
+        out.extend_from_slice(&png_chunk(b"eXIf", b"Exif\0\0CAMERA-SECRET"));
+        out.extend_from_slice(&base[ihdr_end..]);
+        out
     }
 
-    fn sample_jpeg_with_exif() -> Vec<u8> {
-        let mut bytes = JPEG_SOI.to_vec();
-        // APP1 EXIF segment
-        let exif = b"Exif\0\0CameraGPSData";
-        bytes.extend_from_slice(&[0xFF, 0xE1]);
-        bytes.extend_from_slice(&((exif.len() + 2) as u16).to_be_bytes());
-        bytes.extend_from_slice(exif);
-        // COM segment
-        let comment = b"Secret comment";
-        bytes.extend_from_slice(&[0xFF, 0xFE]);
-        bytes.extend_from_slice(&((comment.len() + 2) as u16).to_be_bytes());
-        bytes.extend_from_slice(comment);
-        // SOF0 (1x1)
-        bytes.extend_from_slice(&[
-            0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01, 0x11, 0x00,
-        ]);
-        // SOS + minimal scan + EOI
-        bytes.extend_from_slice(&[
-            0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00, 0x00, 0xFF, 0xD9,
-        ]);
-        bytes
+    fn real_jpeg_with_exif() -> Vec<u8> {
+        let img = ImageBuffer::from_pixel(4, 3, image::Rgb([100u8, 150, 200]));
+        let mut base = Vec::new();
+        let mut encoder = JpegEncoder::new_with_quality(&mut base, 90);
+        assert!(encoder.encode_image(&img).is_ok());
+
+        let exif_payload = b"Exif\0\0GPS-SECRET-COORDS";
+        let app1_len = u16::try_from(exif_payload.len() + 2).unwrap_or(2);
+        let mut out = Vec::new();
+        out.extend_from_slice(&base[..2]); // SOI
+        out.extend_from_slice(&[0xFF, 0xE1]);
+        out.extend_from_slice(&app1_len.to_be_bytes());
+        out.extend_from_slice(exif_payload);
+        out.extend_from_slice(&base[2..]);
+        out
     }
 
-    fn sample_webp_with_exif() -> Vec<u8> {
-        let mut chunks = Vec::new();
-        // VP8X with EXIF (0x08) and XMP (0x04) bits set
-        chunks.extend_from_slice(b"VP8X");
-        chunks.extend_from_slice(&10u32.to_le_bytes());
-        chunks.extend_from_slice(&[0x0C, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-        // Minimal VP8L chunk
-        chunks.extend_from_slice(b"VP8L");
-        chunks.extend_from_slice(&5u32.to_le_bytes());
-        chunks.extend_from_slice(&[0x2F, 0x00, 0x00, 0x00, 0x00, 0x00]);
-        // EXIF chunk (odd length 9 -> padded to 10)
-        let exif = b"GPS_EXIF!";
-        chunks.extend_from_slice(b"EXIF");
-        chunks.extend_from_slice(&(exif.len() as u32).to_le_bytes());
-        chunks.extend_from_slice(exif);
-        chunks.push(0);
+    fn real_webp_with_exif() -> Vec<u8> {
+        let img = ImageBuffer::from_pixel(4, 3, Rgba([20u8, 40, 60, 255]));
+        let mut base = Vec::new();
+        assert!(
+            DynamicImage::ImageRgba8(img)
+                .write_to(&mut Cursor::new(&mut base), ImageFormat::WebP)
+                .is_ok()
+        );
+        // Wrap the VP8L payload in an extended VP8X container with an EXIF chunk.
+        let vp8l_chunk = &base[12..];
+        let mut body = Vec::new();
+        body.extend_from_slice(b"WEBP");
+        body.extend_from_slice(b"VP8X");
+        body.extend_from_slice(&10u32.to_le_bytes());
+        // Flags: EXIF bit (0x08) | alpha bit (0x10), canvas width-1 = 3, height-1 = 2.
+        body.extend_from_slice(&[0x18, 0, 0, 0, 3, 0, 0, 2, 0, 0]);
+        body.extend_from_slice(vp8l_chunk);
+        if !vp8l_chunk.len().is_multiple_of(2) {
+            body.push(0);
+        }
+        let exif = b"Exif\0\0SECRET-CAMERA-MODEL";
+        body.extend_from_slice(b"EXIF");
+        let exif_len = u32::try_from(exif.len()).unwrap_or(0);
+        body.extend_from_slice(&exif_len.to_le_bytes());
+        body.extend_from_slice(exif);
+        if !exif.len().is_multiple_of(2) {
+            body.push(0);
+        }
 
-        let mut bytes = Vec::new();
-        bytes.extend_from_slice(b"RIFF");
-        bytes.extend_from_slice(&((4 + chunks.len()) as u32).to_le_bytes());
-        bytes.extend_from_slice(b"WEBP");
-        bytes.extend_from_slice(&chunks);
-        bytes
+        let mut out = Vec::new();
+        out.extend_from_slice(b"RIFF");
+        let riff_len = u32::try_from(body.len()).unwrap_or(0);
+        out.extend_from_slice(&riff_len.to_le_bytes());
+        out.extend_from_slice(&body);
+        out
     }
 
     #[test]
-    fn strips_png_exif_and_text_chunks() {
-        let input = sample_png_with_exif();
-        let sanitized = SanitizedScreenshot::validate_and_strip(&input, Some("image/png"), Some("bug.png"));
+    fn reencodes_png_and_strips_metadata_chunks() {
+        let raw = real_png_with_metadata();
+        let sanitized = SanitizedScreenshot::validate_and_strip(&raw, Some("image/png"), Some("bug.png"));
         assert!(sanitized.is_ok());
-        if let Ok(result) = sanitized {
-            assert_eq!(result.format, AllowedImageFormat::Png);
-            assert!(!result.bytes.windows(4).any(|w| w == b"eXIf" || w == b"tEXt"));
-            assert!(!result.bytes.windows(10).any(|w| w == b"GPS_SECRET"));
-            assert!(result.bytes.windows(4).any(|w| w == b"IHDR"));
-            assert!(result.bytes.windows(4).any(|w| w == b"IDAT"));
-            assert!(result.bytes.windows(4).any(|w| w == b"IEND"));
+        if let Ok(sanitized) = sanitized {
+            assert_eq!(sanitized.format, AllowedImageFormat::Png);
+            assert_eq!((sanitized.width, sanitized.height), (4, 3));
+            assert!(!sanitized.bytes.windows(4).any(|w| w == b"tEXt" || w == b"eXIf"));
+            assert!(!sanitized.bytes.windows(6).any(|w| w == b"SECRET"));
         }
     }
 
     #[test]
-    fn strips_jpeg_exif_and_comment_segments() {
-        let input = sample_jpeg_with_exif();
-        let sanitized = SanitizedScreenshot::validate_and_strip(&input, Some("image/jpeg"), Some("bug.jpg"));
+    fn reencodes_jpeg_and_strips_exif() {
+        let raw = real_jpeg_with_exif();
+        let sanitized = SanitizedScreenshot::validate_and_strip(&raw, Some("image/jpeg"), Some("bug.jpg"));
         assert!(sanitized.is_ok());
-        if let Ok(result) = sanitized {
-            assert_eq!(result.format, AllowedImageFormat::Jpeg);
-            assert!(!result.bytes.windows(9).any(|w| w == b"CameraGPS"));
-            assert!(!result.bytes.windows(14).any(|w| w == b"Secret comment"));
-            assert!(result.bytes.starts_with(&JPEG_SOI));
-            assert!(result.bytes.ends_with(&JPEG_EOI));
+        if let Ok(sanitized) = sanitized {
+            assert_eq!(sanitized.format, AllowedImageFormat::Jpeg);
+            assert_eq!((sanitized.width, sanitized.height), (4, 3));
+            assert!(!sanitized.bytes.windows(4).any(|w| w == b"Exif"));
+            assert!(!sanitized.bytes.windows(10).any(|w| w == b"GPS-SECRET"));
         }
     }
 
     #[test]
-    fn strips_webp_exif_chunk_and_clears_vp8x_flags() {
-        let input = sample_webp_with_exif();
-        let sanitized = SanitizedScreenshot::validate_and_strip(&input, Some("image/webp"), Some("bug.webp"));
+    fn reencodes_webp_and_strips_exif() {
+        let raw = real_webp_with_exif();
+        let sanitized = SanitizedScreenshot::validate_and_strip(&raw, Some("image/webp"), Some("bug.webp"));
         assert!(sanitized.is_ok());
-        if let Ok(result) = sanitized {
-            assert_eq!(result.format, AllowedImageFormat::Webp);
-            assert!(!result.bytes.windows(4).any(|w| w == b"EXIF"));
-            assert!(!result.bytes.windows(8).any(|w| w == b"GPS_EXIF"));
-            // VP8X flags byte is at offset 12 (RIFF+size+WEBP) + 8 (VP8X+size) = 20
-            assert_eq!(result.bytes[20] & 0x0C, 0);
-            let declared = read_u32_le(&result.bytes[4..8]);
-            assert_eq!(declared, Some((result.bytes.len() - 8) as u32));
+        if let Ok(sanitized) = sanitized {
+            assert_eq!(sanitized.format, AllowedImageFormat::Webp);
+            assert_eq!((sanitized.width, sanitized.height), (4, 3));
+            assert!(!sanitized.bytes.windows(4).any(|w| w == b"EXIF"));
+            assert!(!sanitized.bytes.windows(6).any(|w| w == b"SECRET"));
         }
     }
 
     #[test]
-    fn rejects_svg_spoofed_extensions_and_oversized_files() {
-        let svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>";
+    fn rejects_svg_spoofed_extension_oversized_and_pixel_bomb() {
         assert_eq!(
-            SanitizedScreenshot::validate_and_strip(svg, Some("image/svg+xml"), Some("xss.svg")),
+            SanitizedScreenshot::validate_and_strip(
+                b"<svg xmlns='http://www.w3.org/2000/svg'></svg>",
+                Some("image/svg+xml"),
+                Some("xss.svg")
+            ),
             Err(AttachmentError::UnsupportedType)
         );
 
-        let png = sample_png_with_exif();
+        let png = real_png_with_metadata();
         assert_eq!(
-            SanitizedScreenshot::validate_and_strip(&png, Some("image/jpeg"), Some("bug.png")),
-            Err(AttachmentError::SpoofedType)
-        );
-        assert_eq!(
-            SanitizedScreenshot::validate_and_strip(&png, Some("image/png"), Some("bug.jpg")),
-            Err(AttachmentError::SpoofedType)
-        );
-        assert_eq!(
-            SanitizedScreenshot::validate_and_strip(&png, Some("image/png"), Some("bug.svg")),
+            SanitizedScreenshot::validate_and_strip(&png, Some("image/png"), Some("spoofed.jpg")),
             Err(AttachmentError::SpoofedType)
         );
 
-        let oversized = vec![0u8; MAX_SCREENSHOT_BYTES + 1];
+        let huge = vec![0u8; MAX_SCREENSHOT_BYTES + 1];
         assert_eq!(
-            SanitizedScreenshot::validate_and_strip(&oversized, Some("image/png"), Some("big.png")),
+            SanitizedScreenshot::validate_and_strip(&huge, Some("image/png"), Some("huge.png")),
             Err(AttachmentError::TooLarge)
+        );
+
+        // PNG header declaring 6000x6000 (36 MP > 16 MP limit) is rejected BEFORE decode.
+        let mut bomb = Vec::from(PNG_SIGNATURE);
+        let mut ihdr = Vec::new();
+        ihdr.extend_from_slice(&6_000u32.to_be_bytes());
+        ihdr.extend_from_slice(&6_000u32.to_be_bytes());
+        ihdr.extend_from_slice(&[8, 2, 0, 0, 0]);
+        bomb.extend_from_slice(&png_chunk(b"IHDR", &ihdr));
+        bomb.extend_from_slice(&png_chunk(b"IEND", &[]));
+        assert_eq!(
+            SanitizedScreenshot::validate_and_strip(&bomb, Some("image/png"), Some("bomb.png")),
+            Err(AttachmentError::InvalidImage)
         );
     }
 }

@@ -6,6 +6,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import TriageDisclosure from '@/components/TriageDisclosure.vue';
 import { triageHref, triageReturn } from '@/lib/triage-navigation';
 import { cn } from '@/lib/utils';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge, type BadgeVariants } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -349,6 +350,14 @@ function deleteScreenshot(): void {
         },
         onError: () => {
             attachmentDeleteError.value = t('feedback.screenshotDeleteFailed');
+        },
+        onHttpException: () => {
+            attachmentDeleteError.value = t('feedback.screenshotDeleteFailed');
+            return false;
+        },
+        onNetworkError: () => {
+            attachmentDeleteError.value = t('feedback.screenshotDeleteFailed');
+            return false;
         },
         onFinish: () => {
             deletingAttachment.value = false;
@@ -778,6 +787,9 @@ onUnmounted(() => {
                                 <CardTitle>{{ t('feedback.screenshotTitle') }}</CardTitle>
                                 <CardDescription v-if="props.attachment">
                                     {{ props.attachment.mime_type }} · {{ formatFileSize(props.attachment.byte_size) }}
+                                    <template v-if="props.attachment.width && props.attachment.height">
+                                        · {{ props.attachment.width }} × {{ props.attachment.height }} px
+                                    </template>
                                 </CardDescription>
                             </div>
                             <Button
@@ -810,9 +822,9 @@ onUnmounted(() => {
                             >
                                 {{ t('feedback.screenshotDeleted') }}
                             </output>
-                            <p v-if="attachmentDeleteError" role="alert" class="text-sm text-destructive">
-                                {{ attachmentDeleteError }}
-                            </p>
+                            <Alert v-if="attachmentDeleteError" variant="destructive">
+                                <AlertDescription>{{ attachmentDeleteError }}</AlertDescription>
+                            </Alert>
                         </CardContent>
                     </Card>
 

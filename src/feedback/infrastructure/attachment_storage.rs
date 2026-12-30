@@ -1,8 +1,7 @@
 use laravel::storage::{self, NotFound};
-use tracing::warn;
 
 use crate::config::attachments;
-use crate::feedback::domain::attachment::{MAX_SCREENSHOT_BYTES, SanitizedScreenshot};
+use crate::feedback::domain::attachment::MAX_SCREENSHOT_BYTES;
 
 #[derive(Debug, Clone)]
 pub(crate) struct StoredObject {
@@ -20,22 +19,24 @@ fn generate_object_key(workspace_id: u64, project_id: u64, extension: &str) -> l
 }
 
 fn open_private_disk(name: &str) -> laravel::Result<storage::Disk> {
-    if name.is_empty() || name.eq_ignore_ascii_case("public") {
-        return Err(laravel::abort(500));
-    }
+    attachments::validate_private_disk_name(name)?;
     storage::disk(name)
 }
 
-pub(crate) async fn put_screenshot(
+pub(crate) fn prepare_object_target(
     workspace_id: u64,
     project_id: u64,
-    screenshot: &SanitizedScreenshot,
+    extension: &str,
 ) -> laravel::Result<StoredObject> {
     let disk_name = attachments::configured_disk()?;
-    let disk = open_private_disk(&disk_name)?;
-    let path = generate_object_key(workspace_id, project_id, screenshot.format.extension())?;
-    disk.put(&path, screenshot.bytes.clone()).await?;
+    let path = generate_object_key(workspace_id, project_id, extension)?;
     Ok(StoredObject { disk: disk_name, path })
+}
+
+pub(crate) async fn write_object(target: &StoredObject, bytes: Vec<u8>) -> laravel::Result<()> {
+    let disk = open_private_disk(&target.disk)?;
+    disk.put(&target.path, bytes).await?;
+    Ok(())
 }
 
 pub(crate) async fn get_bytes(disk_name: &str, path: &str) -> laravel::Result<Option<Vec<u8>>> {
@@ -53,13 +54,5 @@ pub(crate) async fn delete_object(disk_name: &str, path: &str) -> laravel::Resul
         Ok(_) => Ok(()),
         Err(error) if error.is::<NotFound>() => Ok(()),
         Err(error) => Err(error),
-    }
-}
-
-pub(crate) async fn delete_best_effort(objects: &[(String, String)]) {
-    for (disk, path) in objects {
-        if let Err(error) = delete_object(disk, path).await {
-            warn!(disk = %disk, path = %path, error = %error, "failed to delete attachment object from storage");
-        }
     }
 }
