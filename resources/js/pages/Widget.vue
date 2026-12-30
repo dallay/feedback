@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch, type CSSProperties } from 'vue';
-import { Head } from '@inertiajs/vue3';
 import { cn } from 'cn';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -10,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import type { FeedbackCategory, ReproductionContext, WidgetAppearance } from '@/types/feedback';
-import { normalizeLocale, setLocale, t, translateFieldError } from '@/i18n';
+import { normalizeLocale, setLocale, t, translateFieldError } from '@/widget/i18n';
 import { createWidgetAppearanceMessage, panelThemeStyles, resolveWidgetAppearance } from '@/widget/appearance';
 import { isFeedbackCategory } from '@/widget/category';
 import { resolveFeedbackResponseErrors } from '@/widget/response-error';
@@ -592,7 +591,6 @@ onUnmounted(() => {
 </script>
 
 <template>
-    <Head :title="t('widget.title')" />
     <dialog
         ref="panelDialog"
         popover="manual"
