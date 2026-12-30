@@ -39,17 +39,26 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
 
     // Durable object-deletion outbox decoupled from workspace/feedback cascades so
     // upload crashes, DB rollbacks, failed owner deletes, and workspace purges never
-    // orphan private storage objects.
+    // orphan private storage objects. `workspace_id` carries tenant ownership for RLS
+    // without a foreign key cascade so workspace erasure preserves pending deletions.
     tx.schema()
         .create("attachment_deletions", |table| {
             table.id();
+            table.big_integer("workspace_id");
             table.string("disk").length(32);
             table.string("storage_path").length(255);
+            table.string("state").length(24);
+            table.string("claim_token").length(64).nullable();
+            table.timestamp("claimed_until").nullable();
             table.integer("attempts").default(0);
             table.timestamp("next_attempt_at");
             table.timestamps();
             table.unique(["storage_path"]);
             table.index(["next_attempt_at", "id"]);
+            table.check(
+                "attachment_deletions_valid_state",
+                col("state").is_in(["upload_lease", "pending_delete", "claimed"]),
+            );
         })
         .await
 }

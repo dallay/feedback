@@ -1,6 +1,4 @@
-use std::collections::HashMap;
 use std::io::Cursor;
-use std::sync::{Arc, Mutex};
 
 use app::models::{Feedback, Project, ProjectOrigin, User};
 use image::codecs::jpeg::JpegEncoder;
@@ -12,8 +10,6 @@ use laravel::storage;
 use laravel::stream::TryStreamExt as _;
 use laravel::testing::prelude::*;
 use laravel::time::ToSpan;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpListener;
 
 const ALLOWED_ORIGIN: &str = "https://customer.example";
 const MAX_SCREENSHOT_BYTES: usize = 5 * 1024 * 1024;
@@ -491,37 +487,131 @@ async fn owner_delete_storage_failure_returns_503_hides_attachment_and_recovers_
         "/w/att-del-fail/projects/{}/feedback/{feedback_id}/attachment",
         project.id
     );
+    let detail_path = format!("/w/att-del-fail/projects/{}/feedback/{feedback_id}", project.id);
+
+    // First real handler DELETE fails storage removal -> returns 503 and tombstones row.
     app.delete(&attachment_path).acting_as(&owner).await.assert_status(503);
 
-    // Tombstoned attachment is immediately hidden from GET and Feedback/Show while queued for retry.
+    // Tombstoned attachment is immediately hidden from GET, while Feedback/Show truthfully
+    // exposes `pending_deletion: true` after reload so the owner can retry.
     app.get(&attachment_path).acting_as(&owner).await.assert_not_found();
-    app.get(format!(
-        "/w/att-del-fail/projects/{}/feedback/{feedback_id}",
-        project.id
-    ))
-    .acting_as(&owner)
-    .await
-    .assert_ok()
-    .assert_inertia()
-    .component("Feedback/Show")
-    .equals("attachment", serde_json::Value::Null);
-    app.assert_database_has("attachment_deletions", json!({ "storage_path": key }))
+    app.get(&detail_path)
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Feedback/Show")
+        .equals("attachment.pending_deletion", true);
+    app.assert_database_has("attachment_deletions", json!({ "storage_path": key, "attempts": 1 }))
         .await;
     fake_disk.assert_exists(&key).await;
 
-    // Restore disk availability and advance past backoff window; scheduled recovery cleans object + tombstone + outbox.
+    // Second real handler DELETE while storage is STILL failing MUST keep returning 503
+    // (never false success) while preserving object, tombstone, outbox, and parent report.
+    app.delete(&attachment_path).acting_as(&owner).await.assert_status(503);
+    app.assert_database_has("attachment_deletions", json!({ "storage_path": key, "attempts": 2 }))
+        .await;
+    app.assert_database_has("feedback_attachments", json!({ "feedback_id": feedback_id }))
+        .await;
+    fake_disk.assert_exists(&key).await;
+    app.assert_database_has(
+        "feedbacks",
+        json!({ "id": feedback_id, "message": "Storage outage during delete" }),
+    )
+    .await;
+
+    // Restore storage availability: third real handler DELETE resumes the existing tombstone/outbox,
+    // removes real bytes and DB rows, and returns redirect success.
+    db::table("feedback_attachments")
+        .filter(col("feedback_id").eq(feedback_id))
+        .update(values! { disk: "local" })
+        .await?;
     db::table("attachment_deletions")
         .filter(col("storage_path").eq(key.as_str()))
         .update(values! { disk: "local" })
         .await?;
-    app.travel(5.minutes());
 
-    app.command("attachments:purge-expired").await.assert_successful();
+    app.delete(&attachment_path).acting_as(&owner).await.assert_redirect();
 
     fake_disk.assert_missing(&key).await;
     app.assert_database_missing("feedback_attachments", json!({ "feedback_id": feedback_id }))
         .await;
     app.assert_database_missing("attachment_deletions", json!({ "storage_path": key }))
+        .await;
+    app.assert_database_has(
+        "feedbacks",
+        json!({ "id": feedback_id, "message": "Storage outage during delete" }),
+    )
+    .await;
+    app.get(&detail_path)
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Feedback/Show")
+        .equals("attachment", serde_json::Value::Null);
+
+    // Fourth DELETE on already-completed deletion is idempotent and returns redirect success.
+    app.delete(&attachment_path).acting_as(&owner).await.assert_redirect();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn expired_attachment_is_blocked_at_read_boundary_before_purge_runs(app: Application) -> laravel::Result<()> {
+    let fake_disk = storage::fake("local")?;
+    app.freeze_time();
+    let owner = User::factory().create().await?;
+    let (_workspace_id, project) = workspace_project("att-exp-read", &owner).await?;
+
+    app.post(format!("/api/feedback/{}", project.id))
+        .header("origin", ALLOWED_ORIGIN)
+        .attach(
+            "screenshot",
+            Attachment::from_data(sample_png_with_text_metadata(), "expiring.png").mime("image/png"),
+        )
+        .form([("message", "Expiring screenshot report"), ("category", "bug")])
+        .await
+        .assert_created();
+
+    let feedback_id = latest_feedback_id(project.id).await?;
+    let key = attachment_storage_key(feedback_id)
+        .await?
+        .ok_or_else(|| laravel::abort(500))?;
+    let attachment_path = format!(
+        "/w/att-exp-read/projects/{}/feedback/{feedback_id}/attachment",
+        project.id
+    );
+    let detail_path = format!("/w/att-exp-read/projects/{}/feedback/{feedback_id}", project.id);
+
+    // Before expiry: binary is readable and detail projection exposes the attachment.
+    app.get(&attachment_path).acting_as(&owner).await.assert_ok();
+    app.get(&detail_path)
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Feedback/Show")
+        .equals("attachment.pending_deletion", false);
+
+    // Advance synthetic clock past 90-day retention WITHOUT running scheduled purge.
+    app.travel(91.days());
+
+    // Read boundary immediately blocks expired bytes and hides expired metadata from detail view.
+    app.get(&attachment_path).acting_as(&owner).await.assert_not_found();
+    app.get(&detail_path)
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Feedback/Show")
+        .equals("attachment", serde_json::Value::Null);
+    fake_disk.assert_exists(&key).await;
+
+    // Running scheduled purge then removes the expired object and metadata row.
+    app.command("attachments:purge-expired").await.assert_successful();
+    fake_disk.assert_missing(&key).await;
+    app.assert_database_missing("feedback_attachments", json!({ "feedback_id": feedback_id }))
         .await;
 
     Ok(())
@@ -542,8 +632,12 @@ async fn upload_crash_lease_reclaims_orphaned_object_when_db_commit_never_happen
     let lease_until = now.checked_add(10.minutes()).map_err(|_| laravel::abort(500))?;
     db::table("attachment_deletions")
         .insert(values! {
+            workspace_id: 99i64,
             disk: "local",
             storage_path: orphan_key,
+            state: "upload_lease",
+            claim_token: None::<String>,
+            claimed_until: None::<laravel::time::Timestamp>,
             attempts: 0i32,
             next_attempt_at: lease_until,
             created_at: now,
@@ -1005,279 +1099,42 @@ async fn related_duplicate_view_does_not_expose_storage_paths_or_other_attachmen
     Ok(())
 }
 
-#[derive(Default)]
-struct DisposableS3State {
-    objects: HashMap<String, Vec<u8>>,
-    put_acls: Vec<Option<String>>,
-    authenticated_puts: usize,
-    anonymous_denials: usize,
-}
-
-async fn start_disposable_private_s3_server() -> (String, Arc<Mutex<DisposableS3State>>) {
-    let listener = match TcpListener::bind("127.0.0.1:0").await {
-        Ok(listener) => listener,
-        Err(error) => unreachable!("failed to bind disposable S3 listener: {error}"),
-    };
-    let addr = match listener.local_addr() {
-        Ok(addr) => addr,
-        Err(error) => unreachable!("failed to read listener addr: {error}"),
-    };
-    let state = Arc::new(Mutex::new(DisposableS3State::default()));
-    let server_state = Arc::clone(&state);
-
-    tokio::spawn(async move {
-        while let Ok((mut stream, _)) = listener.accept().await {
-            let state = Arc::clone(&server_state);
-            tokio::spawn(async move {
-                let mut raw = Vec::new();
-                let mut buf = [0u8; 4096];
-                let mut header_end = None;
-                let mut content_length = 0usize;
-
-                loop {
-                    let Ok(n) = stream.read(&mut buf).await else {
-                        return;
-                    };
-                    if n == 0 {
-                        break;
-                    }
-                    raw.extend_from_slice(&buf[..n]);
-                    if header_end.is_none()
-                        && let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n")
-                    {
-                        header_end = Some(pos + 4);
-                        let headers_str = String::from_utf8_lossy(&raw[..pos]);
-                        for line in headers_str.lines() {
-                            if let Some((k, v)) = line.split_once(':')
-                                && k.trim().eq_ignore_ascii_case("content-length")
-                            {
-                                content_length = v.trim().parse().unwrap_or(0);
-                            }
-                        }
-                    }
-                    if let Some(end) = header_end
-                        && raw.len() >= end + content_length
-                    {
-                        break;
-                    }
-                }
-
-                let Some(end) = header_end else {
-                    return;
-                };
-                let head = String::from_utf8_lossy(&raw[..end - 4]);
-                let mut lines = head.lines();
-                let Some(request_line) = lines.next() else {
-                    return;
-                };
-                let parts: Vec<&str> = request_line.split_whitespace().collect();
-                if parts.len() < 2 {
-                    return;
-                }
-                let method = parts[0];
-                let path = parts[1].split('?').next().unwrap_or(parts[1]).to_owned();
-
-                let mut auth_header = None::<String>;
-                let mut acl_header = None::<String>;
-                for line in lines {
-                    if let Some((k, v)) = line.split_once(':') {
-                        if k.trim().eq_ignore_ascii_case("authorization") {
-                            auth_header = Some(v.trim().to_owned());
-                        } else if k.trim().eq_ignore_ascii_case("x-amz-acl") {
-                            acl_header = Some(v.trim().to_owned());
-                        }
-                    }
-                }
-
-                let is_sigv4 = auth_header
-                    .as_deref()
-                    .is_some_and(|h| h.starts_with("AWS4-HMAC-SHA256 "));
-                if !is_sigv4 {
-                    if let Ok(mut guard) = state.lock() {
-                        guard.anonymous_denials += 1;
-                    }
-                    let body = b"<Error><Code>AccessDenied</Code><Message>Anonymous access denied</Message></Error>";
-                    let resp = format!(
-                        "HTTP/1.1 403 Forbidden\r\nContent-Type: application/xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                        body.len()
-                    );
-                    let _ = stream.write_all(resp.as_bytes()).await;
-                    let _ = stream.write_all(body).await;
-                    return;
-                }
-
-                let body = raw[end..].to_vec();
-                match method {
-                    "PUT" => {
-                        if let Ok(mut guard) = state.lock() {
-                            guard.authenticated_puts += 1;
-                            guard.put_acls.push(acl_header);
-                            guard.objects.insert(path, body);
-                        }
-                        let resp = "HTTP/1.1 200 OK\r\nETag: \"disposable-etag\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-                        let _ = stream.write_all(resp.as_bytes()).await;
-                    }
-                    "GET" => {
-                        let found = state.lock().ok().and_then(|guard| guard.objects.get(&path).cloned());
-                        if let Some(bytes) = found {
-                            let resp = format!(
-                                "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nETag: \"disposable-etag\"\r\nConnection: close\r\n\r\n",
-                                bytes.len()
-                            );
-                            let _ = stream.write_all(resp.as_bytes()).await;
-                            let _ = stream.write_all(&bytes).await;
-                        } else {
-                            let err_body = b"<Error><Code>NoSuchKey</Code></Error>";
-                            let resp = format!(
-                                "HTTP/1.1 404 Not Found\r\nContent-Type: application/xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                                err_body.len()
-                            );
-                            let _ = stream.write_all(resp.as_bytes()).await;
-                            let _ = stream.write_all(err_body).await;
-                        }
-                    }
-                    "DELETE" => {
-                        if let Ok(mut guard) = state.lock() {
-                            guard.objects.remove(&path);
-                        }
-                        let resp = "HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-                        let _ = stream.write_all(resp.as_bytes()).await;
-                    }
-                    _ => {
-                        let resp = "HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-                        let _ = stream.write_all(resp.as_bytes()).await;
-                    }
-                }
-            });
-        }
-    });
-
-    (format!("http://{addr}"), state)
-}
-
 #[tokio::test]
-async fn disposable_s3_compatible_storage_enforces_private_acl_and_denies_anonymous_access() -> laravel::Result<()> {
-    let (s3_endpoint, s3_state) = start_disposable_private_s3_server().await;
-
-    let app = app::testing::configure()
+async fn unverified_remote_s3_and_unsupported_visibility_fail_closed() -> laravel::Result<()> {
+    // Remote S3 storage fails closed even without AWS_URL and with visibility=private,
+    // because config strings alone cannot verify remote bucket policies/ACLs.
+    let app_s3 = app::testing::configure()
         .with_envs([
             ("FEEDBACK_ATTACHMENTS_DISK", "s3"),
             ("FEEDBACK_ATTACHMENTS_VISIBILITY", "private"),
-            ("AWS_BUCKET", "disposable-private-bucket"),
+            ("AWS_BUCKET", "unverified-remote-bucket"),
             ("AWS_DEFAULT_REGION", "us-east-1"),
-            ("AWS_ENDPOINT", s3_endpoint.as_str()),
-            ("AWS_USE_PATH_STYLE_ENDPOINT", "true"),
             ("AWS_ACCESS_KEY_ID", "test-access-key"),
             ("AWS_SECRET_ACCESS_KEY", "test-secret-key"),
         ])
         .create();
 
-    app.scope(async || {
-        let owner = User::factory().create().await?;
-        let (_workspace_id, project) = workspace_project("att-s3-priv", &owner).await?;
-
-        app.post(format!("/api/feedback/{}", project.id))
-            .header("origin", ALLOWED_ORIGIN)
-            .attach(
-                "screenshot",
-                Attachment::from_data(sample_png_with_text_metadata(), "s3-bug.png").mime("image/png"),
-            )
-            .form([("message", "S3 private screenshot"), ("category", "bug")])
-            .await
-            .assert_created();
-
-        let feedback_id = latest_feedback_id(project.id).await?;
-        let key = attachment_storage_key(feedback_id)
-            .await?
-            .ok_or_else(|| laravel::abort(500))?;
-
-        // 1. Verify S3 PUT used SigV4 and never requested a public ACL.
-        if let Ok(guard) = s3_state.lock() {
-            assert_eq!(guard.authenticated_puts, 1);
-            assert!(
-                guard
-                    .put_acls
-                    .iter()
-                    .all(|acl| acl.is_none() || acl.as_deref() == Some("private")),
-                "S3 upload must never request a public ACL"
-            );
-        }
-
-        // 2. Direct anonymous HTTP GET to the disposable S3 bucket URL must be denied with 403.
-        let direct_url = format!("{s3_endpoint}/disposable-private-bucket/{key}");
-        let anon_response = reqwest::get(&direct_url).await.map_err(|_| laravel::abort(500))?;
-        assert_eq!(anon_response.status(), reqwest::StatusCode::FORBIDDEN);
-        if let Ok(guard) = s3_state.lock() {
-            assert!(guard.anonymous_denials >= 1);
-        }
-
-        // 3. Authenticated workspace owner receives the screenshot through the private app route.
-        let attachment_path = format!(
-            "/w/att-s3-priv/projects/{}/feedback/{feedback_id}/attachment",
-            project.id
-        );
-        app.get(&attachment_path)
-            .acting_as(&owner)
-            .await
-            .assert_ok()
-            .assert_header("content-type", "image/png")
-            .assert_header("cache-control", "private, no-store")
-            .assert_header("x-content-type-options", "nosniff");
-
-        // 4. Owner deletion removes the object from the disposable S3 server.
-        app.delete(&attachment_path).acting_as(&owner).await.assert_redirect();
-        if let Ok(guard) = s3_state.lock() {
-            assert!(guard.objects.is_empty());
-        }
-        app.get(&attachment_path).acting_as(&owner).await.assert_not_found();
-
-        Ok(())
-    })
-    .await
-}
-
-#[tokio::test]
-async fn s3_disk_with_public_url_or_unsupported_visibility_fails_closed() -> laravel::Result<()> {
-    let (s3_endpoint, s3_state) = start_disposable_private_s3_server().await;
-
-    let app_public_url = app::testing::configure()
-        .with_envs([
-            ("FEEDBACK_ATTACHMENTS_DISK", "s3"),
-            ("FEEDBACK_ATTACHMENTS_VISIBILITY", "private"),
-            ("AWS_BUCKET", "disposable-public-bucket"),
-            ("AWS_DEFAULT_REGION", "us-east-1"),
-            ("AWS_ENDPOINT", s3_endpoint.as_str()),
-            ("AWS_USE_PATH_STYLE_ENDPOINT", "true"),
-            ("AWS_URL", "https://cdn.example.test"),
-            ("AWS_ACCESS_KEY_ID", "test-access-key"),
-            ("AWS_SECRET_ACCESS_KEY", "test-secret-key"),
-        ])
-        .create();
-
-    app_public_url
+    app_s3
         .scope(async || {
             let owner = User::factory().create().await?;
-            let (_workspace_id, project) = workspace_project("att-s3-pub-fail", &owner).await?;
+            let (_workspace_id, project) = workspace_project("att-s3-fail-closed", &owner).await?;
 
-            app_public_url
+            app_s3
                 .post(format!("/api/feedback/{}", project.id))
                 .header("origin", ALLOWED_ORIGIN)
                 .attach(
                     "screenshot",
                     Attachment::from_data(sample_png_with_text_metadata(), "fail.png").mime("image/png"),
                 )
-                .form([("message", "Must fail closed"), ("category", "bug")])
+                .form([("message", "Must fail closed on unverified S3"), ("category", "bug")])
                 .await
                 .assert_status(500);
 
             assert_eq!(db::table("feedback_attachments").count().await?, 0);
+            assert_eq!(db::table("attachment_deletions").count().await?, 0);
             Ok::<(), laravel::Error>(())
         })
         .await?;
-
-    if let Ok(guard) = s3_state.lock() {
-        assert_eq!(guard.authenticated_puts, 0);
-    }
 
     let app_bad_vis = app::testing::configure()
         .with_envs([
@@ -1320,7 +1177,27 @@ async fn restricted_public_widget_postgres_role_enforces_attachment_upload_rls(
 
     let fake_disk = storage::fake("local")?;
     let north_owner = User::factory().create().await?;
+    let south_owner = User::factory().create().await?;
     let (_north_ws, north_project) = workspace_project("rls-att-pub", &north_owner).await?;
+    let (south_ws, _south_project) = workspace_project("rls-att-pub-other", &south_owner).await?;
+
+    // Seed an outbox row belonging to another workspace before switching to the restricted role.
+    let now = laravel::now().timestamp();
+    let other_outbox_path = "feedback-attachments/other/1/protected.png";
+    db::table("attachment_deletions")
+        .insert(values! {
+            workspace_id: south_ws,
+            disk: "local",
+            storage_path: other_outbox_path,
+            state: "pending_delete",
+            claim_token: None::<String>,
+            claimed_until: None::<laravel::time::Timestamp>,
+            attempts: 0i32,
+            next_attempt_at: now,
+            created_at: now,
+            updated_at: now,
+        })
+        .await?;
 
     connection
         .query(include_str!("fixtures/public_widget_role.sql"))
@@ -1350,6 +1227,27 @@ async fn restricted_public_widget_postgres_role_enforces_attachment_upload_rls(
         0,
         "unscoped read from feedback_attachments must see 0 rows under RLS"
     );
+    assert_eq!(
+        db::table("attachment_deletions").count().await?,
+        0,
+        "unscoped read from attachment_deletions must see 0 rows under public widget RLS"
+    );
+    assert_eq!(
+        db::table("attachment_deletions")
+            .filter(col("storage_path").eq(other_outbox_path))
+            .delete()
+            .await?,
+        0,
+        "public widget role must not delete another workspace's outbox row"
+    );
+    // Public widget role has no UPDATE grant on attachment_deletions at all.
+    assert!(
+        db::table("attachment_deletions")
+            .filter(col("storage_path").eq(other_outbox_path))
+            .update(values! { attempts: 99i32 })
+            .await
+            .is_err()
+    );
 
     connection.query("RESET ROLE").unprepared().await?;
     let feedback_id = latest_feedback_id(north_project.id).await?;
@@ -1357,7 +1255,11 @@ async fn restricted_public_widget_postgres_role_enforces_attachment_upload_rls(
         .await?
         .ok_or_else(|| laravel::abort(500))?;
     fake_disk.assert_exists(&key).await;
-    assert_eq!(db::table("attachment_deletions").count().await?, 0);
+    // Only the other workspace's protected outbox row remains.
+    app.assert_database_has("attachment_deletions", json!({ "storage_path": other_outbox_path }))
+        .await;
+    app.assert_database_missing("attachment_deletions", json!({ "storage_path": key }))
+        .await;
 
     Ok(())
 }
@@ -1375,7 +1277,7 @@ async fn restricted_private_http_postgres_role_enforces_attachment_tenant_isolat
     let north_owner = User::factory().create().await?;
     let south_owner = User::factory().create().await?;
     let (_north_ws, north_project) = workspace_project("rls-att-north", &north_owner).await?;
-    let (_south_ws, _south_project) = workspace_project("rls-att-south", &south_owner).await?;
+    let (south_ws, _south_project) = workspace_project("rls-att-south", &south_owner).await?;
 
     app.post(format!("/api/feedback/{}", north_project.id))
         .header("origin", ALLOWED_ORIGIN)
@@ -1393,6 +1295,23 @@ async fn restricted_private_http_postgres_role_enforces_attachment_tenant_isolat
         .ok_or_else(|| laravel::abort(500))?;
     fake_disk.assert_exists(&key).await;
 
+    let now = laravel::now().timestamp();
+    let south_outbox_path = "feedback-attachments/south/1/isolated.png";
+    db::table("attachment_deletions")
+        .insert(values! {
+            workspace_id: south_ws,
+            disk: "local",
+            storage_path: south_outbox_path,
+            state: "pending_delete",
+            claim_token: None::<String>,
+            claimed_until: None::<laravel::time::Timestamp>,
+            attempts: 0i32,
+            next_attempt_at: now,
+            created_at: now,
+            updated_at: now,
+        })
+        .await?;
+
     connection
         .query(include_str!("fixtures/private_http_role.sql"))
         .unprepared()
@@ -1409,6 +1328,18 @@ async fn restricted_private_http_postgres_role_enforces_attachment_tenant_isolat
         db::table("feedback_attachments").count().await?,
         0,
         "unscoped read from feedback_attachments must see 0 rows under private HTTP RLS"
+    );
+    assert_eq!(
+        db::table("attachment_deletions").count().await?,
+        0,
+        "unscoped read from attachment_deletions must see 0 rows under private HTTP RLS"
+    );
+    // Private HTTP role cannot UPDATE claim/state columns on attachment_deletions (column-level least privilege).
+    assert!(
+        db::table("attachment_deletions")
+            .update(values! { state: "claimed" })
+            .await
+            .is_err()
     );
 
     let north_attachment_url = format!(
@@ -1450,6 +1381,8 @@ async fn restricted_private_http_postgres_role_enforces_attachment_tenant_isolat
     connection.query("RESET ROLE").unprepared().await?;
     fake_disk.assert_missing(&key).await;
     app.assert_database_missing("feedback_attachments", json!({ "feedback_id": feedback_id }))
+        .await;
+    app.assert_database_has("attachment_deletions", json!({ "storage_path": south_outbox_path }))
         .await;
     app.assert_database_has(
         "feedbacks",

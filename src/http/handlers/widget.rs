@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::sync::{Arc, LazyLock};
 
 use laravel::http::{IntoResponse, Json, NoContent, Request, Response, StatusCode, UploadedFile};
 use laravel::inertia::{self, props};
@@ -9,7 +10,22 @@ use sha2::{Digest, Sha256};
 use tokio::sync::Semaphore;
 
 const MAX_CONCURRENT_IMAGE_DECODES: usize = 4;
-static IMAGE_DECODE_SEMAPHORE: Semaphore = Semaphore::const_new(MAX_CONCURRENT_IMAGE_DECODES);
+static IMAGE_DECODE_SEMAPHORE: LazyLock<Arc<Semaphore>> =
+    LazyLock::new(|| Arc::new(Semaphore::new(MAX_CONCURRENT_IMAGE_DECODES)));
+
+fn spawn_bounded_blocking<T, F>(semaphore: &Arc<Semaphore>, work: F) -> Result<tokio::task::JoinHandle<T>, ()>
+where
+    T: Send + 'static,
+    F: FnOnce() -> T + Send + 'static,
+{
+    let permit = Arc::clone(semaphore).try_acquire_owned().map_err(|_| ())?;
+    Ok(tokio::task::spawn_blocking(move || {
+        // Hold the owned permit for the full lifetime of the blocking decoder so
+        // dropping/cancelling the outer async request future never frees a slot early.
+        let _permit = permit;
+        work()
+    }))
+}
 
 use crate::feedback::application::submit_feedback::{SubmitFeedbackError, submit_feedback};
 use crate::feedback::application::widget_configuration::{load_widget, record_widget_presence};
@@ -190,10 +206,10 @@ pub async fn submit(Params(project_id): Params<u64>, input: ValidRequest<SubmitF
             let bytes = file.bytes().await.map_err(|_| laravel::abort(500))?;
             let client_mime = file.client_content_type().map(str::to_owned);
             let client_name = file.client_name().to_owned();
-            let _decode_permit = IMAGE_DECODE_SEMAPHORE.try_acquire().map_err(|_| laravel::abort(503))?;
-            let sanitized = tokio::task::spawn_blocking(move || {
+            let sanitized = spawn_bounded_blocking(&IMAGE_DECODE_SEMAPHORE, move || {
                 SanitizedScreenshot::validate_and_strip(&bytes, client_mime.as_deref(), Some(client_name.as_str()))
             })
+            .map_err(|()| laravel::abort(503))?
             .await
             .map_err(|_| laravel::abort(500))?;
             match sanitized {
@@ -245,4 +261,83 @@ pub async fn submit(Params(project_id): Params<u64>, input: ValidRequest<SubmitF
 
 pub async fn preflight() -> NoContent {
     NoContent
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Barrier};
+    use std::time::Duration;
+
+    use tokio::sync::Semaphore;
+
+    use super::{MAX_CONCURRENT_IMAGE_DECODES, spawn_bounded_blocking};
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn cancelling_request_future_retains_decode_permit_until_blocking_work_finishes() {
+        let semaphore = Arc::new(Semaphore::new(MAX_CONCURRENT_IMAGE_DECODES));
+        let entered = Arc::new(Barrier::new(MAX_CONCURRENT_IMAGE_DECODES + 1));
+        let release = Arc::new(Barrier::new(MAX_CONCURRENT_IMAGE_DECODES + 1));
+        let active = Arc::new(AtomicUsize::new(0));
+        let peak = Arc::new(AtomicUsize::new(0));
+
+        let mut request_tasks = Vec::with_capacity(MAX_CONCURRENT_IMAGE_DECODES);
+        for _ in 0..MAX_CONCURRENT_IMAGE_DECODES {
+            let sem = Arc::clone(&semaphore);
+            let entered = Arc::clone(&entered);
+            let release = Arc::clone(&release);
+            let active = Arc::clone(&active);
+            let peak = Arc::clone(&peak);
+            request_tasks.push(tokio::spawn(async move {
+                let handle = spawn_bounded_blocking(&sem, move || {
+                    let current = active.fetch_add(1, Ordering::SeqCst) + 1;
+                    peak.fetch_max(current, Ordering::SeqCst);
+                    entered.wait();
+                    release.wait();
+                    active.fetch_sub(1, Ordering::SeqCst);
+                });
+                assert!(handle.is_ok());
+                if let Ok(handle) = handle {
+                    let _ = handle.await;
+                }
+            }));
+        }
+
+        // Wait until all 4 blocking decoders are actively running.
+        let entered_main = Arc::clone(&entered);
+        let _ = tokio::task::spawn_blocking(move || entered_main.wait()).await;
+        assert_eq!(active.load(Ordering::SeqCst), MAX_CONCURRENT_IMAGE_DECODES);
+
+        // Cancel/drop all 4 outer async request futures while the blocking decoders are still running.
+        for task in request_tasks {
+            task.abort();
+            let _ = task.await;
+        }
+
+        // A 5th decode must STILL be rejected because the owned permits live inside the blocking closures.
+        assert!(spawn_bounded_blocking(&semaphore, || ()).is_err());
+        assert_eq!(semaphore.available_permits(), 0);
+        assert_eq!(peak.load(Ordering::SeqCst), MAX_CONCURRENT_IMAGE_DECODES);
+
+        // Unblock the 4 running decoders and confirm permits return only after they complete.
+        let release_main = Arc::clone(&release);
+        let _ = tokio::task::spawn_blocking(move || release_main.wait()).await;
+
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        while semaphore.available_permits() < MAX_CONCURRENT_IMAGE_DECODES {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "owned decode permits were not released after blocking work finished"
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+
+        assert_eq!(active.load(Ordering::SeqCst), 0);
+        assert_eq!(peak.load(Ordering::SeqCst), MAX_CONCURRENT_IMAGE_DECODES);
+        let next = spawn_bounded_blocking(&semaphore, || 42usize);
+        assert!(next.is_ok());
+        if let Ok(handle) = next {
+            assert_eq!(handle.await.ok(), Some(42));
+        }
+    }
 }
