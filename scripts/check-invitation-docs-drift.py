@@ -5,7 +5,7 @@ against the documented production status across runbooks, architecture docs, and
 and blocks known stale contradiction phrases.
 
 Usage:
-    python3 scripts/check-invitation-docs-drift.py [root]
+    python3 scripts/check-invitation-docs-drift.py
     python3 scripts/check-invitation-docs-drift.py --self-test
 """
 
@@ -24,6 +24,23 @@ ADR_README_REL = Path("docs/adr/README.md")
 ROOT_README_REL = Path("README.md")
 
 REQUIRED_SERVICES = ("web", "worker")
+REQUIRED_FILES = (
+    COMPOSE_REL,
+    PROD_README_REL,
+    LIFECYCLE_REL,
+    TENANCY_REL,
+    PERSONAL_WS_REL,
+    ADR_0002_REL,
+    ADR_README_REL,
+    ROOT_README_REL,
+)
+
+_IDENT_RE = re.compile(r"[A-Za-z_]\w*", re.ASCII)
+_ANCHOR_MERGE_RE = re.compile(r"^<<\s*:\s*\*([\w-]+)$", re.ASCII)
+_ENV_ANCHOR_DEF_RE = re.compile(r"^environment\s*:\s*&([\w-]+)$", re.ASCII)
+_SERVICES_HEADER_RE = re.compile(r"^services\s*:$")
+_SERVICE_HEADER_RE = re.compile(r"^([\w-]+)\s*:$", re.ASCII)
+_SERVICE_ENV_HEADER_RE = re.compile(r"^environment\s*:(?:\s*&[\w-]+)?$", re.ASCII)
 
 
 def _strip_yaml_comment(raw: str) -> str:
@@ -54,6 +71,137 @@ def _parse_bool_literal(raw: str):
     return None
 
 
+def _line_indent(raw_line: str) -> int:
+    return len(raw_line) - len(raw_line.lstrip(" "))
+
+
+def _is_ignorable_yaml_line(stripped: str) -> bool:
+    return not stripped or stripped.startswith("#")
+
+
+def _parse_env_entry(
+    content: str,
+    anchors: dict[str, dict[str, str]],
+    env: dict[str, str],
+) -> None:
+    """Parse one line inside a Compose `environment:` block into `env`."""
+    merge_match = _ANCHOR_MERGE_RE.match(content)
+    if merge_match:
+        for k, v in anchors.get(merge_match.group(1), {}).items():
+            env.setdefault(k, v)
+        return
+
+    if content.startswith("-"):
+        key, sep, value = content[1:].lstrip().partition("=")
+    else:
+        key, sep, value = content.partition(":")
+
+    key = key.strip()
+    if sep and _IDENT_RE.fullmatch(key):
+        env[key] = value.strip()
+
+
+def _read_env_block(
+    lines: list[str],
+    start_idx: int,
+    block_indent: int,
+    anchors: dict[str, dict[str, str]],
+) -> tuple[dict[str, str], int]:
+    """Read an indented `environment:` block starting at `start_idx`."""
+    env: dict[str, str] = {}
+    idx = start_idx
+    while idx < len(lines):
+        raw_line = lines[idx]
+        stripped = raw_line.strip()
+        if _is_ignorable_yaml_line(stripped):
+            idx += 1
+            continue
+        if _line_indent(raw_line) <= block_indent:
+            break
+        _parse_env_entry(_strip_yaml_comment(stripped), anchors, env)
+        idx += 1
+    return env, idx
+
+
+def _collect_env_anchors(lines: list[str]) -> dict[str, dict[str, str]]:
+    """Collect anchored environment mappings (e.g. `environment: &application_env`)."""
+    anchors: dict[str, dict[str, str]] = {}
+    idx = 0
+    while idx < len(lines):
+        raw_line = lines[idx]
+        stripped = raw_line.strip()
+        if not _is_ignorable_yaml_line(stripped):
+            anchor_match = _ENV_ANCHOR_DEF_RE.match(_strip_yaml_comment(stripped))
+            if anchor_match:
+                env, idx = _read_env_block(lines, idx + 1, _line_indent(raw_line), anchors)
+                anchors[anchor_match.group(1)] = env
+                continue
+        idx += 1
+    return anchors
+
+
+def _find_services_block(lines: list[str]) -> tuple[int, int] | None:
+    """Return `(next_line_idx, services_indent)` for the `services:` header."""
+    for idx, raw_line in enumerate(lines):
+        stripped = raw_line.strip()
+        if not _is_ignorable_yaml_line(stripped) and _SERVICES_HEADER_RE.match(_strip_yaml_comment(stripped)):
+            return idx + 1, _line_indent(raw_line)
+    return None
+
+
+def _maybe_read_service_env(
+    lines: list[str],
+    idx: int,
+    indent: int,
+    content: str,
+    anchors: dict[str, dict[str, str]],
+) -> tuple[dict[str, str], int]:
+    """Read a service's `environment:` block when `content` opens one."""
+    if _SERVICE_ENV_HEADER_RE.match(content):
+        return _read_env_block(lines, idx + 1, indent, anchors)
+    return {}, idx + 1
+
+
+def _collect_service_envs(
+    lines: list[str],
+    anchors: dict[str, dict[str, str]],
+) -> dict[str, dict[str, str]]:
+    """Extract `environment:` mappings per service under `services:`."""
+    service_envs: dict[str, dict[str, str]] = {}
+    services_block = _find_services_block(lines)
+    if services_block is None:
+        return service_envs
+
+    idx, services_indent = services_block
+    current_service: str | None = None
+    service_indent = -1
+
+    while idx < len(lines):
+        raw_line = lines[idx]
+        stripped = raw_line.strip()
+        if _is_ignorable_yaml_line(stripped):
+            idx += 1
+            continue
+        indent = _line_indent(raw_line)
+        if indent <= services_indent:
+            break
+        content = _strip_yaml_comment(stripped)
+
+        if current_service is not None and indent > service_indent:
+            env, idx = _maybe_read_service_env(lines, idx, indent, content, anchors)
+            service_envs[current_service].update(env)
+            continue
+
+        svc_match = _SERVICE_HEADER_RE.match(content)
+        if svc_match:
+            current_service = svc_match.group(1)
+            service_indent = indent
+            service_envs.setdefault(current_service, {})
+        idx += 1
+
+    return service_envs
+
+
 def parse_compose_invitation_flags(compose_text: str) -> dict[str, bool | None]:
     """Extract WORKSPACE_INVITATIONS_ENABLED for required services from Compose YAML.
 
@@ -62,100 +210,8 @@ def parse_compose_invitation_flags(compose_text: str) -> dict[str, bool | None]:
     for `environment:` blocks.
     """
     lines = compose_text.splitlines()
-    anchors: dict[str, dict[str, str]] = {}
-    service_envs: dict[str, dict[str, str]] = {}
-
-    def read_env_block(start_idx: int, block_indent: int) -> tuple[dict[str, str], int]:
-        env: dict[str, str] = {}
-        idx = start_idx
-        while idx < len(lines):
-            raw_line = lines[idx]
-            stripped = raw_line.strip()
-            if not stripped or stripped.startswith("#"):
-                idx += 1
-                continue
-            indent = len(raw_line) - len(raw_line.lstrip(" "))
-            if indent <= block_indent:
-                break
-            content = _strip_yaml_comment(stripped)
-            merge_match = re.match(r"^<<\s*:\s*\*([A-Za-z0-9_-]+)$", content)
-            if merge_match:
-                anchor_name = merge_match.group(1)
-                for k, v in anchors.get(anchor_name, {}).items():
-                    env.setdefault(k, v)
-                idx += 1
-                continue
-            seq_match = re.match(r"^-\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$", content)
-            if seq_match:
-                env[seq_match.group(1)] = seq_match.group(2).strip()
-                idx += 1
-                continue
-            map_match = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.*)$", content)
-            if map_match:
-                env[map_match.group(1)] = map_match.group(2).strip()
-            idx += 1
-        return env, idx
-
-    # First pass: collect anchored environment mappings (e.g. `environment: &application_env`).
-    idx = 0
-    while idx < len(lines):
-        raw_line = lines[idx]
-        stripped = raw_line.strip()
-        if not stripped or stripped.startswith("#"):
-            idx += 1
-            continue
-        indent = len(raw_line) - len(raw_line.lstrip(" "))
-        anchor_match = re.match(r"^environment\s*:\s*&([A-Za-z0-9_-]+)\s*$", _strip_yaml_comment(stripped))
-        if anchor_match:
-            env, next_idx = read_env_block(idx + 1, indent)
-            anchors[anchor_match.group(1)] = env
-            idx = next_idx
-            continue
-        idx += 1
-
-    # Second pass: read `services:` -> `<service>:` -> `environment:`.
-    in_services = False
-    services_indent = -1
-    current_service = None
-    service_indent = -1
-
-    idx = 0
-    while idx < len(lines):
-        raw_line = lines[idx]
-        stripped = raw_line.strip()
-        if not stripped or stripped.startswith("#"):
-            idx += 1
-            continue
-        indent = len(raw_line) - len(raw_line.lstrip(" "))
-        content = _strip_yaml_comment(stripped)
-
-        if not in_services:
-            if re.match(r"^services\s*:\s*$", content):
-                in_services = True
-                services_indent = indent
-            idx += 1
-            continue
-
-        if indent <= services_indent:
-            break
-
-        if current_service is None or indent == service_indent:
-            svc_match = re.match(r"^([A-Za-z0-9_-]+)\s*:\s*$", content)
-            if svc_match:
-                current_service = svc_match.group(1)
-                service_indent = indent
-                service_envs.setdefault(current_service, {})
-                idx += 1
-                continue
-
-        if current_service is not None and indent > service_indent:
-            if re.match(r"^environment\s*:(?:\s*&[A-Za-z0-9_-]+)?\s*$", content):
-                env, next_idx = read_env_block(idx + 1, indent)
-                service_envs[current_service].update(env)
-                idx = next_idx
-                continue
-
-        idx += 1
+    anchors = _collect_env_anchors(lines)
+    service_envs = _collect_service_envs(lines, anchors)
 
     result: dict[str, bool | None] = {}
     for svc in REQUIRED_SERVICES:
@@ -207,32 +263,20 @@ PROD_ENABLED_DECLARATIONS: dict[Path, str] = {
 }
 
 
-def check_repo(root: Path) -> list[str]:
-    """Return a list of documentation-drift violations for the repository at `root`."""
-    violations: list[str] = []
-
-    required_files = (
-        COMPOSE_REL,
-        PROD_README_REL,
-        LIFECYCLE_REL,
-        TENANCY_REL,
-        PERSONAL_WS_REL,
-        ADR_0002_REL,
-        ADR_README_REL,
-        ROOT_README_REL,
-    )
+def _load_required_files(root: Path) -> tuple[dict[Path, str], list[str]]:
     texts: dict[Path, str] = {}
-    for rel in required_files:
+    missing: list[str] = []
+    for rel in REQUIRED_FILES:
         full = root / rel
         if not full.is_file():
-            violations.append(f"{rel}: required file is missing")
+            missing.append(f"{rel}: required file is missing")
         else:
             texts[rel] = full.read_text(encoding="utf-8")
+    return texts, missing
 
-    if violations:
-        return violations
 
-    flags = parse_compose_invitation_flags(texts[COMPOSE_REL])
+def _check_compose_flags(flags: dict[str, bool | None]) -> list[str]:
+    violations: list[str] = []
     for svc in REQUIRED_SERVICES:
         if flags[svc] is None:
             violations.append(
@@ -242,34 +286,65 @@ def check_repo(root: Path) -> list[str]:
         violations.append(
             f"{COMPOSE_REL}: services `web` ({flags['web']}) and `worker` ({flags['worker']}) disagree on WORKSPACE_INVITATIONS_ENABLED"
         )
+    return violations
 
-    # Check always-forbidden stale contradiction phrases.
+
+def _check_stale_and_references(texts: dict[Path, str]) -> list[str]:
+    violations: list[str] = []
     for rel, pattern, reason in ALWAYS_FORBIDDEN_PATTERNS:
         if re.search(pattern, texts[rel], re.IGNORECASE | re.DOTALL):
             violations.append(f"{rel}: stale contradiction detected ({reason})")
 
-    # Canonical personal-workspace spec must be referenced from runbook, lifecycle, and tenancy docs.
     for rel in (PROD_README_REL, LIFECYCLE_REL, TENANCY_REL):
         if "personal-workspace.md" not in texts[rel]:
             violations.append(f"{rel}: must reference docs/personal-workspace.md as the canonical onboarding spec")
+    return violations
+
+
+def _check_enabled_docs(texts: dict[Path, str]) -> list[str]:
+    violations: list[str] = []
+    for rel, pattern in PROD_ENABLED_DECLARATIONS.items():
+        if not re.search(pattern, texts[rel], re.IGNORECASE | re.DOTALL):
+            violations.append(
+                f"{rel}: does not document that WORKSPACE_INVITATIONS_ENABLED is active in production"
+            )
+    if not re.search(r"^\*\*Estado:\*\*\s*Accepted\b", texts[ADR_0002_REL], re.MULTILINE):
+        violations.append(
+            f"{ADR_0002_REL}: expected `**Estado:** Accepted` while tenancy and invitations are active in production"
+        )
+    if not re.search(r"0002-workspace-tenant-boundary\.md.*\|\s*Accepted\s*\|", texts[ADR_README_REL]):
+        violations.append(
+            f"{ADR_README_REL}: expected ADR-0002 status `Accepted` while tenancy and invitations are active in production"
+        )
+    return violations
+
+
+def _check_disabled_docs(texts: dict[Path, str]) -> list[str]:
+    violations: list[str] = []
+    for rel, pattern in PROD_ENABLED_DECLARATIONS.items():
+        if re.search(pattern, texts[rel], re.IGNORECASE | re.DOTALL):
+            violations.append(
+                f"{rel}: claims WORKSPACE_INVITATIONS_ENABLED is active in production, but {COMPOSE_REL} sets it to 'false'"
+            )
+    return violations
+
+
+def check_repo(root: Path) -> list[str]:
+    """Return a list of documentation-drift violations for the repository at `root`."""
+    texts, missing = _load_required_files(root)
+    if missing:
+        return missing
+
+    flags = parse_compose_invitation_flags(texts[COMPOSE_REL])
+    violations = [
+        *_check_compose_flags(flags),
+        *_check_stale_and_references(texts),
+    ]
 
     if flags["web"] is True and flags["worker"] is True:
-        for rel, pattern in PROD_ENABLED_DECLARATIONS.items():
-            if not re.search(pattern, texts[rel], re.IGNORECASE | re.DOTALL):
-                violations.append(
-                    f"{rel}: does not document that WORKSPACE_INVITATIONS_ENABLED is active in production"
-                )
-        if not re.search(r"^\*\*Estado:\*\*\s*Accepted\b", texts[ADR_0002_REL], re.MULTILINE):
-            violations.append(f"{ADR_0002_REL}: expected `**Estado:** Accepted` while tenancy and invitations are active in production")
-        if not re.search(r"0002-workspace-tenant-boundary\.md.*\|\s*Accepted\s*\|", texts[ADR_README_REL]):
-            violations.append(f"{ADR_README_REL}: expected ADR-0002 status `Accepted` while tenancy and invitations are active in production")
-
+        violations.extend(_check_enabled_docs(texts))
     elif flags["web"] is False and flags["worker"] is False:
-        for rel, pattern in PROD_ENABLED_DECLARATIONS.items():
-            if re.search(pattern, texts[rel], re.IGNORECASE | re.DOTALL):
-                violations.append(
-                    f"{rel}: claims WORKSPACE_INVITATIONS_ENABLED is active in production, but {COMPOSE_REL} sets it to 'false'"
-                )
+        violations.extend(_check_disabled_docs(texts))
 
     return violations
 
@@ -440,12 +515,14 @@ def self_test() -> None:
 
 
 def main(argv: list[str]) -> int:
-    if "--self-test" in argv:
+    if argv == ["--self-test"]:
         self_test()
         return 0
+    if argv:
+        print("usage: check-invitation-docs-drift.py [--self-test]", file=sys.stderr)
+        return 2
 
-    args = [arg for arg in argv if not arg.startswith("--")]
-    root = Path(args[0]) if args else Path(__file__).resolve().parent.parent
+    root = Path(__file__).resolve().parent.parent
     violations = check_repo(root)
     if violations:
         print("Invitation and workspace documentation drift check failed:", file=sys.stderr)
