@@ -6,6 +6,7 @@ use crate::http::middleware::FeedbackOrigin;
 
 pub fn routes(route: &mut Router) {
     route.get("/version", async || Json(json!({ "laravel": laravel::VERSION })));
+    route.get("/widget-config/{project_id}", widget::config);
     route
         .post("/feedback/{project_id}", widget::submit)
         .middleware(FeedbackOrigin);

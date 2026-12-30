@@ -19,11 +19,20 @@ impl inertia::Middleware for HandleInertiaRequests {
             None
         };
 
+        let status = if request.path().starts_with("/embed/") {
+            None
+        } else {
+            request
+                .session()
+                .ok()
+                .and_then(|session| session.get::<String>("status"))
+        };
+
         Ok(props! {
             name => laravel::config().app.name.clone(),
             isLocalDevelopment => is_local_development,
             impeccableLiveToken => live_token,
-            status => request.session().ok().and_then(|session| session.get::<String>("status")),
+            status => status,
         })
     }
 

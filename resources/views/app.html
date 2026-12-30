@@ -3,8 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
+  <meta name="color-scheme" content="{{ 'light' if page.component == 'Widget' else 'light dark' }}">
   <meta name="robots" content="noindex, nofollow">
+  {% if page.component == 'Widget' %}
+  <title>Share feedback</title>
+  {% endif %}
   {% if (page.component == 'Welcome' or page.component == 'Auth/Login') and page.props.socialPreviewOrigin %}
   {% set social_title = 'Margindrop — Your private feedback inbox' %}
   {% set social_description = 'Sign in to your private workspace to review and organize website feedback.' %}
@@ -36,6 +39,9 @@
   <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.webmanifest">
   {% endif %}
+  {% if page.component == 'Widget' %}
+  {{ vite("resources/js/widget.ts") }}
+  {% else %}
   <script>
     (() => {
       const root = document.documentElement;
@@ -77,6 +83,7 @@
   </script>
   {{ vite("resources/js/app.ts", "resources/js/pages/" ~ page.component ~ ".vue") }}
   {{ inertia_head }}
+  {% endif %}
 </head>
 <body class="antialiased">
 {{ inertia }}
