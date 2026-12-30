@@ -72,6 +72,7 @@ function applyRootThemeStyles(styles: Record<string, string | undefined>): void 
 watch(themeStyles, (styles) => applyRootThemeStyles(styles), { immediate: true });
 
 const panelDialog = ref<HTMLDialogElement | null>(null);
+const panelTitle = ref<HTMLHeadingElement | null>(null);
 const confirmationStatus = ref<HTMLElement | null>(null);
 const turnstileContainer = ref<HTMLElement | null>(null);
 const parentOrigin = ref<string | null>(null);
@@ -173,7 +174,7 @@ function resetReproductionContext(): void {
     isLoadingReproductionContext.value = false;
 }
 
-function openPanel(): void {
+async function openPanel(): Promise<void> {
     const dialog = panelDialog.value;
     if (!dialog) {
         return;
@@ -186,6 +187,50 @@ function openPanel(): void {
     } else if (!dialog.open) {
         dialog.show();
     }
+
+    await nextTick();
+    if (panelTitle.value) {
+        panelTitle.value.focus();
+    } else {
+        dialog
+            .querySelector<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')
+            ?.focus();
+    }
+}
+
+function firstInvalidFieldId(): string | null {
+    if (categoryError.value) {
+        return 'feedback-category';
+    }
+    if (messageError.value) {
+        return 'feedback-message';
+    }
+    if (emailError.value) {
+        return 'feedback-email';
+    }
+    return null;
+}
+
+async function focusFirstInvalidField(): Promise<void> {
+    await nextTick();
+    const targetId = firstInvalidFieldId();
+    if (!targetId) {
+        return;
+    }
+
+    panelDialog.value?.querySelector<HTMLElement>(`#${targetId}`)?.focus();
+}
+
+function isValidClientEmail(value: string): boolean {
+    const input = panelDialog.value?.querySelector<HTMLInputElement>('#feedback-email');
+    if (input && input.value.trim() === value) {
+        return !input.validity.typeMismatch;
+    }
+
+    const probe = document.createElement('input');
+    probe.type = 'email';
+    probe.value = value;
+    return probe.validity.valid;
 }
 
 function closePanelFromParent(): void {
@@ -357,7 +402,7 @@ function handleParentMessage(event: MessageEvent<unknown>): void {
 function handleAuthenticatedParentMessage(data: Record<string, unknown>): void {
     switch (data.type) {
         case 'feedback:open':
-            openPanel();
+            void openPanel();
             return;
         case 'feedback:close':
             closePanelFromParent();
@@ -422,6 +467,9 @@ function handleFeedbackResponse(data: Record<string, unknown>, ok: boolean): voi
     emailError.value = errors.emailError;
     categoryError.value = errors.categoryError;
     requestError.value = errors.requestError;
+    if (categoryError.value || messageError.value || emailError.value) {
+        void focusFirstInvalidField();
+    }
 }
 
 function toggleReproductionContext(event: Event): void {
@@ -461,28 +509,45 @@ async function submit(): Promise<void> {
         return;
     }
 
+    categoryError.value = '';
+    messageError.value = '';
+    emailError.value = '';
+
     if (!isFeedbackCategory(selectedCategory.value)) {
         categoryError.value = t('error.feedbackCategory');
+        await focusFirstInvalidField();
         return;
     }
 
     if (!message.value.trim()) {
         messageError.value = t('widget.messageRequired');
+        await focusFirstInvalidField();
         return;
     }
 
     if (message.value.length > 2000) {
         messageError.value = t('widget.messageTooLong');
+        await focusFirstInvalidField();
         return;
     }
+
+    const trimmedEmail = email.value.trim();
 
     if (email.value.length > 254) {
         emailError.value = t('widget.emailTooLong');
+        await focusFirstInvalidField();
         return;
     }
 
-    if (replyConsent.value && !email.value.trim()) {
+    if (replyConsent.value && !trimmedEmail) {
         emailError.value = t('widget.replyEmailRequired');
+        await focusFirstInvalidField();
+        return;
+    }
+
+    if (trimmedEmail && !isValidClientEmail(trimmedEmail)) {
+        emailError.value = t('error.feedbackEmail');
+        await focusFirstInvalidField();
         return;
     }
 
@@ -496,7 +561,7 @@ async function submit(): Promise<void> {
     // Capture the validated values before an interactive challenge can yield to further edits.
     const submission = {
         message: message.value,
-        email: email.value.trim() || undefined,
+        email: trimmedEmail || undefined,
         category: selectedCategory.value,
         replyConsent: replyConsent.value,
         reproductionContext: includeReproductionContext.value ? (reproductionContext.value ?? undefined) : undefined,
@@ -564,7 +629,12 @@ onUnmounted(() => {
             <Card class="mx-auto w-full max-w-lg" :style="panelStyle">
                 <CardHeader class="flex flex-row items-start justify-between gap-3 space-y-0">
                     <div class="grid min-w-0 gap-1.5">
-                        <h1 id="feedback-widget-title" class="text-base leading-snug font-medium cn-font-heading">
+                        <h1
+                            id="feedback-widget-title"
+                            ref="panelTitle"
+                            tabindex="-1"
+                            class="text-base leading-snug font-medium cn-font-heading focus:outline-none"
+                        >
                             {{ t('widget.title') }}
                         </h1>
                         <CardDescription>{{ t('widget.description') }}</CardDescription>
@@ -601,7 +671,7 @@ onUnmounted(() => {
                             </Button>
                         </div>
                     </section>
-                    <form v-else class="flex flex-col gap-5" @submit.prevent="submit">
+                    <form v-else novalidate class="flex flex-col gap-5" @submit.prevent="submit">
                         <FieldGroup>
                             <Field :data-invalid="categoryError ? 'true' : undefined">
                                 <FieldLabel for="feedback-category">{{ t('widget.categoryLabel') }}</FieldLabel>
@@ -609,6 +679,7 @@ onUnmounted(() => {
                                     <SelectTrigger
                                         id="feedback-category"
                                         :aria-invalid="Boolean(categoryError)"
+                                        :aria-describedby="categoryError ? 'feedback-category-error' : undefined"
                                         class="w-full"
                                     >
                                         <SelectValue :placeholder="t('widget.categoryPlaceholder')" />
@@ -622,7 +693,9 @@ onUnmounted(() => {
                                         </SelectGroup>
                                     </SelectContent>
                                 </Select>
-                                <FieldError v-if="categoryError">{{ categoryError }}</FieldError>
+                                <FieldError v-if="categoryError" id="feedback-category-error">
+                                    {{ categoryError }}
+                                </FieldError>
                             </Field>
                             <Field :data-invalid="messageError ? 'true' : undefined">
                                 <div class="flex items-baseline justify-between gap-2">
@@ -643,10 +716,16 @@ onUnmounted(() => {
                                     :placeholder="t('widget.messagePlaceholder')"
                                     :model-value="message"
                                     :aria-invalid="Boolean(messageError)"
-                                    aria-describedby="feedback-message-counter"
+                                    :aria-describedby="
+                                        messageError
+                                            ? 'feedback-message-error feedback-message-counter'
+                                            : 'feedback-message-counter'
+                                    "
                                     @update:model-value="message = String($event)"
                                 />
-                                <FieldError v-if="messageError">{{ messageError }}</FieldError>
+                                <FieldError v-if="messageError" id="feedback-message-error">
+                                    {{ messageError }}
+                                </FieldError>
                             </Field>
                             <Field v-if="selectedCategory === 'bug'">
                                 <div class="flex items-start gap-3">
@@ -681,11 +760,7 @@ onUnmounted(() => {
                                     <output v-else-if="!reproductionContext" aria-live="polite">
                                         {{ t('widget.contextUnavailable') }}
                                     </output>
-                                    <fieldset
-                                        v-else
-                                        :aria-label="t('widget.contextPreview')"
-                                        class="min-w-0 border-0 p-0"
-                                    >
+                                    <section v-else :aria-label="t('widget.contextPreview')" class="min-w-0">
                                         <dl class="grid gap-2">
                                             <div>
                                                 <dt class="font-medium">{{ t('widget.contextPagePath') }}</dt>
@@ -706,7 +781,7 @@ onUnmounted(() => {
                                                 </dd>
                                             </div>
                                         </dl>
-                                    </fieldset>
+                                    </section>
                                 </div>
                             </Field>
                             <Field :data-invalid="emailError ? 'true' : undefined">
@@ -719,9 +794,10 @@ onUnmounted(() => {
                                     :placeholder="t('widget.emailPlaceholder')"
                                     :model-value="email"
                                     :aria-invalid="Boolean(emailError)"
+                                    :aria-describedby="emailError ? 'feedback-email-error' : undefined"
                                     @update:model-value="email = String($event)"
                                 />
-                                <FieldError v-if="emailError">{{ emailError }}</FieldError>
+                                <FieldError v-if="emailError" id="feedback-email-error">{{ emailError }}</FieldError>
                             </Field>
                             <Field>
                                 <div class="flex items-start gap-3">
