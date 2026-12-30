@@ -1,14 +1,62 @@
-use std::io::Cursor;
+use std::io::{self, Cursor, Write};
 use std::path::Path;
 
 use image::codecs::jpeg::JpegEncoder;
-use image::{DynamicImage, ImageFormat, ImageReader, Limits};
+use image::codecs::png::PngEncoder;
+use image::codecs::webp::WebPEncoder;
+use image::{DynamicImage, ImageEncoder, ImageFormat, ImageReader, Limits};
 
 pub const MAX_SCREENSHOT_BYTES: usize = 5 * 1024 * 1024;
 pub const MAX_IMAGE_DIMENSION: u32 = 8_192;
 pub const MAX_TOTAL_PIXELS: u64 = 16_777_216;
 pub const MAX_DECODE_ALLOC_BYTES: u64 = 64 * 1024 * 1024;
 const JPEG_REENCODE_QUALITY: u8 = 85;
+
+struct BoundedVecWriter {
+    buf: Vec<u8>,
+    limit: usize,
+    exceeded: bool,
+}
+
+impl BoundedVecWriter {
+    fn new(limit: usize) -> Self {
+        Self {
+            buf: Vec::new(),
+            limit,
+            exceeded: false,
+        }
+    }
+
+    fn into_vec(self) -> Vec<u8> {
+        self.buf
+    }
+}
+
+impl Write for BoundedVecWriter {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        let remaining = self.limit.saturating_sub(self.buf.len());
+        if data.len() > remaining {
+            self.exceeded = true;
+            return Err(io::Error::other("encoded screenshot exceeds maximum byte budget"));
+        }
+        let needed = data.len();
+        if self.buf.capacity() < self.buf.len() + needed {
+            // Grow conservatively and never allocate past `self.limit`.
+            let target_cap = self.buf.len().saturating_add(needed).min(self.limit);
+            let grow_by = target_cap.saturating_sub(self.buf.len());
+            self.buf.try_reserve_exact(grow_by).map_err(|_| {
+                self.exceeded = true;
+                io::Error::other("encoded screenshot allocation budget exceeded")
+            })?;
+        }
+        self.buf.extend_from_slice(data);
+        Ok(needed)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
 
 const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
@@ -181,34 +229,61 @@ fn decode_image(
     Ok(decoded)
 }
 
-fn reencode_without_metadata(image: &DynamicImage, format: AllowedImageFormat) -> Result<Vec<u8>, AttachmentError> {
-    let mut output = Vec::new();
-    match format {
+fn reencode_without_metadata_with_limit(
+    image: &DynamicImage,
+    format: AllowedImageFormat,
+    max_bytes: usize,
+) -> Result<Vec<u8>, AttachmentError> {
+    let mut writer = BoundedVecWriter::new(max_bytes);
+    let encode_result = match format {
         AllowedImageFormat::Png => {
-            image
-                .write_to(&mut Cursor::new(&mut output), ImageFormat::Png)
-                .map_err(|_| AttachmentError::InvalidImage)?;
+            let rgba = image.to_rgba8();
+            let encoder = PngEncoder::new(&mut writer);
+            encoder.write_image(
+                rgba.as_raw(),
+                rgba.width(),
+                rgba.height(),
+                image::ExtendedColorType::Rgba8,
+            )
         }
         AllowedImageFormat::Jpeg => {
             let rgb = image.to_rgb8();
-            let mut encoder = JpegEncoder::new_with_quality(&mut output, JPEG_REENCODE_QUALITY);
-            encoder.encode_image(&rgb).map_err(|_| AttachmentError::InvalidImage)?;
+            let mut encoder = JpegEncoder::new_with_quality(&mut writer, JPEG_REENCODE_QUALITY);
+            encoder.encode_image(&rgb)
         }
         AllowedImageFormat::Webp => {
-            image
-                .write_to(&mut Cursor::new(&mut output), ImageFormat::WebP)
-                .map_err(|_| AttachmentError::InvalidImage)?;
+            let rgba = image.to_rgba8();
+            let encoder = WebPEncoder::new_lossless(&mut writer);
+            encoder.encode(
+                rgba.as_raw(),
+                rgba.width(),
+                rgba.height(),
+                image::ExtendedColorType::Rgba8,
+            )
         }
+    };
+
+    if encode_result.is_err() {
+        return Err(if writer.exceeded {
+            AttachmentError::TooLarge
+        } else {
+            AttachmentError::InvalidImage
+        });
     }
 
+    let output = writer.into_vec();
     if output.is_empty() {
         return Err(AttachmentError::InvalidImage);
     }
-    if output.len() > MAX_SCREENSHOT_BYTES {
+    if output.len() > max_bytes {
         return Err(AttachmentError::TooLarge);
     }
 
     Ok(output)
+}
+
+fn reencode_without_metadata(image: &DynamicImage, format: AllowedImageFormat) -> Result<Vec<u8>, AttachmentError> {
+    reencode_without_metadata_with_limit(image, format, MAX_SCREENSHOT_BYTES)
 }
 
 fn verify_reencoded_output(
@@ -422,5 +497,36 @@ mod tests {
             SanitizedScreenshot::validate_and_strip(&bomb, Some("image/png"), Some("bomb.png")),
             Err(AttachmentError::InvalidImage)
         );
+    }
+
+    #[test]
+    fn bounded_writer_and_reencoder_fail_fast_without_exceeding_byte_budget() {
+        let mut writer = BoundedVecWriter::new(16);
+        assert!(writer.write_all(&[1u8; 10]).is_ok());
+        assert_eq!(writer.buf.len(), 10);
+        assert!(writer.buf.capacity() <= 16);
+        assert!(writer.write_all(&[2u8; 7]).is_err());
+        assert!(writer.exceeded);
+        assert!(writer.buf.len() <= 16);
+        assert!(writer.buf.capacity() <= 16);
+
+        // Deterministic 64x64 gradient image whose PNG/JPEG/WebP re-encode exceeds a 64-byte budget.
+        let img = ImageBuffer::from_fn(64, 64, |x, y| {
+            let r = u8::try_from((x * 7 + y * 13) % 256).unwrap_or(0);
+            let g = u8::try_from((x * 11 + y * 3) % 256).unwrap_or(0);
+            let b = u8::try_from((x * 5 + y * 17) % 256).unwrap_or(0);
+            Rgba([r, g, b, 255])
+        });
+        let dynamic = DynamicImage::ImageRgba8(img);
+        for format in [
+            AllowedImageFormat::Png,
+            AllowedImageFormat::Jpeg,
+            AllowedImageFormat::Webp,
+        ] {
+            assert_eq!(
+                reencode_without_metadata_with_limit(&dynamic, format, 64),
+                Err(AttachmentError::TooLarge)
+            );
+        }
     }
 }

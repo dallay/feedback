@@ -1,7 +1,15 @@
+use std::time::Duration;
+
 use laravel::storage::{self, NotFound};
+use tokio::time::timeout;
 
 use crate::config::attachments;
 use crate::feedback::domain::attachment::MAX_SCREENSHOT_BYTES;
+
+/// Upper bound on any single storage operation; kept strictly below the outbox
+/// worker claim lease (`CLAIM_LEASE_SECONDS = 60`) so an in-flight deletion cannot
+/// outlive its exclusive claim.
+pub(crate) const STORAGE_OP_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Debug, Clone)]
 pub(crate) struct StoredObject {
@@ -35,13 +43,21 @@ pub(crate) fn prepare_object_target(
 
 pub(crate) async fn write_object(target: &StoredObject, bytes: Vec<u8>) -> laravel::Result<()> {
     let disk = open_private_disk(&target.disk)?;
-    disk.put(&target.path, bytes).await?;
+    timeout(STORAGE_OP_TIMEOUT, disk.put(&target.path, bytes))
+        .await
+        .map_err(|_| laravel::abort(503))??;
     Ok(())
 }
 
 pub(crate) async fn get_bytes(disk_name: &str, path: &str) -> laravel::Result<Option<Vec<u8>>> {
     let disk = open_private_disk(disk_name)?;
-    match disk.get_with_limit(path, MAX_SCREENSHOT_BYTES as u64).await {
+    match timeout(
+        STORAGE_OP_TIMEOUT,
+        disk.get_with_limit(path, MAX_SCREENSHOT_BYTES as u64),
+    )
+    .await
+    .map_err(|_| laravel::abort(503))?
+    {
         Ok(bytes) => Ok(Some(bytes.to_vec())),
         Err(error) if error.is::<NotFound>() => Ok(None),
         Err(error) => Err(error),
@@ -50,7 +66,10 @@ pub(crate) async fn get_bytes(disk_name: &str, path: &str) -> laravel::Result<Op
 
 pub(crate) async fn delete_object(disk_name: &str, path: &str) -> laravel::Result<()> {
     let disk = open_private_disk(disk_name)?;
-    match disk.delete(path).await {
+    match timeout(STORAGE_OP_TIMEOUT, disk.delete(path))
+        .await
+        .map_err(|_| laravel::abort(503))?
+    {
         Ok(_) => Ok(()),
         Err(error) if error.is::<NotFound>() => Ok(()),
         Err(error) => Err(error),

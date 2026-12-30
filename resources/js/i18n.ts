@@ -210,10 +210,15 @@ const pairedMessages = {
     'feedback.screenshotTitle': ['Screenshot', 'Captura de pantalla'],
     'feedback.screenshotAlt': ['Bug report screenshot attachment', 'Captura de pantalla adjunta al reporte de error'],
     'feedback.screenshotDelete': ['Delete screenshot', 'Eliminar captura'],
+    'feedback.screenshotRetryDelete': ['Retry deletion', 'Reintentar eliminación'],
     'feedback.screenshotDeleting': ['Deleting…', 'Eliminando…'],
     'feedback.screenshotDeleted': [
         'Screenshot permanently deleted. The feedback report was kept.',
         'Captura eliminada definitivamente. El reporte se conservó.',
+    ],
+    'feedback.screenshotPendingDeletion': [
+        'Screenshot deletion is pending because storage could not be reached. Retry deletion below.',
+        'La eliminación de la captura está pendiente porque no se pudo acceder al almacenamiento. Reintenta la eliminación abajo.',
     ],
     'feedback.screenshotDeleteFailed': [
         'Could not delete the screenshot. Please try again.',

@@ -23,6 +23,7 @@ ALTER TABLE public.projects ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.project_origins ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.feedbacks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.feedback_attachments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.attachment_deletions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.project_webhooks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.webhook_deliveries ENABLE ROW LEVEL SECURITY;
 
@@ -64,6 +65,11 @@ BEGIN
         CREATE POLICY widget_feedback_attachment_submit ON public.feedback_attachments FOR ALL TO feedback_public_widget_test
         USING (workspace_id::text = current_setting(%L, true))
         WITH CHECK (workspace_id::text = current_setting(%L, true))
+    $policy$, workspace_id_setting_name, workspace_id_setting_name);
+    EXECUTE format($policy$
+        CREATE POLICY widget_attachment_upload_lease ON public.attachment_deletions FOR ALL TO feedback_public_widget_test
+        USING (workspace_id::text = current_setting(%L, true) AND state = 'upload_lease')
+        WITH CHECK (workspace_id::text = current_setting(%L, true) AND state = 'upload_lease')
     $policy$, workspace_id_setting_name, workspace_id_setting_name);
     EXECUTE format($policy$
         CREATE POLICY widget_webhook_lookup ON public.project_webhooks FOR SELECT TO feedback_public_widget_test

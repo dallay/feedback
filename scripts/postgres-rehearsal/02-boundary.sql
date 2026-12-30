@@ -53,7 +53,7 @@ BEGIN
 
     FOREACH t IN ARRAY ARRAY[
         projects_table_name, 'project_origins', feedbacks_table_name, 'feedback_notes', 'feedback_status_events', 'feedback_replies',
-        'feedback_attachments', project_webhooks_table_name, 'webhook_deliveries'
+        'feedback_attachments', 'attachment_deletions', project_webhooks_table_name, 'webhook_deliveries'
     ]
     LOOP
         EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
