@@ -210,12 +210,8 @@ test('WebMCP fills only public fields for the authorized origin and keeps submis
     const email = 'agent-filled@example.com';
     const submissions = [];
 
-    await page.addInitScript(() => {
+    const installWebMcpStub = () => {
         window.localStorage.setItem('feedback.locale', 'en');
-        if (!window.location.pathname.startsWith('/embed/')) {
-            return;
-        }
-
         const registrations = [];
         Object.defineProperty(window, '__webMcpRegistrations', { configurable: true, value: registrations });
         Object.defineProperty(document, 'modelContext', {
@@ -226,7 +222,9 @@ test('WebMCP fills only public fields for the authorized origin and keeps submis
                 },
             },
         });
-    });
+    };
+
+    await page.addInitScript(installWebMcpStub);
     await page.route(`${appUrl}/api/feedback/${projectId}`, async (route) => {
         if (route.request().method() === 'POST') {
             await route.fulfill({
@@ -245,16 +243,15 @@ test('WebMCP fills only public fields for the authorized origin and keeps submis
     });
 
     await page.goto(hostUrl(allowedOrigin));
-    // Before interaction, deferred iframe is not mounted and no WebMCP tool is registered yet.
-    await expect(page.locator('iframe')).toHaveCount(0);
-    expect(page.frames().some((candidate) => candidate.url().startsWith(`${appUrl}/embed/${projectId}`))).toBe(false);
-
-    await page.getByRole('button', { name: 'Share feedback' }).click();
+    // On a passive WebMCP-capable host page, the iframe mounts hidden with sandbox/allow="tools"
+    // so an authorized agent can discover and fill without any prior human click.
+    const launcher = page.getByRole('button', { name: 'Share feedback' });
+    await expect(launcher).toHaveAttribute('aria-expanded', 'false');
     const iframeElement = page.locator('iframe[title="Share feedback"]');
+    await expect(iframeElement).toHaveCount(1);
+    await expect(iframeElement).toBeHidden();
     await expect(iframeElement).toHaveAttribute('allow', 'tools');
     await expect(iframeElement).toHaveAttribute('sandbox', 'allow-forms allow-scripts allow-same-origin');
-    const widget = page.frameLocator('iframe[title="Share feedback"]');
-    await expect(widget.getByRole('combobox')).toBeVisible();
 
     await expect
         .poll(() => {
@@ -279,6 +276,27 @@ test('WebMCP fills only public fields for the authorized origin and keeps submis
         categories: ['bug', 'feature', 'question', 'praise'],
     });
 
+    // Authorized agent can fill the form passively before any human click; submission remains human-controlled.
+    const passiveResult = await widgetFrame.evaluate(
+        async ({ message, email }) => {
+            const registration = window.__webMcpRegistrations.find(({ tool }) => tool.name === 'fill_feedback_form');
+            return registration?.tool.execute({ category: 'bug', message, email });
+        },
+        { message, email },
+    );
+    expect(passiveResult).toContain('not submitted');
+    expect(submissions).toHaveLength(0);
+
+    // Human opens the widget and sees the agent-filled draft ready for review.
+    await launcher.click();
+    const widget = page.frameLocator('iframe[title="Share feedback"]');
+    await expect(widget.getByRole('combobox')).toHaveText('Bug');
+    await expect(widget.getByLabel('Message')).toHaveValue(message);
+    await expect(widget.getByRole('textbox', { name: 'Email (optional)' })).toHaveValue(email);
+    await expect(widget.getByRole('checkbox', { name: 'Include reproduction context' })).not.toBeChecked();
+    await expect(widget.getByRole('checkbox', { name: 'I would like a reply by email.' })).not.toBeChecked();
+    expect(submissions).toHaveLength(0);
+
     const invalidResult = await widgetFrame.evaluate(async () => {
         const registration = window.__webMcpRegistrations.find(({ tool }) => tool.name === 'fill_feedback_form');
         return registration?.tool.execute({ category: 'unsupported', message: 'Invalid category test.' });
@@ -297,9 +315,6 @@ test('WebMCP fills only public fields for the authorized origin and keeps submis
     await expect(widget.getByRole('combobox')).toHaveText('Bug');
     await expect(widget.getByLabel('Message')).toHaveValue(message);
     await expect(widget.getByRole('textbox', { name: 'Email (optional)' })).toHaveValue(email);
-    await expect(widget.getByRole('checkbox', { name: 'Include reproduction context' })).not.toBeChecked();
-    await expect(widget.getByRole('checkbox', { name: 'I would like a reply by email.' })).not.toBeChecked();
-    expect(submissions).toHaveLength(0);
 
     const contextConsent = widget.getByRole('checkbox', { name: 'Include reproduction context' });
     await contextConsent.check();
@@ -331,6 +346,30 @@ test('WebMCP fills only public fields for the authorized origin and keeps submis
     await widget.getByRole('button', { name: 'Send feedback' }).click();
     expect((await submission).status()).toBe(201);
     expect(submissions).toHaveLength(1);
+
+    // An unauthorized origin with WebMCP support still cannot frame /embed or discover/fill the tool.
+    const disallowedPage = await page.context().newPage();
+    await disallowedPage.addInitScript(installWebMcpStub);
+    const disallowedEmbedResponse = disallowedPage.waitForResponse((response) =>
+        response.url().startsWith(`${appUrl}/embed/${projectId}`),
+    );
+    await disallowedPage.goto(hostUrl(disallowedOrigin));
+    const responseHeaders = (await disallowedEmbedResponse).headers();
+    expect(responseHeaders['content-security-policy']).toContain(`frame-ancestors ${allowedOrigin}`);
+    expect(responseHeaders['cache-control']).toBe('no-store');
+    await disallowedPage.waitForTimeout(300);
+
+    const disallowedRegistrations = await Promise.all(
+        disallowedPage.frames().map(async (frame) => {
+            try {
+                return await frame.evaluate(() => window.__webMcpRegistrations?.length ?? 0);
+            } catch {
+                return 0;
+            }
+        }),
+    );
+    expect(disallowedRegistrations.reduce((total, count) => total + count, 0)).toBe(0);
+    await disallowedPage.close();
 });
 
 test('legacy embeds can omit optional reproduction context and still submit text', async ({ page }) => {

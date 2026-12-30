@@ -127,6 +127,8 @@ interface LoaderOptions {
     sessionStorage?: FakeStorage;
     scriptSource?: string;
     now?: () => number;
+    modelContext?: unknown;
+    throwOnModelContext?: boolean;
 }
 
 async function flushMicrotasks() {
@@ -142,7 +144,7 @@ function startLoader(fetcher: (...args: unknown[]) => Promise<unknown>, options:
     const idleCallbacks: Array<() => void> = [];
     const windowListeners = new Map<string, (event: unknown) => void | Promise<void>>();
     const sessionStorage = options.sessionStorage ?? createMemoryStorage();
-    const document = {
+    const document: Record<string, unknown> = {
         baseURI: 'https://customer.example/',
         currentScript: {
             src: `${loaderOrigin}/feedback-loader.js`,
@@ -166,6 +168,15 @@ function startLoader(fetcher: (...args: unknown[]) => Promise<unknown>, options:
             },
         },
     };
+    if (options.throwOnModelContext) {
+        Object.defineProperty(document, 'modelContext', {
+            get() {
+                throw new Error('Blocked modelContext access');
+            },
+        });
+    } else if (options.modelContext !== undefined) {
+        document.modelContext = options.modelContext;
+    }
     const window = {
         location: {
             pathname: options.pagePath ?? '/projects/123',
@@ -1389,6 +1400,51 @@ void test('ignores pre-mount postMessages and preserves WebMCP allow="tools" and
         errors: null,
         message: 'Feedback received.',
     });
+});
+
+void test('mounts hidden iframe during init when WebMCP document.modelContext is available', async () => {
+    const loader = startLoader(async () => ({ ok: true, json: async () => ({}) }), {
+        modelContext: {
+            registerTool: async () => undefined,
+        },
+    });
+
+    const iframe = loader.getIframe();
+    assert.ok(iframe);
+    assert.equal(iframe.hidden, true);
+    assert.equal(iframe.src, `${applicationOrigin}/embed/42?locale=en`);
+    assert.equal(iframe.attributes.get('allow'), 'tools');
+    assert.equal(iframe.attributes.get('sandbox'), 'allow-forms allow-scripts allow-same-origin');
+    assert.equal(loader.button?.attributes.get('aria-expanded'), 'false');
+
+    // Ready handshake initializes the passive iframe without opening the dialog.
+    await loader.onMessage?.({
+        source: iframe.contentWindow,
+        origin: applicationOrigin,
+        data: { type: 'feedback:ready' },
+    });
+    assert.deepEqual(
+        iframe.contentWindow.messages.map((msg) => JSON.parse(JSON.stringify(msg.data))),
+        [{ type: 'feedback:init' }],
+    );
+
+    // Later human click opens the already-mounted iframe rather than creating a second one.
+    loader.button?.listeners.get('click')?.(undefined);
+    assert.equal(loader.getIframe(), iframe);
+    assert.equal(iframe.hidden, false);
+    assert.equal(loader.button?.attributes.get('aria-expanded'), 'true');
+});
+
+void test('keeps iframe deferred when document.modelContext is incomplete or throws', () => {
+    const incompleteLoader = startLoader(async () => ({ ok: true, json: async () => ({}) }), {
+        modelContext: {},
+    });
+    assert.equal(incompleteLoader.iframe, undefined);
+
+    const throwingLoader = startLoader(async () => ({ ok: true, json: async () => ({}) }), {
+        throwOnModelContext: true,
+    });
+    assert.equal(throwingLoader.iframe, undefined);
 });
 
 void test('minified feedback-loader.min.js preserves lazy mount behavior when built', () => {

@@ -101,6 +101,9 @@
 
     void loadWidgetAppearanceConfig();
     scheduleWidgetPresence();
+    if (hasWebMcpSupport()) {
+        ensureIframeMounted();
+    }
 
     window.addEventListener('margindrop:open', (event) => {
         if (!widgetOpen) {
@@ -180,6 +183,14 @@
             );
         }
     });
+
+    function hasWebMcpSupport() {
+        try {
+            return typeof document.modelContext?.registerTool === 'function';
+        } catch {
+            return false;
+        }
+    }
 
     function preconnectWidgetOrigin() {
         if (preconnected || !document.head || typeof document.head.appendChild !== 'function') {
