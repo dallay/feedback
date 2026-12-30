@@ -60,7 +60,7 @@ async fn role(id: u64, user: u64) -> laravel::Result<Option<Role>> {
 
 pub(crate) async fn people(id: u64, actor: u64) -> laravel::Result<Vec<Person>> {
     db::transaction(async move |_| {
-        if !crate::services::workspace_activity::lock_active(id).await? || role(id, actor).await? != Some(Role::Owner) {
+        if !crate::services::workspace_activity::is_active(id).await? || role(id, actor).await? != Some(Role::Owner) {
             return Ok(Vec::new());
         }
         memberships(id)

@@ -90,7 +90,7 @@ pub(crate) async fn pending_dispatches() -> laravel::Result<Vec<PendingDispatch>
 pub(crate) async fn reserve_dispatch(delivery_id: u64, workspace_id: u64) -> laravel::Result<Option<i64>> {
     let generation = laravel::now().timestamp().as_microsecond();
     postgres_workspace::transaction(workspace_id, async || {
-        if !workspace_activity::lock_active(workspace_id).await? {
+        if !workspace_activity::lock_active_shared(workspace_id).await? {
             return Ok(None);
         }
         let changed = db::table("webhook_deliveries")
@@ -222,7 +222,7 @@ pub(crate) async fn deliver(
 async fn claim(delivery_id: u64, workspace_id: u64, dispatch_generation: Option<i64>) -> laravel::Result<Claim> {
     let lease_expired_before = laravel::now().minus(LEASE_EXPIRY_MINUTES.minutes()).timestamp();
     postgres_workspace::transaction_with_attempts(3, workspace_id, async || {
-        if !workspace_activity::lock_active(workspace_id).await? {
+        if !workspace_activity::lock_active_shared(workspace_id).await? {
             return Ok(Claim::Complete);
         }
         let Some(mut delivery) = WebhookDelivery::query()

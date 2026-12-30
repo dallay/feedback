@@ -57,6 +57,7 @@ export interface FeedbackAttachment {
 export interface FeedbackMessage {
     id: number;
     project_id: number;
+    project_name?: string;
     canonical_feedback_id: number | null;
     message: string;
     category: FeedbackCategory | null;

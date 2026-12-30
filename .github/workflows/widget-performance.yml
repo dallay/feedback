@@ -36,7 +36,7 @@ jobs:
         timeout-minutes: 30
         services:
             postgres:
-                image: postgres:17-alpine
+                image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
                 env:
                     POSTGRES_DB: feedback_perf
                     POSTGRES_USER: postgres
@@ -72,7 +72,7 @@ jobs:
               with:
                   persist-credentials: false
 
-            - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+            - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
               with:
                   toolchain: stable
 

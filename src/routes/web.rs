@@ -114,6 +114,10 @@ fn private_routes(route: &mut Router) {
             feedback::update_status,
         )
         .middleware(Throttle::per_minute(60).bucket("feedback-status"));
+    route.get(
+        "/projects/{project_id}/feedback/{feedback_id}/duplicates/candidates",
+        feedback::search_duplicate_candidates,
+    );
     route.post(
         "/projects/{project_id}/feedback/{feedback_id}/duplicates",
         feedback::link_duplicate,

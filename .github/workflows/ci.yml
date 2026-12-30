@@ -3,6 +3,8 @@ name: CI
 on:
     pull_request:
         branches: [main]
+    merge_group:
+        types: [checks_requested]
     push:
         branches: [main]
 
@@ -19,7 +21,7 @@ jobs:
         timeout-minutes: 45
         services:
             postgres:
-                image: postgres:17-alpine
+                image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
                 env:
                     POSTGRES_DB: feedback_test
                     POSTGRES_USER: postgres
@@ -76,7 +78,7 @@ jobs:
                   install: false
 
             - name: Set up Rust
-              uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+              uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
               with:
                   toolchain: stable
 
@@ -109,7 +111,7 @@ jobs:
               run: pnpm run lint:frontend
 
             - name: Lint Playwright test
-              run: pnpm exec vp lint e2e/owner-auth.js e2e/beta-waitlist-admin.spec.js e2e/workspace-lifecycle.spec.js e2e/widget-smoke.spec.js e2e/webhook-settings.spec.js e2e/webmcp-private.spec.js e2e/webmcp-native.spec.js playwright.config.js --type-aware --deny-warnings
+              run: pnpm run lint:e2e
 
             - name: Check frontend and E2E formatting
               run: pnpm run format:frontend
@@ -269,8 +271,21 @@ jobs:
               with:
                   persist-credentials: false
 
+            - name: Set up Docker Buildx
+              uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
             - name: Build production image
-              run: docker build --platform linux/amd64 --tag feedback:ci .
+              uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+              with:
+                  context: .
+                  platforms: linux/amd64
+                  tags: feedback:ci
+                  load: true
+                  push: false
+                  cache-from: |
+                      type=gha,scope=feedback-ci-amd64
+                      type=gha,scope=feedback-native-amd64
+                  cache-to: type=gha,mode=max,scope=feedback-ci-amd64
 
             - name: Smoke-test production image
               run: bash scripts/container-smoke.sh feedback:ci
@@ -278,7 +293,7 @@ jobs:
             - name: Rehearse production upgrade with existing tenants
               shell: bash
               env:
-                  BASE_COMMIT: ${{ github.event.pull_request.base.sha || github.event.before }}
+                  BASE_COMMIT: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha || github.event.before }}
               run: |
                   set -euo pipefail
                   [[ "$BASE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
