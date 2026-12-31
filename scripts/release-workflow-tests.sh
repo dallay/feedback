@@ -303,3 +303,72 @@ assert_success 'retry accepts both native smoke tests and a verified index' run_
 assert_output_contains 'version=1.1.0'
 assert_failure 'retry rejects failed native ARM64 smoke' run_promotion_retry retry-dispatch-native-failed-arm
 assert_failure 'retry rejects a missing native index' run_promotion_retry retry-dispatch-native-missing-index
+
+repo_root="$(cd "$script_dir/.." && pwd)"
+release_please_workflow="$repo_root/.github/workflows/release-please.yml"
+
+check_release_please_token_contract() {
+  local workflow_file="${1:-$release_please_workflow}"
+  ruby -ryaml -e '
+    workflow = YAML.safe_load_file(ARGV[0], permitted_classes: [], aliases: false)
+    abort("Expected workflow mapping") unless workflow.is_a?(Hash)
+
+    jobs = workflow["jobs"]
+    release_job = jobs.is_a?(Hash) ? jobs["release-please"] : nil
+    steps = release_job.is_a?(Hash) ? release_job["steps"] : nil
+    abort("Expected release-please job steps array") unless steps.is_a?(Array)
+
+    token_idx = steps.index { |s| s.is_a?(Hash) && s["id"] == "app-token" }
+    release_idx = steps.index { |s| s.is_a?(Hash) && s["id"] == "release" }
+    abort("Missing app-token step") if token_idx.nil?
+    abort("Missing release step") if release_idx.nil?
+    abort("Expected app-token step before release step") unless token_idx < release_idx
+
+    token_step = steps[token_idx]
+    release_step = steps[release_idx]
+
+    unless token_step["uses"].to_s.start_with?("actions/create-github-app-token@")
+      abort("Unexpected token action: #{token_step["uses"].inspect}")
+    end
+
+    expected_token_with = {
+      "client-id" => "${{ secrets.APP_ID }}",
+      "private-key" => "${{ secrets.APP_PRIVATE_KEY }}",
+      "permission-contents" => "write",
+      "permission-issues" => "write",
+      "permission-pull-requests" => "write"
+    }
+    actual_token_with = token_step["with"]
+    unless actual_token_with == expected_token_with
+      abort("Unexpected app-token inputs: expected #{expected_token_with.inspect}, got #{actual_token_with.inspect}")
+    end
+
+    unless release_step["uses"].to_s.start_with?("googleapis/release-please-action@")
+      abort("Unexpected release action: #{release_step["uses"].inspect}")
+    end
+
+    expected_release_token = "${{ steps.app-token.outputs.token }}"
+    actual_release_token = release_step.dig("with", "token")
+    unless actual_release_token == expected_release_token
+      abort("Unexpected release token handoff: expected #{expected_release_token.inspect}, got #{actual_release_token.inspect}")
+    end
+  ' "$workflow_file"
+}
+
+assert_success 'release-please workflow scopes GitHub App token to exact three permissions and preserves handoff' \
+  check_release_please_token_contract
+
+ruby -e 'File.write(ARGV[1], File.read(ARGV[0]).sub(/^.*permission-issues: write\n/, ""))' \
+  "$release_please_workflow" "$tmp_dir/release-please-missing-perm.yml"
+assert_failure 'release-please contract rejects missing permission-issues input' \
+  check_release_please_token_contract "$tmp_dir/release-please-missing-perm.yml"
+
+ruby -e 'File.write(ARGV[1], File.read(ARGV[0]).sub(/(permission-pull-requests: write\n)/, "\\1                  permission-packages: write\n"))' \
+  "$release_please_workflow" "$tmp_dir/release-please-extra-perm.yml"
+assert_failure 'release-please contract rejects unexpected extra permission input' \
+  check_release_please_token_contract "$tmp_dir/release-please-extra-perm.yml"
+
+ruby -e 'File.write(ARGV[1], File.read(ARGV[0]).sub("steps.app-token.outputs.token", "github.token"))' \
+  "$release_please_workflow" "$tmp_dir/release-please-bad-handoff.yml"
+assert_failure 'release-please contract rejects changed Release Please token handoff' \
+  check_release_please_token_contract "$tmp_dir/release-please-bad-handoff.yml"
