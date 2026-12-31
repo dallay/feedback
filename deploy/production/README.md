@@ -27,9 +27,10 @@ Reviewed production Compose change → GitHub Actions → ephemeral Tailscale no
 4. Before redeploying, inspect the rendered Stack spec with the same environment variables and
    compare it with the original. Confirm the same PostgreSQL digest, node and volume mount, same
    secrets and existing Traefik routing. Abort if any identity changes unexpectedly.
-5. Manually deploy the unchanged image first. Check Dokploy deployment status, then verify web
-   2/2 on distinct nodes, worker and DB 1/1 on the original node, the same database volume,
-   and HTTP 200 on `/up`, `/login` and `/feedback-loader.js`. Do not submit a real report.
+5. Manually deploy the unchanged image first. Check Dokploy deployment status, then verify `web`
+   2/2 on distinct nodes, `worker` 1/1 and `db` 1/1 on the original node, `scheduler` 1/1, the
+   same database volume, and HTTP 200 on `/up`, `/login` and `/feedback-loader.js`. Do not submit
+   a real report.
    If the source migration fails, revert to the exported raw Compose on the same service.
    Never delete the stack, secrets, or volume to roll back.
 
@@ -53,9 +54,8 @@ Release Please PR merge → stable tag → Release dispatch on main → tag CI a
 ```
 
 The release workflow never deploys or pushes to `main`. Its GitHub App opens at most one PR per
-version and changes only the shared web/worker image pin. It refuses to rewind the version or
-silently
-replace a digest for the same version. Compose-only changes are excluded from Release Please so
+version and changes only the shared `&application` image pin for `web`, `worker`, and `scheduler`.
+It refuses to rewind the version or silently replace a digest for the same version. Compose-only changes are excluded from Release Please so
 merging
 a promotion does not create another application release. Existing releases are not automatically
 backfilled when this automation is first installed. If the dispatch fails after the stable release
@@ -81,11 +81,11 @@ Compose file on `main` every five minutes and waits for successful main CI on th
 Dokploy stays on the private network; the scoped webhook credential is stored only on Fénix.
 
 After merge, distinguish webhook acceptance from a healthy rollout: check the latest check timestamp
-and whether a request remains pending, then verify Dokploy marked the rollout done, web 2/2 on
-distinct
-nodes, worker 1/1, the requested image digest on both app services, the unchanged database volume,
-and
-HTTP 200 on `/up`, `/login` and `/feedback-loader.js`. An ambiguous webhook outcome pauses further
+and whether a request remains pending, then verify Dokploy marked the rollout done, `web` 2/2 on
+distinct nodes, `worker` 1/1, `scheduler` 1/1, the requested image digest on all three app services
+(`web`, `worker`, and `scheduler`), healthy `scheduler` log activity for `webhooks:recover` and
+`workspaces:purge-expired`, the unchanged database volume, and HTTP 200 on `/up`, `/login` and
+`/feedback-loader.js`. An ambiguous webhook outcome pauses further
 requests until an operator checks Dokploy; do not blindly retry. To roll back, restore the previous
 reviewed Compose pin after confirming database schema compatibility. Never downgrade PostgreSQL in
 place.
@@ -124,22 +124,27 @@ Before merging the production Compose change:
 2. Store the key as an external Swarm secret on the production manager. Set
    `MARGINDROP_RESEND_SECRET` in the same Dokploy service to its **name**, never the key.
 3. Check that the reply queue has no unexpected pending records before enabling real delivery.
-4. After rollout verify both web tasks, the queue worker and the existing database volume. Send at
-   most one approved synthetic reply through the actual queue, then verify both provider delivery
-   and receipt. Provider acceptance alone is not delivery.
+4. After rollout verify both `web` tasks (`2/2`), the queue `worker` (`1/1`), `scheduler` (`1/1`),
+   and the existing database volume. Send at most one approved synthetic reply through the actual
+   queue, then verify both provider delivery and receipt. Provider acceptance alone is not delivery.
 5. Roll back by restoring the previous Compose revision. Never delete the database volume.
 
 ## Collaboration invitation pilot
 
-Enable `WORKSPACE_INVITATIONS_ENABLED` on the web and queue worker together,
-with the same application image and the database queue. Keep Resend credentials
-and egress worker-only. The feature exposes invitation management to workspace
-owners and accepts only token-bound enrollment. It does not open public
-registration or provision a workspace for the recipient.
+Production Compose (`deploy/production/docker-compose.yml`) enables
+`WORKSPACE_INVITATIONS_ENABLED: 'true'` on both `web` and `worker`, using the
+same application image and the database queue. Keep Resend credentials and
+egress worker-only. The feature exposes invitation management to workspace
+owners and accepts only token-bound enrollment. Public registration remains
+closed; when an invitation creates a new account, enrollment atomically
+provisions one private personal workspace alongside the invited team
+membership (see [personal workspace onboarding](../../docs/personal-workspace.md)).
 
-Before enabling, check the invitation migrations and confirm there are no
-unexpected pending invitation jobs. Prefer the worker-first rollout, then
-confirm both web replicas, the worker, `/up` and `/invitations/accept`. Use a
-separately approved test recipient to verify delivery and acceptance before
-inviting pilot participants. To suspend the pilot, disable the flag on both
-services and roll the worker; do not change the image or database volume.
+Before any invitation rollout or re-enablement, check the invitation
+migrations and confirm there are no unexpected pending invitation jobs. Prefer
+the worker-first rollout, then confirm both web replicas, the worker, `/up`
+and `/invitations/accept`. Use a separately approved test recipient to verify
+delivery and acceptance before inviting new pilot participants. To suspend
+invitations, set `WORKSPACE_INVITATIONS_ENABLED: 'false'` on both `web` and
+`worker`, update this runbook, and roll the worker; do not change the image or
+database volume.

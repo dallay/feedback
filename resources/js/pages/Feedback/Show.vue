@@ -104,7 +104,11 @@ const replyFormError = ref('');
 const replyStatusMessage = ref('');
 const deletingAttachment = ref(false);
 const attachmentDeleted = ref(false);
+const attachmentPendingDeletion = ref(false);
 const attachmentDeleteError = ref('');
+const isAttachmentPendingDeletion = computed(
+    () => Boolean(props.attachment?.pending_deletion) || attachmentPendingDeletion.value,
+);
 let webMcpRegistration: ToolRegistration | undefined;
 const statusKeys: Record<FeedbackStatus, TranslationKey> = {
     [FEEDBACK_STATUS.New]: 'status.new',
@@ -346,12 +350,14 @@ function deleteScreenshot(): void {
     router.delete(attachmentUrl.value, {
         preserveScroll: true,
         onSuccess: () => {
+            attachmentPendingDeletion.value = false;
             attachmentDeleted.value = true;
         },
         onError: () => {
             attachmentDeleteError.value = t('feedback.screenshotDeleteFailed');
         },
         onHttpException: () => {
+            attachmentPendingDeletion.value = true;
             attachmentDeleteError.value = t('feedback.screenshotDeleteFailed');
             return false;
         },
@@ -804,17 +810,22 @@ onUnmounted(() => {
                                 {{
                                     deletingAttachment
                                         ? t('feedback.screenshotDeleting')
-                                        : t('feedback.screenshotDelete')
+                                        : isAttachmentPendingDeletion
+                                          ? t('feedback.screenshotRetryDelete')
+                                          : t('feedback.screenshotDelete')
                                 }}
                             </Button>
                         </CardHeader>
                         <CardContent class="flex flex-col gap-3">
                             <img
-                                v-if="props.attachment"
+                                v-if="props.attachment && !isAttachmentPendingDeletion"
                                 :src="attachmentUrl"
                                 :alt="t('feedback.screenshotAlt')"
                                 class="max-h-[28rem] w-full rounded-md border bg-muted/30 object-contain"
                             />
+                            <Alert v-else-if="props.attachment && isAttachmentPendingDeletion" variant="destructive">
+                                <AlertDescription>{{ t('feedback.screenshotPendingDeletion') }}</AlertDescription>
+                            </Alert>
                             <output
                                 v-else-if="attachmentDeleted"
                                 aria-live="polite"
@@ -822,7 +833,7 @@ onUnmounted(() => {
                             >
                                 {{ t('feedback.screenshotDeleted') }}
                             </output>
-                            <Alert v-if="attachmentDeleteError" variant="destructive">
+                            <Alert v-if="attachmentDeleteError && !isAttachmentPendingDeletion" variant="destructive">
                                 <AlertDescription>{{ attachmentDeleteError }}</AlertDescription>
                             </Alert>
                         </CardContent>

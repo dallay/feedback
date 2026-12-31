@@ -54,6 +54,7 @@ export interface FeedbackAttachment {
     width: number;
     height: number;
     created_at: string;
+    pending_deletion: boolean;
 }
 
 export interface FeedbackMessage {

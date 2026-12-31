@@ -93,6 +93,11 @@ jobs:
                   python3 scripts/check-feedback-boundaries.py --self-test
                   python3 scripts/check-feedback-boundaries.py
 
+            - name: Check invitation and workspace documentation drift
+              run: |
+                  python3 scripts/check-invitation-docs-drift.py --self-test
+                  python3 scripts/check-invitation-docs-drift.py
+
             - name: Install cargo-audit
               uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2
               with:

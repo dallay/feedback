@@ -9,6 +9,7 @@ interface WidgetPageProps {
     allowedOrigins: string[];
     appearance: WidgetAppearance;
     turnstileSiteKey?: string | null;
+    attachmentsEnabled: boolean;
 }
 
 function readRawPagePayload(element: HTMLElement): string | null {
@@ -50,6 +51,7 @@ function readWidgetProps(element: HTMLElement): WidgetPageProps | null {
                 panel_width: null,
             },
             turnstileSiteKey: props.turnstileSiteKey ?? null,
+            attachmentsEnabled: props.attachmentsEnabled === true,
         };
     } catch {
         return null;

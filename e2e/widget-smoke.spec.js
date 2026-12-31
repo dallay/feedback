@@ -1298,30 +1298,70 @@ test('bug reports support opt-in screenshot upload, retry after failure, private
     expect(anonResponse.status).not.toBe(200);
     expect(anonResponse.headers.get('content-type') ?? '').not.toContain('image/');
 
-    // 5. Owner delete: simulated 503 shows inline destructive Alert, then retry deletes cleanly.
-    let failedDeleteOnce = false;
-    await page.route(`**${imgSrc}`, async (route) => {
-        if (route.request().method() === 'DELETE' && !failedDeleteOnce) {
-            failedDeleteOnce = true;
-            await route.fulfill({
-                status: 503,
-                contentType: 'text/plain',
-                body: 'Storage temporarily unavailable',
-            });
-            return;
+    // 5. Real server-side owner delete retry: inject a real filesystem unlink failure on the
+    // stored attachment directory, verify repeated 503 and truthful pending-deletion state across
+    // reload, then restore permissions and verify retry deletes the real object while preserving feedback.
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const attachmentRoot = path.resolve(process.cwd(), 'storage/app/private/feedback-attachments');
+    const findStoredFiles = (dir) => {
+        if (!fs.existsSync(dir)) {
+            return [];
         }
-        await route.continue();
-    });
+        const results = [];
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+            const fullPath = path.join(dir, entry.name);
+            if (entry.isDirectory()) {
+                results.push(...findStoredFiles(fullPath));
+            } else if (entry.isFile()) {
+                results.push(fullPath);
+            }
+        }
+        return results;
+    };
 
-    await page.getByRole('button', { name: 'Delete screenshot' }).click();
-    await expect(page.getByRole('alert')).toContainText('Could not delete the screenshot. Please try again.');
-    await expect(triageImg).toBeVisible();
+    const storedFiles = findStoredFiles(attachmentRoot);
+    expect(storedFiles.length).toBeGreaterThan(0);
+    const latestFile = storedFiles
+        .map((filePath) => ({ filePath, mtimeMs: fs.statSync(filePath).mtimeMs }))
+        .sort((left, right) => right.mtimeMs - left.mtimeMs)[0].filePath;
+    const parentDir = path.dirname(latestFile);
 
-    await page.getByRole('button', { name: 'Delete screenshot' }).click();
+    fs.chmodSync(parentDir, 0o555);
+    try {
+        // First real DELETE hits the server -> unlink fails -> server tombstones row and returns 503.
+        const firstDelete = page.waitForResponse(
+            (response) => response.url().endsWith(imgSrc) && response.request().method() === 'DELETE',
+        );
+        await page.getByRole('button', { name: 'Delete screenshot' }).click();
+        expect((await firstDelete).status()).toBe(503);
+        await expect(page.getByRole('alert')).toContainText('Screenshot deletion is pending');
+        expect(fs.existsSync(latestFile)).toBe(true);
+
+        // Full page reload truthfully exposes pending deletion (no broken <img>, retry button remains).
+        await page.reload();
+        await expect(triageImg).toHaveCount(0);
+        await expect(page.getByRole('alert')).toContainText('Screenshot deletion is pending');
+        await expect(page.getByRole('button', { name: 'Retry deletion' })).toBeVisible();
+
+        // Second real DELETE while storage is still read-only MUST still return 503 (never false success).
+        const secondDelete = page.waitForResponse(
+            (response) => response.url().endsWith(imgSrc) && response.request().method() === 'DELETE',
+        );
+        await page.getByRole('button', { name: 'Retry deletion' }).click();
+        expect((await secondDelete).status()).toBe(503);
+        expect(fs.existsSync(latestFile)).toBe(true);
+    } finally {
+        fs.chmodSync(parentDir, 0o755);
+    }
+
+    // Storage recovered: retry DELETE now removes real object & DB rows and preserves parent feedback.
+    await page.getByRole('button', { name: 'Retry deletion' }).click();
     await expect(
         page.getByText('Screenshot permanently deleted. The feedback report was kept.', { exact: true }),
     ).toBeVisible();
     await expect(triageImg).toHaveCount(0);
+    expect(fs.existsSync(latestFile)).toBe(false);
     // Parent feedback record remains intact.
     await expect(page.getByText(bugMessage, { exact: true })).toBeVisible();
 });

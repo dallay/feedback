@@ -12,7 +12,8 @@ GRANT SELECT ON public.projects, public.project_origins, public.feedbacks,
 GRANT INSERT ON public.feedback_notes TO feedback_private_http_test;
 GRANT USAGE ON SEQUENCE public.feedback_notes_id_seq TO feedback_private_http_test;
 GRANT UPDATE (deleted_at, updated_at), DELETE ON public.feedback_attachments TO feedback_private_http_test;
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.attachment_deletions TO feedback_private_http_test;
+GRANT SELECT, INSERT, DELETE ON public.attachment_deletions TO feedback_private_http_test;
+GRANT UPDATE (attempts, next_attempt_at, updated_at) ON public.attachment_deletions TO feedback_private_http_test;
 GRANT USAGE ON SEQUENCE public.attachment_deletions_id_seq TO feedback_private_http_test;
 
 DO
@@ -23,7 +24,7 @@ $policies$
     BEGIN
         FOREACH t IN ARRAY ARRAY [
             'projects', 'project_origins', 'feedbacks', 'feedback_notes', 'feedback_status_events', 'feedback_replies',
-            'feedback_attachments'
+            'feedback_attachments', 'attachment_deletions'
             ]
             LOOP
                 EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
