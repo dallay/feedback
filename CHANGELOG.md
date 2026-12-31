@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.17.1](https://github.com/dallay/feedback/compare/v0.17.0...v0.17.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **attachments:** harden outbox RLS, deletion retry, and storage ([#251](https://github.com/dallay/feedback/issues/251)) ([d43709e](https://github.com/dallay/feedback/commit/d43709ed1472bd5a3948ff1b8506b1edf7f84ff3))
+
+
+### Documentation
+
+* sync invitation and workspace docs with CI drift check ([#253](https://github.com/dallay/feedback/issues/253)) ([e681450](https://github.com/dallay/feedback/commit/e681450a6bbd839bdf8f0e1441ba54efdeff0205))
+
 ## [0.17.0](https://github.com/dallay/feedback/compare/v0.16.1...v0.17.0) (2026-12-30)
 
 
