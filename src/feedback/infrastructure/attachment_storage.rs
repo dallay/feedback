@@ -69,6 +69,12 @@ pub(crate) async fn get_bytes(disk_name: &str, path: &str) -> laravel::Result<Op
     }
 }
 
+/// Deletes an attachment object on a verified private cleanup backend.
+///
+/// Treating `NotFound` as idempotent success is safe only because
+/// `open_private_disk_for_cleanup` verifies an authoritative private disk and
+/// fails closed on unverified production local roots, preventing a replica or
+/// worker with a separate filesystem from falsely clearing tombstones/outbox rows.
 pub(crate) async fn delete_object(disk_name: &str, path: &str) -> laravel::Result<()> {
     let disk = open_private_disk_for_cleanup(disk_name)?;
     match timeout(STORAGE_OP_TIMEOUT, disk.delete(path))

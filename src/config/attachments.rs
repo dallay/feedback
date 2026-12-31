@@ -73,11 +73,12 @@ pub(crate) fn validate_private_disk_name(name: &str) -> laravel::Result<()> {
     validate_private_disk_for_cleanup(name)
 }
 
-/// Validates private-disk safety independently of feature enablement so
-/// authorized cleanup (owner deletion, retention purge, and workspace erasure)
-/// can still remove pre-existing valid private objects/tombstones when new
-/// screenshot intake and reads are disabled in production, while failing closed
-/// whenever no verified private disk backend is available.
+/// Validates private-disk safety and authoritative storage identity independently
+/// of feature enablement so authorized cleanup (owner deletion, retention purge,
+/// and workspace erasure) can remove pre-existing objects/tombstones only when a
+/// verified private durable backend is available, while failing closed whenever
+/// storage identity/durability cannot be verified (including unverified local
+/// container roots in production).
 pub(crate) fn validate_private_disk_for_cleanup(name: &str) -> laravel::Result<()> {
     let config = laravel::config();
     let section = config.section::<AttachmentConfig>();
@@ -88,7 +89,11 @@ pub(crate) fn validate_private_disk_for_cleanup(name: &str) -> laravel::Result<(
         return Err(laravel::abort(500));
     }
 
-    if !is_private_disk_config(trimmed, &config.filesystems.disks) {
+    let is_production = config.app.env.is_production();
+    if !is_private_disk_config_for_env(trimmed, &config.filesystems.disks, is_production) {
+        if is_production {
+            return Err(laravel::abort(503));
+        }
         return Err(laravel::abort(500));
     }
 
@@ -247,26 +252,44 @@ fn is_verified_private_local_disk(
     true
 }
 
-/// Fail-closed check that the resolved `DiskConfig` is a verified local private disk
-/// (`!public`, `mount.is_none()`, canonical real path under `<cwd>/storage/app/private`,
-/// and no real-path or symlink overlap with web-root or any public/mounted disk).
-///
-/// Remote object storage (`S3`, `LaravelCloud`) and ambiguous `ReadThrough` disks
-/// fail closed until real remote bucket-policy/ACL verification is implemented.
-pub(crate) fn is_private_disk_config(name: &str, disks: &BTreeMap<String, DiskConfig>) -> bool {
+/// Fail-closed check that the resolved `DiskConfig` is a verified private disk
+/// for the given environment:
+/// - Outside production, accepts a verified local private disk (`!public`,
+///   `mount.is_none()`, canonical real path under `<cwd>/storage/app/private`,
+///   and no real-path or symlink overlap with web-root or any public/mounted disk).
+/// - In production, `Local` disks fail closed because multi-replica deployments
+///   without a verified shared durable attachment mount cannot establish that a
+///   `NotFound` object is absent from authoritative storage.
+/// - Remote object storage (`S3`, `LaravelCloud`) and ambiguous `ReadThrough`
+///   disks fail closed until real remote bucket-policy/ACL verification is added.
+pub(crate) fn is_private_disk_config_for_env(
+    name: &str,
+    disks: &BTreeMap<String, DiskConfig>,
+    is_production: bool,
+) -> bool {
     let Ok(cwd) = std::env::current_dir() else {
         return false;
     };
-    is_private_disk_config_in_base_dir(name, disks, &cwd)
+    is_private_disk_config_in_base_dir(name, disks, &cwd, is_production)
 }
 
-fn is_private_disk_config_in_base_dir(name: &str, disks: &BTreeMap<String, DiskConfig>, base_dir: &Path) -> bool {
+fn is_private_disk_config_in_base_dir(
+    name: &str,
+    disks: &BTreeMap<String, DiskConfig>,
+    base_dir: &Path,
+    is_production: bool,
+) -> bool {
     let Some(config) = disks.get(name) else {
         return false;
     };
 
     match config {
-        DiskConfig::Local(local) => is_verified_private_local_disk(name, local, disks, base_dir),
+        DiskConfig::Local(local) => {
+            if is_production {
+                return false;
+            }
+            is_verified_private_local_disk(name, local, disks, base_dir)
+        }
         DiskConfig::S3(_) | DiskConfig::LaravelCloud(_) | DiskConfig::ReadThrough(_) => false,
     }
 }
@@ -291,7 +314,9 @@ mod tests {
 
     use laravel::config::filesystems::{DiskConfig, LaravelCloudDisk, LocalDisk, ReadThroughDisk, S3Disk};
 
-    use super::{enabled_for_env, is_private_disk_config, is_private_disk_config_in_base_dir, validate_visibility};
+    use super::{
+        enabled_for_env, is_private_disk_config_for_env, is_private_disk_config_in_base_dir, validate_visibility,
+    };
 
     struct TempDirGuard(PathBuf);
 
@@ -380,18 +405,22 @@ mod tests {
             DiskConfig::ReadThrough(ReadThroughDisk::new("local", "local")),
         );
 
-        assert!(is_private_disk_config("local", &disks));
-        assert!(!is_private_disk_config("public", &disks));
-        assert!(!is_private_disk_config("mounted_private", &disks));
-        assert!(!is_private_disk_config("custom_public", &disks));
-        assert!(!is_private_disk_config("web_root_alias", &disks));
-        assert!(!is_private_disk_config("public_storage_alias", &disks));
-        assert!(!is_private_disk_config("traversal_root", &disks));
-        assert!(!is_private_disk_config("shares_mounted_root", &disks));
-        assert!(!is_private_disk_config("private_s3", &disks));
-        assert!(!is_private_disk_config("private_cloud", &disks));
-        assert!(!is_private_disk_config("rt_local", &disks));
-        assert!(!is_private_disk_config("unknown", &disks));
+        assert!(is_private_disk_config_for_env("local", &disks, false));
+        assert!(
+            !is_private_disk_config_for_env("local", &disks, true),
+            "production local disk must fail closed until storage identity/durability is explicitly verified"
+        );
+        assert!(!is_private_disk_config_for_env("public", &disks, false));
+        assert!(!is_private_disk_config_for_env("mounted_private", &disks, false));
+        assert!(!is_private_disk_config_for_env("custom_public", &disks, false));
+        assert!(!is_private_disk_config_for_env("web_root_alias", &disks, false));
+        assert!(!is_private_disk_config_for_env("public_storage_alias", &disks, false));
+        assert!(!is_private_disk_config_for_env("traversal_root", &disks, false));
+        assert!(!is_private_disk_config_for_env("shares_mounted_root", &disks, false));
+        assert!(!is_private_disk_config_for_env("private_s3", &disks, false));
+        assert!(!is_private_disk_config_for_env("private_cloud", &disks, false));
+        assert!(!is_private_disk_config_for_env("rt_local", &disks, false));
+        assert!(!is_private_disk_config_for_env("unknown", &disks, false));
     }
 
     #[cfg(unix)]
@@ -479,22 +508,70 @@ mod tests {
         );
         disks.insert("outside_root".into(), DiskConfig::Local(LocalDisk::new("outside")));
 
-        assert!(is_private_disk_config_in_base_dir("local", &disks, &base));
-        assert!(is_private_disk_config_in_base_dir("abs_private", &disks, &base));
-        assert!(!is_private_disk_config_in_base_dir("abs_public_alias", &disks, &base));
-        assert!(!is_private_disk_config_in_base_dir("abs_web_root_alias", &disks, &base));
-        assert!(!is_private_disk_config_in_base_dir("abs_mounted_alias", &disks, &base));
-        assert!(!is_private_disk_config_in_base_dir("symlink_public", &disks, &base));
+        assert!(is_private_disk_config_in_base_dir("local", &disks, &base, false));
+        assert!(!is_private_disk_config_in_base_dir("local", &disks, &base, true));
+        assert!(is_private_disk_config_in_base_dir("abs_private", &disks, &base, false));
+        assert!(!is_private_disk_config_in_base_dir("abs_private", &disks, &base, true));
+        assert!(!is_private_disk_config_in_base_dir(
+            "abs_public_alias",
+            &disks,
+            &base,
+            false
+        ));
+        assert!(!is_private_disk_config_in_base_dir(
+            "abs_web_root_alias",
+            &disks,
+            &base,
+            false
+        ));
+        assert!(!is_private_disk_config_in_base_dir(
+            "abs_mounted_alias",
+            &disks,
+            &base,
+            false
+        ));
+        assert!(!is_private_disk_config_in_base_dir(
+            "symlink_public",
+            &disks,
+            &base,
+            false
+        ));
         assert!(!is_private_disk_config_in_base_dir(
             "symlink_public_nested",
             &disks,
-            &base
+            &base,
+            false
         ));
-        assert!(!is_private_disk_config_in_base_dir("symlink_mounted", &disks, &base));
-        assert!(!is_private_disk_config_in_base_dir("symlink_web_root", &disks, &base));
-        assert!(!is_private_disk_config_in_base_dir("dangling_symlink", &disks, &base));
-        assert!(!is_private_disk_config_in_base_dir("regular_file_root", &disks, &base));
-        assert!(!is_private_disk_config_in_base_dir("outside_root", &disks, &base));
+        assert!(!is_private_disk_config_in_base_dir(
+            "symlink_mounted",
+            &disks,
+            &base,
+            false
+        ));
+        assert!(!is_private_disk_config_in_base_dir(
+            "symlink_web_root",
+            &disks,
+            &base,
+            false
+        ));
+        assert!(!is_private_disk_config_in_base_dir(
+            "dangling_symlink",
+            &disks,
+            &base,
+            false
+        ));
+        assert!(!is_private_disk_config_in_base_dir(
+            "regular_file_root",
+            &disks,
+            &base,
+            false
+        ));
+        assert!(!is_private_disk_config_in_base_dir(
+            "outside_root",
+            &disks,
+            &base,
+            false
+        ));
 
         // Reverse alias: a mounted disk whose root is a symlink pointing into `storage/app/private`
         // MUST cause `"local"` itself to fail closed.
@@ -507,7 +584,7 @@ mod tests {
             "mounted_escape".into(),
             DiskConfig::Local(LocalDisk::new("storage/app/mounted_escape").mount("/leak")),
         );
-        assert!(!is_private_disk_config_in_base_dir("local", &disks, &base));
+        assert!(!is_private_disk_config_in_base_dir("local", &disks, &base, false));
 
         // Direct private-root symlink: if `storage/app/private` itself is a symlink to `storage/app/public`,
         // `"local"` MUST fail closed.
@@ -521,6 +598,11 @@ mod tests {
         .expect("symlink private root to public");
         let mut minimal = BTreeMap::new();
         minimal.insert("local".into(), DiskConfig::Local(LocalDisk::new("storage/app/private")));
-        assert!(!is_private_disk_config_in_base_dir("local", &minimal, &symlinked_base));
+        assert!(!is_private_disk_config_in_base_dir(
+            "local",
+            &minimal,
+            &symlinked_base,
+            false
+        ));
     }
 }

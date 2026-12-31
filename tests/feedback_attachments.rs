@@ -1360,28 +1360,75 @@ async fn attachments_fail_closed_in_production_while_plain_feedback_succeeds() -
                 .await;
             fake_disk.assert_exists(&legacy_key).await;
 
-            // 2) Once a verified private disk ("local") is available, authorized owner DELETE retry
-            //    removes the object and cleans up both tombstone and outbox rows while keeping the report.
+            // 2) Synthetic two-root regression in production:
+            //    Root A (original replica) holds the object bytes, while Root B (a different or
+            //    replaced replica/worker/scheduler container) reports the object missing (NotFound).
+            //    Production local cleanup MUST fail closed so Root B never treats NotFound on an
+            //    unverified local root as successful deletion; tombstone, outbox, and Root A's
+            //    object MUST all survive for retry.
+            let replica_a_disk = fake_disk;
+            replica_a_disk.assert_exists(&legacy_key).await;
+
+            // Switch the active "local" disk to a distinct local root (Root B) where the object is absent.
+            let replica_b_disk = storage::fake("local")?;
+            replica_b_disk.assert_missing(&legacy_key).await;
+            assert!(
+                replica_b_disk
+                    .get(&legacy_key)
+                    .await
+                    .is_err_and(|err| err.is::<laravel::storage::NotFound>()),
+                "Root B must report NotFound for the object held in Root A"
+            );
+
             db::table("feedback_attachments")
                 .filter(col("feedback_id").eq(feedback_id))
                 .update(values! { disk: "local" })
                 .await?;
             db::table("attachment_deletions")
                 .filter(col("storage_path").eq(legacy_key.as_str()))
-                .update(values! { disk: "local" })
+                .update(values! { disk: "local", attempts: 0i32, next_attempt_at: overdue })
                 .await?;
+
+            // Owner DELETE on Replica B (Root B) MUST fail closed with 503 and preserve tombstone + outbox.
             app_prod
                 .delete(&attachment_path)
                 .acting_as(&owner)
                 .await
-                .assert_redirect();
-            fake_disk.assert_missing(&legacy_key).await;
+                .assert_status(503);
             app_prod
-                .assert_database_missing("feedback_attachments", json!({ "feedback_id": feedback_id }))
+                .assert_database_has("feedback_attachments", json!({ "feedback_id": feedback_id }))
                 .await;
             app_prod
-                .assert_database_missing("attachment_deletions", json!({ "storage_path": legacy_key }))
+                .assert_database_has(
+                    "attachment_deletions",
+                    json!({ "storage_path": legacy_key, "state": "pending_delete", "attempts": 1 }),
+                )
                 .await;
+            replica_a_disk.assert_exists(&legacy_key).await;
+            replica_b_disk.assert_missing(&legacy_key).await;
+
+            // Scheduled retention/outbox purge on Replica B (Root B) MUST also fail closed,
+            // increment attempts for retry, and preserve tombstone + outbox + Root A's object.
+            db::table("attachment_deletions")
+                .filter(col("storage_path").eq(legacy_key.as_str()))
+                .update(values! { next_attempt_at: overdue })
+                .await?;
+            app_prod
+                .command("attachments:purge-expired")
+                .await
+                .assert_successful()
+                .assert_error_output_contains("Purged 0 expired attachment(s).");
+            app_prod
+                .assert_database_has("feedback_attachments", json!({ "feedback_id": feedback_id }))
+                .await;
+            app_prod
+                .assert_database_has(
+                    "attachment_deletions",
+                    json!({ "storage_path": legacy_key, "state": "pending_delete", "attempts": 2 }),
+                )
+                .await;
+            replica_a_disk.assert_exists(&legacy_key).await;
+            replica_b_disk.assert_missing(&legacy_key).await;
             app_prod
                 .assert_database_has(
                     "feedbacks",
@@ -1389,60 +1436,7 @@ async fn attachments_fail_closed_in_production_while_plain_feedback_succeeds() -
                 )
                 .await;
 
-            // 3) Scheduled retention/outbox purge also cleans up a pre-existing legacy tombstone on a
-            //    verified private disk in production while reads and new screenshot intake remain denied.
-            let legacy_purge_key = format!(
-                "feedback-attachments/{workspace_id}/{}/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.png",
-                project.id
-            );
-            fake_disk
-                .put(&legacy_purge_key, sample_png_with_text_metadata())
-                .await?;
-            db::table("feedback_attachments")
-                .insert(values! {
-                    feedback_id: feedback_id,
-                    project_id: project.id,
-                    workspace_id: workspace_id,
-                    disk: "local",
-                    storage_path: legacy_purge_key.as_str(),
-                    mime_type: "image/png",
-                    byte_size: 128i64,
-                    width: 4i32,
-                    height: 3i32,
-                    expires_at: expires_at,
-                    deleted_at: now,
-                    created_at: overdue,
-                    updated_at: now,
-                })
-                .await?;
-            db::table("attachment_deletions")
-                .insert(values! {
-                    workspace_id: workspace_id,
-                    disk: "local",
-                    storage_path: legacy_purge_key.as_str(),
-                    state: "pending_delete",
-                    claim_token: None::<String>,
-                    claimed_until: None::<laravel::time::Timestamp>,
-                    attempts: 0i32,
-                    next_attempt_at: overdue,
-                    created_at: overdue,
-                    updated_at: overdue,
-                })
-                .await?;
-            app_prod
-                .command("attachments:purge-expired")
-                .await
-                .assert_successful()
-                .assert_error_output_contains("Purged 1 expired attachment(s).");
-            fake_disk.assert_missing(&legacy_purge_key).await;
-            app_prod
-                .assert_database_missing("feedback_attachments", json!({ "feedback_id": feedback_id }))
-                .await;
-            app_prod
-                .assert_database_missing("attachment_deletions", json!({ "storage_path": legacy_purge_key }))
-                .await;
-
-            // New screenshot intake and reads remain denied in production after cleanup.
+            // New screenshot intake and reads remain denied in production.
             app_prod
                 .post(format!("/api/feedback/{}", project.id))
                 .header("origin", ALLOWED_ORIGIN)
@@ -1463,6 +1457,14 @@ async fn attachments_fail_closed_in_production_while_plain_feedback_succeeds() -
                 .assert_status(503);
 
             // Clean up rows because this test intentionally omits refresh_database under APP_ENV=production.
+            db::table("attachment_deletions")
+                .filter(col("workspace_id").eq(workspace_id))
+                .delete()
+                .await?;
+            db::table("feedback_attachments")
+                .filter(col("workspace_id").eq(workspace_id))
+                .delete()
+                .await?;
             db::table("feedbacks")
                 .filter(col("project_id").eq(project.id))
                 .delete()
@@ -1485,6 +1487,145 @@ async fn attachments_fail_closed_in_production_while_plain_feedback_succeeds() -
             Ok(())
         })
         .await
+}
+
+#[laravel::test]
+async fn idempotent_deletion_succeeds_when_object_already_missing_on_verified_storage(
+    app: Application,
+) -> laravel::Result<()> {
+    let fake_disk = storage::fake("local")?;
+    let owner = User::factory().create().await?;
+    let (workspace_id, project) = workspace_project("att-idempotent-missing", &owner).await?;
+
+    let now = laravel::now().timestamp();
+    let overdue = now.checked_sub(5.minutes()).map_err(|_| laravel::abort(500))?;
+    let expires_at = now
+        .checked_add((90 * 86_400).seconds())
+        .map_err(|_| laravel::abort(500))?;
+
+    // Case 1: Scheduled outbox purge on verified non-production storage treats NotFound as idempotent success.
+    let purge_feedback_id = db::table("feedbacks")
+        .insert_get_id(
+            values! {
+                project_id: project.id,
+                workspace_id: workspace_id,
+                message: "Verified storage missing-object purge",
+                category: "bug",
+                status: "new",
+            },
+            "id",
+        )
+        .await?;
+    let missing_purge_key = format!(
+        "feedback-attachments/{workspace_id}/{}/cccccccccccccccccccccccccccccccccccccccc.png",
+        project.id
+    );
+    fake_disk.assert_missing(&missing_purge_key).await;
+    db::table("feedback_attachments")
+        .insert(values! {
+            feedback_id: purge_feedback_id,
+            project_id: project.id,
+            workspace_id: workspace_id,
+            disk: "local",
+            storage_path: missing_purge_key.as_str(),
+            mime_type: "image/png",
+            byte_size: 128i64,
+            width: 4i32,
+            height: 3i32,
+            expires_at: expires_at,
+            deleted_at: now,
+            created_at: overdue,
+            updated_at: now,
+        })
+        .await?;
+    db::table("attachment_deletions")
+        .insert(values! {
+            workspace_id: workspace_id,
+            disk: "local",
+            storage_path: missing_purge_key.as_str(),
+            state: "pending_delete",
+            claim_token: None::<String>,
+            claimed_until: None::<laravel::time::Timestamp>,
+            attempts: 0i32,
+            next_attempt_at: overdue,
+            created_at: overdue,
+            updated_at: overdue,
+        })
+        .await?;
+
+    app.command("attachments:purge-expired")
+        .await
+        .assert_successful()
+        .assert_error_output_contains("Purged 1 expired attachment(s).");
+    app.assert_database_missing("feedback_attachments", json!({ "feedback_id": purge_feedback_id }))
+        .await;
+    app.assert_database_missing("attachment_deletions", json!({ "storage_path": missing_purge_key }))
+        .await;
+
+    // Case 2: Owner DELETE retry on verified non-production storage also treats NotFound as idempotent success.
+    let owner_feedback_id = db::table("feedbacks")
+        .insert_get_id(
+            values! {
+                project_id: project.id,
+                workspace_id: workspace_id,
+                message: "Verified storage missing-object owner delete",
+                category: "bug",
+                status: "new",
+            },
+            "id",
+        )
+        .await?;
+    let missing_owner_key = format!(
+        "feedback-attachments/{workspace_id}/{}/dddddddddddddddddddddddddddddddddddddddd.png",
+        project.id
+    );
+    fake_disk.assert_missing(&missing_owner_key).await;
+    db::table("feedback_attachments")
+        .insert(values! {
+            feedback_id: owner_feedback_id,
+            project_id: project.id,
+            workspace_id: workspace_id,
+            disk: "local",
+            storage_path: missing_owner_key.as_str(),
+            mime_type: "image/png",
+            byte_size: 128i64,
+            width: 4i32,
+            height: 3i32,
+            expires_at: expires_at,
+            deleted_at: now,
+            created_at: overdue,
+            updated_at: now,
+        })
+        .await?;
+    db::table("attachment_deletions")
+        .insert(values! {
+            workspace_id: workspace_id,
+            disk: "local",
+            storage_path: missing_owner_key.as_str(),
+            state: "pending_delete",
+            claim_token: None::<String>,
+            claimed_until: None::<laravel::time::Timestamp>,
+            attempts: 0i32,
+            next_attempt_at: overdue,
+            created_at: overdue,
+            updated_at: overdue,
+        })
+        .await?;
+
+    let owner_attachment_path = format!(
+        "/w/att-idempotent-missing/projects/{}/feedback/{owner_feedback_id}/attachment",
+        project.id
+    );
+    app.delete(&owner_attachment_path)
+        .acting_as(&owner)
+        .await
+        .assert_redirect();
+    app.assert_database_missing("feedback_attachments", json!({ "feedback_id": owner_feedback_id }))
+        .await;
+    app.assert_database_missing("attachment_deletions", json!({ "storage_path": missing_owner_key }))
+        .await;
+
+    Ok(())
 }
 
 #[laravel::test]
