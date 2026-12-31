@@ -71,7 +71,6 @@ mod ci_seed {
         Ok(0)
     }
 }
-mod inspire;
 mod provision_owner;
 mod reset_password;
 
@@ -79,7 +78,6 @@ use laravel::schedule::{self, Schedule};
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
-    schedule.command("inspire").hourly();
     schedule.command("webhooks:recover").every_minute();
     schedule.command("workspaces:purge-expired").hourly();
     schedule.command("attachments:purge-expired").hourly();
