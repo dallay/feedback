@@ -64,7 +64,7 @@ test('native Chrome discovers and calls the authorized widget tool without submi
         email,
     });
     expect(result).toContain('not submitted');
-    await expect(widget.getByRole('combobox')).toHaveText('Bug');
+    await expect(widget.locator('#feedback-category')).toHaveValue('bug');
     await expect(widget.getByLabel('Message')).toHaveValue(message);
     await expect(widget.getByRole('textbox', { name: 'Email (optional)' })).toHaveValue(email);
     await expect(widget.getByRole('checkbox', { name: 'Include reproduction context' })).not.toBeChecked();

@@ -49,6 +49,8 @@ const formUsesField: Rule = {
         'resources/js/pages/Auth/AcceptInvitation.vue',
         'resources/js/pages/Dashboard.vue',
         'resources/js/pages/Projects/Show.vue',
+        // Embedded widget intentionally uses zero-dependency native HTML controls to keep cold-open bundle compact.
+        'resources/js/pages/Widget.vue',
         'resources/js/pages/Workspaces/BetaWaitlist.vue',
         'resources/js/pages/Workspaces/Invitations.vue',
     ],
