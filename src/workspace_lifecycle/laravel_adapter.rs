@@ -225,16 +225,38 @@ pub(crate) async fn restore(user: u64, slug: &str) -> laravel::Result<bool> {
     .await
 }
 
-fn conflicts_with_project(label: &str, workspace_id: u64) -> db::Condition {
-    let parent = col("projects.workspace_id");
+fn parent_conflict(label: &str, workspace_id: u64) -> db::Condition {
     let child = col(label);
-    child.clone().is_not_null()
-        & (parent.clone().eq(workspace_id) | child.clone().eq(workspace_id))
-        & (parent.clone().is_null() | child.ne(parent))
+    col("projects.workspace_id").eq(workspace_id) & child.clone().is_not_null() & child.ne(workspace_id)
+}
+
+fn child_conflict(label: &str, workspace_id: u64) -> db::Condition {
+    let parent = col("projects.workspace_id");
+    col(label).eq(workspace_id) & (parent.clone().is_null() | parent.ne(workspace_id))
+}
+
+async fn has_conflicting_label(
+    build_query: impl Fn() -> Builder,
+    label: &str,
+    workspace_id: u64,
+) -> laravel::Result<bool> {
+    if build_query()
+        .filter(parent_conflict(label, workspace_id))
+        .exists()
+        .await?
+    {
+        return Ok(true);
+    }
+    build_query().filter(child_conflict(label, workspace_id)).exists().await
 }
 
 /// Historical NULL labels inherit the project. Non-NULL labels that disagree
 /// with a cascade parent block deletion in either direction.
+///
+/// Each relation runs as two separate indexed branches rather than a single
+/// cross-table `OR` predicate so SQLite and PostgreSQL can seek from
+/// `projects.workspace_id` (parent-driven) and `child.workspace_id`
+/// (child-driven) without scanning unrelated tenants.
 async fn conflicting_labels(id: u64) -> laravel::Result<bool> {
     for (table, project_fk, label) in [
         (
@@ -259,11 +281,12 @@ async fn conflicting_labels(id: u64) -> laravel::Result<bool> {
             "feedback_attachments.workspace_id",
         ),
     ] {
-        if db::table(table)
-            .join("projects", col(project_fk).eq(col("projects.id")))
-            .filter(conflicts_with_project(label, id))
-            .exists()
-            .await?
+        if has_conflicting_label(
+            || db::table(table).join("projects", col(project_fk).eq(col("projects.id"))),
+            label,
+            id,
+        )
+        .await?
         {
             return Ok(true);
         }
@@ -295,25 +318,33 @@ async fn conflicting_labels(id: u64) -> laravel::Result<bool> {
             "feedback_attachments.workspace_id",
         ),
     ] {
-        if db::table(table)
-            .join("feedbacks", col(feedback_fk).eq(col("feedbacks.id")))
-            .join("projects", col("feedbacks.project_id").eq(col("projects.id")))
-            .filter(conflicts_with_project(label, id))
-            .exists()
-            .await?
+        if has_conflicting_label(
+            || {
+                db::table(table)
+                    .join("feedbacks", col(feedback_fk).eq(col("feedbacks.id")))
+                    .join("projects", col("feedbacks.project_id").eq(col("projects.id")))
+            },
+            label,
+            id,
+        )
+        .await?
         {
             return Ok(true);
         }
     }
-    db::table("webhook_deliveries")
-        .join(
-            "project_webhooks",
-            col("webhook_deliveries.project_webhook_id").eq(col("project_webhooks.id")),
-        )
-        .join("projects", col("project_webhooks.project_id").eq(col("projects.id")))
-        .filter(conflicts_with_project("webhook_deliveries.workspace_id", id))
-        .exists()
-        .await
+    has_conflicting_label(
+        || {
+            db::table("webhook_deliveries")
+                .join(
+                    "project_webhooks",
+                    col("webhook_deliveries.project_webhook_id").eq(col("project_webhooks.id")),
+                )
+                .join("projects", col("project_webhooks.project_id").eq(col("projects.id")))
+        },
+        "webhook_deliveries.workspace_id",
+        id,
+    )
+    .await
 }
 
 async fn erase(id: u64) -> laravel::Result<()> {
@@ -398,6 +429,397 @@ mod tests {
             app.travel(30.days());
             assert_eq!(super::purge_expired().await?, 1);
             assert_eq!(super::purge_expired().await?, 0);
+            Ok(())
+        })
+        .await
+    }
+
+    async fn insert_workspace(slug: &str) -> laravel::Result<u64> {
+        let id = db::table("workspaces")
+            .insert_get_id(values! {name: slug, slug: slug}, "id")
+            .await?;
+        u64::try_from(id).map_err(|_| laravel::abort(500))
+    }
+
+    async fn insert_project(name: &str, workspace_id: Option<u64>) -> laravel::Result<i64> {
+        db::table("projects")
+            .insert_get_id(values! {name: name, workspace_id: workspace_id}, "id")
+            .await
+    }
+
+    #[tokio::test]
+    async fn conflicting_labels_detects_parent_driven_mismatch_branch_a() -> laravel::Result<()> {
+        let app = crate::testing::create();
+        app.scope(async || {
+            let deleted = insert_workspace("branch-a-deleted").await?;
+            let other = insert_workspace("branch-a-other").await?;
+            let project = insert_project("Owned project", Some(deleted)).await?;
+
+            // Direct project child labeled with another workspace blocks deletion.
+            let feedback = db::table("feedbacks")
+                .insert_get_id(
+                    values! {
+                        project_id: project,
+                        workspace_id: other,
+                        message: "Mismatched feedback",
+                        status: "new",
+                    },
+                    "id",
+                )
+                .await?;
+            assert!(super::conflicting_labels(deleted).await?);
+
+            // Fix feedback label, then introduce a feedback-child mismatch.
+            db::table("feedbacks")
+                .filter(col("id").eq(feedback))
+                .update(values! {workspace_id: deleted})
+                .await?;
+            assert!(!super::conflicting_labels(deleted).await?);
+
+            db::table("feedback_notes")
+                .insert(values! {
+                    feedback_id: feedback,
+                    workspace_id: other,
+                    body: "Mismatched note",
+                })
+                .await?;
+            assert!(super::conflicting_labels(deleted).await?);
+            Ok(())
+        })
+        .await
+    }
+
+    #[tokio::test]
+    async fn conflicting_labels_detects_child_driven_mismatch_branch_b_other_and_null_project() -> laravel::Result<()> {
+        let app = crate::testing::create();
+        app.scope(async || {
+            let deleted = insert_workspace("branch-b-deleted").await?;
+            let other = insert_workspace("branch-b-other").await?;
+            let other_project = insert_project("Other workspace project", Some(other)).await?;
+            let null_project = insert_project("Unassigned legacy project", None).await?;
+
+            // Child labeled with deleted workspace under another workspace's project.
+            let other_feedback = db::table("feedbacks")
+                .insert_get_id(
+                    values! {
+                        project_id: other_project,
+                        workspace_id: deleted,
+                        message: "Cross-tenant child",
+                        status: "new",
+                    },
+                    "id",
+                )
+                .await?;
+            assert!(super::conflicting_labels(deleted).await?);
+
+            db::table("feedbacks")
+                .filter(col("id").eq(other_feedback))
+                .update(values! {workspace_id: other})
+                .await?;
+            assert!(!super::conflicting_labels(deleted).await?);
+
+            // Child labeled with deleted workspace under a project with NULL workspace_id.
+            let null_feedback = db::table("feedbacks")
+                .insert_get_id(
+                    values! {
+                        project_id: null_project,
+                        workspace_id: deleted,
+                        message: "Child under NULL project",
+                        status: "new",
+                    },
+                    "id",
+                )
+                .await?;
+            assert!(super::conflicting_labels(deleted).await?);
+
+            // Feedback child labeled with deleted workspace under a NULL-workspace project.
+            db::table("feedbacks")
+                .filter(col("id").eq(null_feedback))
+                .update(values! {workspace_id: Option::<u64>::None})
+                .await?;
+            assert!(!super::conflicting_labels(deleted).await?);
+
+            db::table("feedback_replies")
+                .insert(values! {
+                    feedback_id: null_feedback,
+                    workspace_id: deleted,
+                    idempotency_key: "branch-b-null-project-reply",
+                    to_email: "visitor@example.test",
+                    subject: "Reply",
+                    body: "Body",
+                    status: "queued",
+                    delivery_attempts: 0,
+                })
+                .await?;
+            assert!(super::conflicting_labels(deleted).await?);
+            Ok(())
+        })
+        .await
+    }
+
+    #[tokio::test]
+    async fn conflicting_labels_allows_null_and_matching_child_labels() -> laravel::Result<()> {
+        let app = crate::testing::create();
+        app.scope(async || {
+            let deleted = insert_workspace("null-allowed-deleted").await?;
+            let project = insert_project("Legacy child project", Some(deleted)).await?;
+
+            db::table("project_origins")
+                .insert(values! {
+                    project_id: project,
+                    workspace_id: Option::<u64>::None,
+                    origin: "https://legacy-null.example.test",
+                })
+                .await?;
+            let feedback = db::table("feedbacks")
+                .insert_get_id(
+                    values! {
+                        project_id: project,
+                        workspace_id: Option::<u64>::None,
+                        message: "Historical NULL workspace label",
+                        status: "new",
+                    },
+                    "id",
+                )
+                .await?;
+            db::table("feedback_notes")
+                .insert(values! {
+                    feedback_id: feedback,
+                    workspace_id: Option::<u64>::None,
+                    body: "Historical NULL note",
+                })
+                .await?;
+            db::table("feedback_status_events")
+                .insert(values! {
+                    feedback_id: feedback,
+                    workspace_id: deleted,
+                    previous_status: "new",
+                    new_status: "resolved",
+                })
+                .await?;
+            db::table("feedback_replies")
+                .insert(values! {
+                    feedback_id: feedback,
+                    workspace_id: Option::<u64>::None,
+                    idempotency_key: "null-child-reply",
+                    to_email: "visitor@example.test",
+                    subject: "Reply",
+                    body: "Body",
+                    status: "queued",
+                    delivery_attempts: 0,
+                })
+                .await?;
+
+            assert!(!super::conflicting_labels(deleted).await?);
+            Ok(())
+        })
+        .await
+    }
+
+    #[tokio::test]
+    async fn conflicting_labels_checks_webhook_deliveries_via_project_webhooks_in_both_directions()
+    -> laravel::Result<()> {
+        let app = crate::testing::create();
+        app.scope(async || {
+            let deleted = insert_workspace("wh-deleted").await?;
+            let other = insert_workspace("wh-other").await?;
+            let deleted_project = insert_project("Deleted project", Some(deleted)).await?;
+            let other_project = insert_project("Other project", Some(other)).await?;
+
+            let deleted_webhook = db::table("project_webhooks")
+                .insert_get_id(
+                    values! {
+                        workspace_id: deleted,
+                        project_id: deleted_project,
+                        endpoint_url: "https://hooks.deleted.example.test",
+                        secret_ciphertext: "enc",
+                        active: true,
+                    },
+                    "id",
+                )
+                .await?;
+            let other_webhook = db::table("project_webhooks")
+                .insert_get_id(
+                    values! {
+                        workspace_id: other,
+                        project_id: other_project,
+                        endpoint_url: "https://hooks.other.example.test",
+                        secret_ciphertext: "enc",
+                        active: true,
+                    },
+                    "id",
+                )
+                .await?;
+            let deleted_feedback = db::table("feedbacks")
+                .insert_get_id(
+                    values! {
+                        project_id: deleted_project,
+                        workspace_id: deleted,
+                        message: "Webhook test feedback",
+                        status: "new",
+                    },
+                    "id",
+                )
+                .await?;
+            let other_feedback = db::table("feedbacks")
+                .insert_get_id(
+                    values! {
+                        project_id: other_project,
+                        workspace_id: other,
+                        message: "Other webhook feedback",
+                        status: "new",
+                    },
+                    "id",
+                )
+                .await?;
+
+            // Branch A: delivery attached to deleted workspace's webhook but labeled with other workspace.
+            let delivery_a = db::table("webhook_deliveries")
+                .insert_get_id(
+                    values! {
+                        project_webhook_id: deleted_webhook,
+                        workspace_id: other,
+                        project_id: other_project,
+                        feedback_id: other_feedback,
+                        event_type: "feedback.submitted",
+                        status: "new",
+                        delivery_status: "queued",
+                        attempts: 0,
+                    },
+                    "id",
+                )
+                .await?;
+            assert!(super::conflicting_labels(deleted).await?);
+
+            db::table("webhook_deliveries")
+                .filter(col("id").eq(delivery_a))
+                .delete()
+                .await?;
+            assert!(!super::conflicting_labels(deleted).await?);
+
+            // Branch B: delivery labeled with deleted workspace but attached to other workspace's webhook.
+            db::table("webhook_deliveries")
+                .insert(values! {
+                    project_webhook_id: other_webhook,
+                    workspace_id: deleted,
+                    project_id: deleted_project,
+                    feedback_id: deleted_feedback,
+                    event_type: "feedback.submitted",
+                    status: "new",
+                    delivery_status: "queued",
+                    attempts: 0,
+                })
+                .await?;
+            assert!(super::conflicting_labels(deleted).await?);
+            Ok(())
+        })
+        .await
+    }
+
+    #[tokio::test]
+    async fn revoke_pending_only_fails_queued_replies_for_target_workspace() -> laravel::Result<()> {
+        let app = crate::testing::create();
+        app.scope(async || {
+            let archived = insert_workspace("revoke-archived").await?;
+            let active = insert_workspace("revoke-active").await?;
+            let archived_project = insert_project("Archived project", Some(archived)).await?;
+            let active_project = insert_project("Active project", Some(active)).await?;
+
+            let archived_feedback = db::table("feedbacks")
+                .insert_get_id(
+                    values! {
+                        project_id: archived_project,
+                        workspace_id: archived,
+                        message: "Archived feedback",
+                        status: "new",
+                    },
+                    "id",
+                )
+                .await?;
+            let active_feedback = db::table("feedbacks")
+                .insert_get_id(
+                    values! {
+                        project_id: active_project,
+                        workspace_id: active,
+                        message: "Active feedback",
+                        status: "new",
+                    },
+                    "id",
+                )
+                .await?;
+
+            let archived_queued = db::table("feedback_replies")
+                .insert_get_id(
+                    values! {
+                        feedback_id: archived_feedback,
+                        workspace_id: archived,
+                        idempotency_key: "revoke-archived-queued",
+                        to_email: "a@example.test",
+                        subject: "Subj",
+                        body: "Body",
+                        status: "queued",
+                        delivery_attempts: 0,
+                    },
+                    "id",
+                )
+                .await?;
+            let archived_sent = db::table("feedback_replies")
+                .insert_get_id(
+                    values! {
+                        feedback_id: archived_feedback,
+                        workspace_id: archived,
+                        idempotency_key: "revoke-archived-sent",
+                        to_email: "a@example.test",
+                        subject: "Subj",
+                        body: "Body",
+                        status: "sent",
+                        delivery_attempts: 1,
+                    },
+                    "id",
+                )
+                .await?;
+            let active_queued = db::table("feedback_replies")
+                .insert_get_id(
+                    values! {
+                        feedback_id: active_feedback,
+                        workspace_id: active,
+                        idempotency_key: "revoke-active-queued",
+                        to_email: "b@example.test",
+                        subject: "Subj",
+                        body: "Body",
+                        status: "queued",
+                        delivery_attempts: 0,
+                    },
+                    "id",
+                )
+                .await?;
+
+            super::revoke_pending(archived).await?;
+
+            assert_eq!(
+                db::table("feedback_replies")
+                    .filter(col("id").eq(archived_queued))
+                    .value::<String>("status")
+                    .await?
+                    .as_deref(),
+                Some("failed")
+            );
+            assert_eq!(
+                db::table("feedback_replies")
+                    .filter(col("id").eq(archived_sent))
+                    .value::<String>("status")
+                    .await?
+                    .as_deref(),
+                Some("sent")
+            );
+            assert_eq!(
+                db::table("feedback_replies")
+                    .filter(col("id").eq(active_queued))
+                    .value::<String>("status")
+                    .await?
+                    .as_deref(),
+                Some("queued")
+            );
             Ok(())
         })
         .await
