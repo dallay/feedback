@@ -105,7 +105,7 @@ test('duplicate picker combobox supports keyboard navigation, ARIA ownership, li
 
     const combobox = page.getByRole('combobox', { name: 'Find a report to link' });
     const listbox = page.getByRole('listbox', { name: 'Find a report to link' });
-    const statusRegion = combobox.locator('xpath=ancestor::div[2]').locator('[role="status"][aria-live="polite"]');
+    const statusRegion = combobox.locator('xpath=ancestor::div[2]').getByRole('status');
 
     // Move pointer away from the dropdown region so mouseenter does not alter keyboard active index.
     await page.mouse.move(0, 0);
@@ -115,6 +115,7 @@ test('duplicate picker combobox supports keyboard navigation, ARIA ownership, li
     await expect(combobox).toHaveAttribute('aria-expanded', 'false');
     await expect(combobox).not.toHaveAttribute('aria-controls', /.+/);
     await expect(combobox).not.toHaveAttribute('aria-activedescendant', /.+/);
+    await expect(statusRegion).toHaveAttribute('aria-live', 'polite');
     await expect(statusRegion).toHaveAttribute('aria-atomic', 'true');
     await expect(statusRegion).toHaveText('');
 

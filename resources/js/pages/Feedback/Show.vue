@@ -318,40 +318,43 @@ async function clearSelectedDuplicate(): Promise<void> {
     }
 }
 
+function closeDuplicatePicker(): void {
+    duplicatePickerOpen.value = false;
+    activeCandidateIndex.value = -1;
+}
+
+function moveActiveCandidate(direction: 1 | -1): void {
+    if (!duplicatePickerOpen.value) {
+        openDuplicatePicker();
+        return;
+    }
+    const count = duplicateCandidates.value.length;
+    if (count === 0) {
+        return;
+    }
+    if (direction === 1) {
+        activeCandidateIndex.value = (activeCandidateIndex.value + 1) % count;
+    } else {
+        activeCandidateIndex.value = activeCandidateIndex.value <= 0 ? count - 1 : activeCandidateIndex.value - 1;
+    }
+    scrollActiveCandidateIntoView();
+}
+
+function handleDuplicateOptionKeydown(event: KeyboardEvent, candidate: RelatedFeedback): void {
+    if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        selectDuplicateCandidate(candidate);
+    }
+}
+
 function handleDuplicateSearchKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Escape') {
-        duplicatePickerOpen.value = false;
-        activeCandidateIndex.value = -1;
+    if (event.key === 'Escape' || event.key === 'Tab') {
+        closeDuplicatePicker();
         return;
     }
-    if (event.key === 'Tab') {
-        duplicatePickerOpen.value = false;
-        activeCandidateIndex.value = -1;
-        return;
-    }
-    if (event.key === 'ArrowDown') {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
-        if (!duplicatePickerOpen.value) {
-            openDuplicatePicker();
-            return;
-        }
-        if (duplicateCandidates.value.length > 0) {
-            activeCandidateIndex.value = (activeCandidateIndex.value + 1) % duplicateCandidates.value.length;
-            scrollActiveCandidateIntoView();
-        }
-        return;
-    }
-    if (event.key === 'ArrowUp') {
-        event.preventDefault();
-        if (!duplicatePickerOpen.value) {
-            openDuplicatePicker();
-            return;
-        }
-        if (duplicateCandidates.value.length > 0) {
-            activeCandidateIndex.value =
-                activeCandidateIndex.value <= 0 ? duplicateCandidates.value.length - 1 : activeCandidateIndex.value - 1;
-            scrollActiveCandidateIntoView();
-        }
+        moveActiveCandidate(event.key === 'ArrowDown' ? 1 : -1);
         return;
     }
     if (event.key === 'Enter' && duplicatePickerOpen.value) {
@@ -368,8 +371,7 @@ function handleDocumentPointerDown(event: PointerEvent): void {
         return;
     }
     if (event.target instanceof Node && !duplicatePickerRef.value.contains(event.target)) {
-        duplicatePickerOpen.value = false;
-        activeCandidateIndex.value = -1;
+        closeDuplicatePicker();
     }
 }
 
@@ -1114,9 +1116,9 @@ onUnmounted(() => {
                                             >{{ t('feedback.duplicateIdLabel') }}
                                         </FieldLabel>
                                         <div ref="duplicatePickerRef" class="relative">
-                                            <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">
+                                            <output class="sr-only" aria-live="polite" aria-atomic="true">
                                                 {{ duplicatePickerStatusMessage }}
-                                            </p>
+                                            </output>
                                             <div class="relative flex items-center">
                                                 <Search
                                                     aria-hidden="true"
@@ -1197,6 +1199,7 @@ onUnmounted(() => {
                                                         "
                                                         role="option"
                                                         @click="selectDuplicateCandidate(candidate)"
+                                                        @keydown="handleDuplicateOptionKeydown($event, candidate)"
                                                         @mousedown.prevent="selectDuplicateCandidate(candidate)"
                                                         @mouseenter="activeCandidateIndex = index"
                                                     >
