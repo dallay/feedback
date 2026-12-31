@@ -84,14 +84,26 @@ test('duplicate picker combobox supports keyboard navigation, ARIA ownership, li
     });
 
     const origin = 'http://127.0.0.1:4173';
-    const projectPath = '/projects/' + process.env.E2E_PROJECT_ID;
     const runId = randomUUID();
+
+    // Create an isolated project so submitting three fixture reports does not
+    // consume the shared E2E_PROJECT_ID 5/minute per-project rate-limit bucket.
+    await page.goto('/projects');
+    await page.getByRole('button', { name: 'New project' }).click();
+    const createDialog = page.getByRole('dialog', { name: 'Create a project' });
+    await createDialog.getByLabel('Project name').fill('Duplicate picker a11y ' + runId);
+    await createDialog.getByLabel('Website origin').fill(origin);
+    await createDialog.getByRole('button', { name: 'Create project' }).click();
+    await expect(page).toHaveURL(/\/projects\/\d+\?tab=installation$/);
+
+    const projectPath = new URL(page.url()).pathname;
+    const projectId = projectPath.split('/').at(-1);
     const canonicalMessage = 'Canonical report for duplicate picker a11y ' + runId;
     const firstCandidateMessage = 'First duplicate candidate report ' + runId;
     const secondCandidateMessage = 'Second duplicate candidate report ' + runId;
 
     for (const message of [canonicalMessage, firstCandidateMessage, secondCandidateMessage]) {
-        const submission = await request.post('/api/feedback/' + process.env.E2E_PROJECT_ID, {
+        const submission = await request.post('/api/feedback/' + projectId, {
             headers: { origin },
             data: { message, category: 'bug' },
         });
