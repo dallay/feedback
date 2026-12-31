@@ -134,6 +134,93 @@ function scriptViolations(root = ROOT): string[] {
     return violations;
 }
 
+const REQUIRED_TEST_PATTERNS = ['resources/js/**/*.test.ts', 'tests/conventions/**/*.test.ts'] as const;
+
+function tokenizeShellCommand(command: string): string[] {
+    const tokens: string[] = [];
+    const pattern = /"([^"]*)"|'([^']*)'|(\S+)/g;
+    for (const match of command.matchAll(pattern)) {
+        tokens.push(match[1] ?? match[2] ?? match[3] ?? '');
+    }
+    return tokens;
+}
+
+function nodeTestTargets(command: string): { targets: string[]; misplacedFlags: string[] } | undefined {
+    for (const segment of command.split(/&&|\|\||;/)) {
+        const tokens = tokenizeShellCommand(segment.trim());
+        const nodeIndex = tokens.indexOf('node');
+        if (nodeIndex === -1 || tokens[nodeIndex + 1] !== '--test') {
+            continue;
+        }
+        const targets: string[] = [];
+        const misplacedFlags: string[] = [];
+        for (const token of tokens.slice(nodeIndex + 2)) {
+            if (token.startsWith('-')) {
+                if (targets.length > 0) {
+                    misplacedFlags.push(token);
+                }
+                continue;
+            }
+            targets.push(token);
+        }
+        return { targets, misplacedFlags };
+    }
+    return undefined;
+}
+
+function testScriptParityViolations(root = ROOT): string[] {
+    const violations: string[] = [];
+    const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
+        scripts?: Record<string, string>;
+    };
+    const scripts = manifest.scripts ?? {};
+    const parsed = new Map<string, string[]>();
+
+    for (const name of ['test', 'test:coverage'] as const) {
+        const command = scripts[name];
+        if (!command) {
+            violations.push(message(AGENTS, `Script "${name}" is missing from package.json.`));
+            continue;
+        }
+        const result = nodeTestTargets(command);
+        if (!result) {
+            violations.push(message(AGENTS, `Script "${name}" must invoke node --test with shared test patterns.`));
+            continue;
+        }
+        if (result.misplacedFlags.length > 0) {
+            violations.push(
+                message(
+                    AGENTS,
+                    `Script "${name}" places node --test flag(s) after test patterns: ${result.misplacedFlags.join(', ')}.`,
+                ),
+            );
+        }
+        for (const required of REQUIRED_TEST_PATTERNS) {
+            if (!result.targets.includes(required)) {
+                violations.push(message(AGENTS, `Script "${name}" is missing required test pattern "${required}".`));
+            }
+        }
+        parsed.set(name, result.targets);
+    }
+
+    const testTargets = parsed.get('test');
+    const coverageTargets = parsed.get('test:coverage');
+    if (testTargets && coverageTargets) {
+        const testKey = testTargets.join(' ');
+        const coverageKey = coverageTargets.join(' ');
+        if (testKey !== coverageKey) {
+            violations.push(
+                message(
+                    AGENTS,
+                    `Scripts "test" (${testKey}) and "test:coverage" (${coverageKey}) must share the same test target patterns.`,
+                ),
+            );
+        }
+    }
+
+    return violations;
+}
+
 /** Hosts the landing site must never request a font from. */
 const REMOTE_FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'use.typekit.net', 'fonts.bunny.net'];
 
@@ -330,6 +417,55 @@ test('scripts use vp instead of vite', () => {
     });
 
     assert.deepEqual(scriptViolations(), []);
+});
+
+test('test and test:coverage scripts share the same test target patterns', () => {
+    const cases: Array<{
+        scripts: Record<string, string>;
+        expectedFragments: string[][];
+    }> = [
+        {
+            scripts: {
+                test: 'node --test "resources/js/**/*.test.ts" "tests/conventions/**/*.test.ts"',
+                'test:coverage':
+                    'node --test --experimental-test-coverage "resources/js/theme.test.ts" "tests/conventions/**/*.test.ts"',
+            },
+            expectedFragments: [
+                ['test:coverage', 'resources/js/**/*.test.ts'],
+                ['must share the same test target patterns'],
+            ],
+        },
+        {
+            scripts: {
+                test: 'node --test "resources/js/**/*.test.ts" "tests/conventions/**/*.test.ts" "resources/js/extra.test.ts"',
+                'test:coverage':
+                    'node --test --experimental-test-coverage "resources/js/**/*.test.ts" "tests/conventions/**/*.test.ts"',
+            },
+            expectedFragments: [['must share the same test target patterns']],
+        },
+        {
+            scripts: {
+                test: 'node --test "resources/js/**/*.test.ts" "tests/conventions/**/*.test.ts"',
+                'test:coverage':
+                    'node --test "resources/js/**/*.test.ts" "tests/conventions/**/*.test.ts" --experimental-test-coverage',
+            },
+            expectedFragments: [['places node --test flag(s) after test patterns']],
+        },
+    ];
+
+    for (const { scripts, expectedFragments } of cases) {
+        withTree({ 'package.json': JSON.stringify({ scripts }) }, (root) => {
+            const violations = testScriptParityViolations(root);
+            for (const fragments of expectedFragments) {
+                assert.ok(
+                    violations.some((violation) => fragments.every((fragment) => violation.includes(fragment))),
+                    violations.join('\n'),
+                );
+            }
+        });
+    }
+
+    assert.deepEqual(testScriptParityViolations(), []);
 });
 
 test('the landing site ships its own fonts', () => {

@@ -83,7 +83,8 @@ DB_CONNECTION=sqlite DATABASE_URL='sqlite://storage/app/test.sqlite?mode=rwc' \
 ### Frontend tests
 
 ```sh
-pnpm test                                   # node --test resources/js/widget/*.test.ts
+pnpm test                                   # runs resources/js/**/*.test.ts and tests/conventions/**/*.test.ts
+pnpm run test:coverage                      # runs the same suites and writes coverage/frontend.lcov
 node --test resources/js/widget/relay.test.ts
 ```
 
