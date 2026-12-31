@@ -66,8 +66,8 @@ impl DashboardReader for LaravelDashboard {
     }
 }
 
-/// Call only inside a verified workspace transaction with the caller's authorized project predicate.
-pub(crate) async fn inbox_page(scope: Condition, filters: &InboxFilters<'_>) -> laravel::Result<Paginator<Feedback>> {
+/// Build the filtered inbox query used by both the dashboard and project inbox pages.
+pub(crate) fn inbox_query(scope: Condition, filters: &InboxFilters<'_>) -> db::Builder<Feedback> {
     let mut query = Feedback::query()
         .filter(scope)
         .order_by(Feedback::created_at.desc())
@@ -78,11 +78,14 @@ pub(crate) async fn inbox_page(scope: Condition, filters: &InboxFilters<'_>) -> 
     if let Some(search) = filters.search {
         query = query.filter(Feedback::message.contains(search) | Feedback::email.contains(search));
     }
-    query = match filters.category {
+    match filters.category {
         InboxCategory::All => query,
         InboxCategory::Uncategorized => query.filter(Feedback::category.is_null()),
         InboxCategory::Named(category) => query.filter(Feedback::category.eq(Some(category.to_owned()))),
-    };
+    }
+}
 
-    query.paginate(INBOX_PAGE_SIZE).await
+/// Call only inside a verified workspace transaction with the caller's authorized project predicate.
+pub(crate) async fn inbox_page(scope: Condition, filters: &InboxFilters<'_>) -> laravel::Result<Paginator<Feedback>> {
+    inbox_query(scope, filters).paginate(INBOX_PAGE_SIZE).await
 }
