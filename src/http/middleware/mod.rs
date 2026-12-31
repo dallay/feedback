@@ -3,20 +3,13 @@ pub(crate) mod observability;
 mod handle_inertia_requests;
 
 use laravel::config::Section;
-use laravel::http::{
-    IntoResponse, Json, Method, Middleware, Next, NoContent, Request, Response, StatusCode, middleware,
-};
+use laravel::http::{IntoResponse, Json, Method, Middleware, Next, NoContent, Request, Response, StatusCode};
 use laravel::rate_limit::{self, Limit};
 use serde_json::json;
 
 use crate::services::widget_scope::WidgetScope;
 
 pub use handle_inertia_requests::HandleInertiaRequests;
-
-#[middleware]
-pub async fn example_middleware(request: Request, next: Next) -> Response {
-    next.run(request).await
-}
 
 #[derive(Clone, Section)]
 pub(crate) struct WidgetRateLimits {

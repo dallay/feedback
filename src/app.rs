@@ -4,9 +4,7 @@ use laravel::{Application, inertia, model};
 
 use crate::http::middleware::observability::{HttpMetrics, MetricsConfig};
 
-use crate::http::middleware::{
-    FeedbackSecurityConfig, FeedbackSecurityHeaders, HandleInertiaRequests, example_middleware,
-};
+use crate::http::middleware::{FeedbackSecurityConfig, FeedbackSecurityHeaders, HandleInertiaRequests};
 use crate::models::User;
 use crate::routes;
 use crate::services::{FeedbackReplyMailer, WebhookDeliveryService};
@@ -21,11 +19,7 @@ pub fn configure() -> ApplicationBuilder {
             auth.session::<model::Users<User>>();
         })
         .with_routing(|routing, _| {
-            routing
-                .web(routes::web::routes)
-                .api(routes::api::routes)
-                .channels(routes::channels::routes)
-                .health("/up");
+            routing.web(routes::web::routes).api(routes::api::routes).health("/up");
         })
         .with_middleware(|middleware, config| {
             if let Some(metrics) = HttpMetrics::configured(config.section::<MetricsConfig>()) {
@@ -40,8 +34,7 @@ pub fn configure() -> ApplicationBuilder {
                 ))
                 .web(|web| {
                     web.append(ConvertEmptyStringsToNull::default())
-                        .append(inertia::middleware(HandleInertiaRequests))
-                        .append(example_middleware);
+                        .append(inertia::middleware(HandleInertiaRequests));
                 });
         })
         .with_services(|services| {
