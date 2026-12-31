@@ -420,69 +420,50 @@ test('scripts use vp instead of vite', () => {
 });
 
 test('test and test:coverage scripts share the same test target patterns', () => {
-    withTree(
+    const cases: Array<{
+        scripts: Record<string, string>;
+        expectedFragments: string[][];
+    }> = [
         {
-            'package.json': JSON.stringify({
-                scripts: {
-                    test: 'node --test "resources/js/**/*.test.ts" "tests/conventions/**/*.test.ts"',
-                    'test:coverage':
-                        'node --test --experimental-test-coverage "resources/js/theme.test.ts" "tests/conventions/**/*.test.ts"',
-                },
-            }),
+            scripts: {
+                test: 'node --test "resources/js/**/*.test.ts" "tests/conventions/**/*.test.ts"',
+                'test:coverage':
+                    'node --test --experimental-test-coverage "resources/js/theme.test.ts" "tests/conventions/**/*.test.ts"',
+            },
+            expectedFragments: [
+                ['test:coverage', 'resources/js/**/*.test.ts'],
+                ['must share the same test target patterns'],
+            ],
         },
-        (root) => {
-            const violations = testScriptParityViolations(root);
-            assert.ok(
-                violations.some(
-                    (violation) =>
-                        violation.includes('test:coverage') && violation.includes('resources/js/**/*.test.ts'),
-                ),
-                violations.join('\n'),
-            );
-            assert.ok(
-                violations.some((violation) => violation.includes('must share the same test target patterns')),
-                violations.join('\n'),
-            );
+        {
+            scripts: {
+                test: 'node --test "resources/js/**/*.test.ts" "tests/conventions/**/*.test.ts" "resources/js/extra.test.ts"',
+                'test:coverage':
+                    'node --test --experimental-test-coverage "resources/js/**/*.test.ts" "tests/conventions/**/*.test.ts"',
+            },
+            expectedFragments: [['must share the same test target patterns']],
         },
-    );
+        {
+            scripts: {
+                test: 'node --test "resources/js/**/*.test.ts" "tests/conventions/**/*.test.ts"',
+                'test:coverage':
+                    'node --test "resources/js/**/*.test.ts" "tests/conventions/**/*.test.ts" --experimental-test-coverage',
+            },
+            expectedFragments: [['places node --test flag(s) after test patterns']],
+        },
+    ];
 
-    withTree(
-        {
-            'package.json': JSON.stringify({
-                scripts: {
-                    test: 'node --test "resources/js/**/*.test.ts" "tests/conventions/**/*.test.ts" "resources/js/extra.test.ts"',
-                    'test:coverage':
-                        'node --test --experimental-test-coverage "resources/js/**/*.test.ts" "tests/conventions/**/*.test.ts"',
-                },
-            }),
-        },
-        (root) => {
+    for (const { scripts, expectedFragments } of cases) {
+        withTree({ 'package.json': JSON.stringify({ scripts }) }, (root) => {
             const violations = testScriptParityViolations(root);
-            assert.ok(
-                violations.some((violation) => violation.includes('must share the same test target patterns')),
-                violations.join('\n'),
-            );
-        },
-    );
-
-    withTree(
-        {
-            'package.json': JSON.stringify({
-                scripts: {
-                    test: 'node --test "resources/js/**/*.test.ts" "tests/conventions/**/*.test.ts"',
-                    'test:coverage':
-                        'node --test "resources/js/**/*.test.ts" "tests/conventions/**/*.test.ts" --experimental-test-coverage',
-                },
-            }),
-        },
-        (root) => {
-            const violations = testScriptParityViolations(root);
-            assert.ok(
-                violations.some((violation) => violation.includes('places node --test flag(s) after test patterns')),
-                violations.join('\n'),
-            );
-        },
-    );
+            for (const fragments of expectedFragments) {
+                assert.ok(
+                    violations.some((violation) => fragments.every((fragment) => violation.includes(fragment))),
+                    violations.join('\n'),
+                );
+            }
+        });
+    }
 
     assert.deepEqual(testScriptParityViolations(), []);
 });
