@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.17.2](https://github.com/dallay/feedback/compare/v0.17.1...v0.17.2) (2026-12-31)
+
+
+### Documentation
+
+* **deploy:** add scheduler checks and runbook contract test ([#252](https://github.com/dallay/feedback/issues/252)) ([f3cbbf7](https://github.com/dallay/feedback/commit/f3cbbf74fe7184bb308bbf33523fbe56112c8f0b))
+
+
+### Chores
+
+* **deploy:** promote Margindrop v0.17.0 ([#250](https://github.com/dallay/feedback/issues/250)) ([c72aa34](https://github.com/dallay/feedback/commit/c72aa34e313716eeee4c88046b6405e3d26fe869))
+
 ## [0.17.1](https://github.com/dallay/feedback/compare/v0.17.0...v0.17.1) (2026-12-31)
 
 
