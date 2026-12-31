@@ -11,6 +11,9 @@ pub(crate) async fn show(
     Authenticated(user): Authenticated<User>,
     Params(params): Params<FeedbackParams>,
 ) -> laravel::Result<Response> {
+    if !crate::config::attachments::enabled() {
+        return Err(laravel::abort(503));
+    }
     let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
     let store = LaravelFeedbackAttachments {
         workspace_id: workspace.verified_id(),

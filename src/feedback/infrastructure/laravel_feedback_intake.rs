@@ -43,10 +43,24 @@ async fn upload_with_durable_lease(
         .timestamp()
         .checked_add(UPLOAD_ORPHAN_LEASE_SECONDS.seconds())
         .map_err(|_| laravel::abort(500))?;
-    laravel_feedback_attachments::enqueue_deletion_intent(&stored.disk, &stored.path, lease_until).await?;
+    let lease_disk = stored.disk.clone();
+    let lease_path = stored.path.clone();
+    postgres_workspace::transaction(scope.workspace_id, async move || {
+        laravel_feedback_attachments::enqueue_deletion_intent(
+            scope.workspace_id,
+            &lease_disk,
+            &lease_path,
+            laravel_feedback_attachments::STATE_UPLOAD_LEASE,
+            lease_until,
+        )
+        .await
+    })
+    .await?;
 
     if let Err(error) = attachment_storage::write_object(&stored, screenshot.bytes.clone()).await {
-        let _ = laravel_feedback_attachments::reconcile_deletion_now(&stored.disk, &stored.path).await;
+        let _ =
+            laravel_feedback_attachments::cleanup_aborted_upload_lease(scope.workspace_id, &stored.disk, &stored.path)
+                .await;
         return Err(error);
     }
 
@@ -105,6 +119,16 @@ impl FeedbackIntakeStore for LaravelFeedbackIntake<'_> {
             .await?;
 
             if let Some(prepared) = stored_screenshot.as_ref() {
+                // Uploader commit fence: atomically consume the `upload_lease` row inside the
+                // committing transaction. If a recovery worker already claimed or reclaimed it,
+                // abort and roll back so a worker can never delete a live attachment.
+                let lease_consumed =
+                    laravel_feedback_attachments::consume_upload_lease_in_tx(scope.workspace_id, &prepared.stored.path)
+                        .await?;
+                if !lease_consumed {
+                    return Err(laravel::abort(503));
+                }
+
                 let now = laravel::now().timestamp();
                 let expires_at = now
                     .checked_add(attachment_config::retention_seconds().seconds())
@@ -126,7 +150,6 @@ impl FeedbackIntakeStore for LaravelFeedbackIntake<'_> {
                         updated_at: now,
                     })
                     .await?;
-                laravel_feedback_attachments::clear_deletion_intent(&prepared.stored.path).await?;
             }
 
             if let Some(project_webhook_id) = active_project_webhook_id(scope.project_id, scope.workspace_id).await? {
@@ -164,7 +187,9 @@ impl FeedbackIntakeStore for LaravelFeedbackIntake<'_> {
             Ok(job) => job,
             Err(error) => {
                 if let Some((disk, path)) = cleanup_target
-                    && let Err(cleanup_error) = laravel_feedback_attachments::reconcile_deletion_now(&disk, &path).await
+                    && let Err(cleanup_error) =
+                        laravel_feedback_attachments::cleanup_aborted_upload_lease(scope.workspace_id, &disk, &path)
+                            .await
                 {
                     warn!(
                         disk = %disk,

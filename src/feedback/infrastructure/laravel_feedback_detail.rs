@@ -20,7 +20,18 @@ pub(crate) struct RelatedFeedback {
     created_at: Timestamp,
 }
 
-#[derive(FromRow, Serialize)]
+#[derive(FromRow)]
+struct FeedbackAttachmentRow {
+    id: u64,
+    mime_type: String,
+    byte_size: i64,
+    width: i32,
+    height: i32,
+    created_at: Timestamp,
+    deleted_at: Option<Timestamp>,
+}
+
+#[derive(Serialize)]
 pub(crate) struct FeedbackAttachmentSummary {
     id: u64,
     mime_type: String,
@@ -28,6 +39,7 @@ pub(crate) struct FeedbackAttachmentSummary {
     width: i32,
     height: i32,
     created_at: Timestamp,
+    pending_deletion: bool,
 }
 
 /// Private page projection. Related reports expose only their summary, not their contact or notes.
@@ -99,16 +111,34 @@ impl FeedbackDetailReader for LaravelFeedbackDetail {
                 .order_by(FeedbackReply::id.desc())
                 .get()
                 .await?;
+            let now = laravel::now().timestamp();
             let attachment = db::table("feedback_attachments")
-                .select(["id", "mime_type", "byte_size", "width", "height", "created_at"])
+                .select([
+                    "id",
+                    "mime_type",
+                    "byte_size",
+                    "width",
+                    "height",
+                    "created_at",
+                    "deleted_at",
+                ])
                 .filter(
                     col("feedback_id").eq(feedback.id)
                         & col("project_id").eq(self.project_id)
                         & col("workspace_id").eq(self.workspace_id)
-                        & col("deleted_at").is_null(),
+                        & ((col("deleted_at").is_null() & col("expires_at").gt(now)) | col("deleted_at").is_not_null()),
                 )
-                .first::<FeedbackAttachmentSummary>()
-                .await?;
+                .first::<FeedbackAttachmentRow>()
+                .await?
+                .map(|row| FeedbackAttachmentSummary {
+                    id: row.id,
+                    mime_type: row.mime_type,
+                    byte_size: row.byte_size,
+                    width: row.width,
+                    height: row.height,
+                    created_at: row.created_at,
+                    pending_deletion: row.deleted_at.is_some(),
+                });
             Ok(LaravelFeedbackSnapshot {
                 project_name: project.name,
                 reproduction_context: feedback.reproduction_context(),
