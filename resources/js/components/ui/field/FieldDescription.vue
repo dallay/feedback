@@ -1,14 +1,19 @@
 <script setup lang="ts">
 import type { HTMLAttributes } from 'vue';
 import { cn } from 'cn';
+import { useFieldRegistration } from './context';
 
 const props = defineProps<{
+    id?: string;
     class?: HTMLAttributes['class'];
 }>();
+
+const descriptionId = useFieldRegistration('description', () => props.id);
 </script>
 
 <template>
     <p
+        :id="descriptionId"
         data-slot="field-description"
         :class="
             cn(

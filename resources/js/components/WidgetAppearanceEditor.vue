@@ -3,7 +3,15 @@ import { computed, ref, type CSSProperties } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
+import {
+    Field,
+    FieldDescription,
+    FieldError,
+    FieldGroup,
+    FieldLabel,
+    FieldLegend,
+    FieldSet,
+} from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
@@ -318,7 +326,7 @@ function saveAppearance(): void {
                                     :aria-invalid="Boolean(errorFor('panel_width'))"
                                     @update:model-value="updatePanelWidth"
                                 />
-                                <p class="text-sm text-muted-foreground">{{ t('appearance.panelWidthDescription') }}</p>
+                                <FieldDescription>{{ t('appearance.panelWidthDescription') }}</FieldDescription>
                                 <FieldError v-if="errorFor('panel_width')">{{ errorFor('panel_width') }} </FieldError>
                             </Field>
                         </FieldGroup>
@@ -339,7 +347,7 @@ function saveAppearance(): void {
                 <CardDescription>{{ t('appearance.previewDescription') }}</CardDescription>
             </CardHeader>
             <CardContent>
-                <div class="relative h-64 overflow-hidden rounded-lg border bg-muted">
+                <div aria-hidden="true" class="relative h-64 overflow-hidden rounded-lg border bg-muted">
                     <div class="absolute rounded-lg border p-4 shadow-lg" :style="previewPanelStyle">
                         <div
                             class="mb-3 border-b pb-2 font-medium"
@@ -352,13 +360,12 @@ function saveAppearance(): void {
                             {{ t('widget.send') }}
                         </div>
                     </div>
-                    <button
-                        type="button"
-                        class="absolute border-0 px-4 py-3 text-sm font-medium shadow-md"
+                    <span
+                        class="absolute inline-flex items-center justify-center border-0 px-4 py-3 text-sm font-medium shadow-md"
                         :style="previewButtonStyle"
                     >
                         {{ buttonLabelForLocale(previewAppearance, currentLocale) }}
-                    </button>
+                    </span>
                 </div>
             </CardContent>
         </Card>

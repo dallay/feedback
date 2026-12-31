@@ -1,36 +1,50 @@
 <script setup lang="ts">
 import type { HTMLAttributes } from 'vue';
 import { cn } from 'cn';
-import { computed } from 'vue';
+import { computed, useSlots } from 'vue';
+import { useFieldRegistration } from './context';
 
 const props = defineProps<{
+    id?: string;
     class?: HTMLAttributes['class'];
     errors?: Array<string | { message: string | undefined } | undefined>;
 }>();
+
+const slots = useSlots();
 
 const content = computed(() => {
     if (!props.errors || props.errors.length === 0) return null;
 
     const uniqueErrors = [
         ...new Map(
-            props.errors.filter(Boolean).map((error) => {
-                const message = typeof error === 'string' ? error : error?.message;
-                return [message, error];
-            }),
+            props.errors
+                .map((error) => (typeof error === 'string' ? error : error?.message))
+                .filter((message): message is string => Boolean(message))
+                .map((message) => [message, message]),
         ).values(),
     ];
 
-    if (uniqueErrors.length === 1 && uniqueErrors[0]) {
-        return typeof uniqueErrors[0] === 'string' ? uniqueErrors[0] : uniqueErrors[0].message;
+    if (uniqueErrors.length === 0) return null;
+
+    if (uniqueErrors.length === 1) {
+        return uniqueErrors[0];
     }
 
-    return uniqueErrors.map((error) => (typeof error === 'string' ? error : error?.message));
+    return uniqueErrors;
 });
+
+const hasContent = computed(() => Boolean(slots.default || content.value));
+const errorId = useFieldRegistration(
+    'error',
+    () => props.id,
+    () => hasContent.value,
+);
 </script>
 
 <template>
     <div
-        v-if="$slots.default || content"
+        v-if="hasContent"
+        :id="errorId"
         role="alert"
         data-slot="field-error"
         :class="cn('text-destructive text-sm font-normal', props.class)"
