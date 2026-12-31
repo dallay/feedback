@@ -20,7 +20,6 @@ import {
     FEEDBACK_REPLY_STATUS,
     FEEDBACK_STATUS,
     type FeedbackAttachment,
-    type FeedbackCategory,
     type FeedbackMessage,
     type FeedbackNote,
     type FeedbackReply,
@@ -30,6 +29,7 @@ import {
     type ReproductionContext,
 } from '@/types/feedback';
 import { formatDate, t, type TranslationKey } from '@/i18n';
+import { categoryLabel, isFeedbackStatus, statusLabel, statusVariant } from '@/lib/feedback';
 import { formatFileSize } from '@/widget/screenshot';
 import { useWorkspacePath } from '@/workspaces/paths';
 import { registerTools, type ToolRegistration, type WebMCPTool } from '@/webmcp/register-tools';
@@ -110,21 +110,10 @@ const isAttachmentPendingDeletion = computed(
     () => Boolean(props.attachment?.pending_deletion) || attachmentPendingDeletion.value,
 );
 let webMcpRegistration: ToolRegistration | undefined;
-const statusKeys: Record<FeedbackStatus, TranslationKey> = {
-    [FEEDBACK_STATUS.New]: 'status.new',
-    [FEEDBACK_STATUS.InProgress]: 'status.inProgress',
-    [FEEDBACK_STATUS.Resolved]: 'status.resolved',
-};
 const replyStatusKeys: Record<FeedbackReplyStatus, TranslationKey> = {
     [FEEDBACK_REPLY_STATUS.Queued]: 'feedback.replyStatusQueued',
     [FEEDBACK_REPLY_STATUS.Sent]: 'feedback.replyStatusSent',
     [FEEDBACK_REPLY_STATUS.Failed]: 'feedback.replyStatusFailed',
-};
-const categoryKeys: Record<FeedbackCategory, TranslationKey> = {
-    bug: 'category.bug',
-    feature: 'category.feature',
-    question: 'category.question',
-    praise: 'category.praise',
 };
 
 const timeline = computed(() =>
@@ -681,34 +670,12 @@ function sendReply(): void {
     });
 }
 
-function isFeedbackStatus(status: unknown): status is FeedbackStatus {
-    return (
-        status === FEEDBACK_STATUS.New || status === FEEDBACK_STATUS.InProgress || status === FEEDBACK_STATUS.Resolved
-    );
-}
-
-function statusLabel(status: FeedbackStatus): string {
-    return t(statusKeys[status]);
-}
-
-function statusVariant(status: FeedbackStatus): BadgeVariants['variant'] {
-    if (status === FEEDBACK_STATUS.Resolved) {
-        return 'secondary';
-    }
-
-    return status === FEEDBACK_STATUS.InProgress ? 'outline' : 'default';
-}
-
 function replyStatusVariant(status: FeedbackReplyStatus): BadgeVariants['variant'] {
     if (status === FEEDBACK_REPLY_STATUS.Failed) {
         return 'destructive';
     }
 
     return status === FEEDBACK_REPLY_STATUS.Sent ? 'secondary' : 'outline';
-}
-
-function categoryLabel(category: FeedbackCategory | null): string {
-    return t(category === null ? 'category.uncategorized' : categoryKeys[category]);
 }
 
 onMounted(() => {

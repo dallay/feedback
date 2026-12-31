@@ -1,39 +1,21 @@
 <script lang="ts" setup>
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
-import { Badge, type BadgeVariants } from '@/components/ui/badge';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import {
-    FEEDBACK_STATUS,
-    type FeedbackCategory,
-    type FeedbackMessage,
-    type FeedbackPagination,
-    type FeedbackStatus,
-} from '@/types/feedback';
-import { formatDate, t, type TranslationKey } from '@/i18n';
+import { FEEDBACK_STATUS, type FeedbackMessage, type FeedbackPagination } from '@/types/feedback';
+import { formatDate, t } from '@/i18n';
+import { categoryLabel, isFeedbackStatus, statusLabel, statusVariant } from '@/lib/feedback';
 import { createStatusUpdateCallbacks, type StatusUpdateErrorKey } from '@/lib/status-update';
 import { triageHref } from '@/lib/triage-navigation';
 import { useWorkspacePath } from '@/workspaces/paths';
 
 const workspacePath = useWorkspacePath();
 const page = usePage();
-
-const statusKeys: Record<FeedbackStatus, TranslationKey> = {
-    [FEEDBACK_STATUS.New]: 'status.new',
-    [FEEDBACK_STATUS.InProgress]: 'status.inProgress',
-    [FEEDBACK_STATUS.Resolved]: 'status.resolved',
-};
-
-const categoryKeys: Record<FeedbackCategory, TranslationKey> = {
-    bug: 'category.bug',
-    feature: 'category.feature',
-    question: 'category.question',
-    praise: 'category.praise',
-};
 
 const props = defineProps<{
     messages: FeedbackMessage[];
@@ -124,28 +106,6 @@ function updateStatus(id: number, status: unknown): void {
             ...callbacks,
         },
     );
-}
-
-function isFeedbackStatus(status: unknown): status is FeedbackStatus {
-    return (
-        status === FEEDBACK_STATUS.New || status === FEEDBACK_STATUS.InProgress || status === FEEDBACK_STATUS.Resolved
-    );
-}
-
-function statusVariant(status: FeedbackStatus): BadgeVariants['variant'] {
-    if (status === FEEDBACK_STATUS.Resolved) {
-        return 'secondary';
-    }
-
-    return status === FEEDBACK_STATUS.InProgress ? 'outline' : 'default';
-}
-
-function statusLabel(status: FeedbackStatus): string {
-    return t(statusKeys[status]);
-}
-
-function categoryLabel(category: FeedbackCategory | null): string {
-    return t(category === null ? 'category.uncategorized' : categoryKeys[category]);
 }
 </script>
 

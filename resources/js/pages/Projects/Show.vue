@@ -26,6 +26,7 @@ import {
     type WebhookDelivery,
 } from '@/types/feedback';
 import { formatDate, t, translateFieldError, type TranslationKey } from '@/i18n';
+import { isFeedbackFilter } from '@/lib/feedback';
 import { isFeedbackCategoryFilter } from '@/widget/category';
 import { projectEmbedSnippet } from './embed-snippet';
 import { isProjectTab, projectTabForUrl, projectTabHref } from '@/lib/project-tabs';
@@ -159,15 +160,6 @@ function filterCategory(value: unknown): void {
         workspacePath(`/projects/${props.project.id}`),
         { status: selectedStatus.value, category: value, search: search.value.trim() || undefined },
         { preserveState: true, preserveScroll: true, replace: true },
-    );
-}
-
-function isFeedbackFilter(value: unknown): value is FeedbackFilter {
-    return (
-        value === 'all' ||
-        value === FEEDBACK_STATUS.New ||
-        value === FEEDBACK_STATUS.InProgress ||
-        value === FEEDBACK_STATUS.Resolved
     );
 }
 
