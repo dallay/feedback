@@ -3,6 +3,7 @@
 import base64
 import importlib.util
 from pathlib import Path
+import re
 import unittest
 from unittest.mock import patch
 
@@ -159,6 +160,97 @@ class RetirementTests(unittest.TestCase):
         for options in ({"status": None}, {"status": "failure"}, {"old_changed": True}, {"extra_file": True}):
             with self.subTest(options=options):
                 self.assertEqual(self.scenario(**options)[0], [])
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+RUNBOOK = "deploy/production/README.md"
+SERVICE_KEY = re.compile(r"^([A-Za-z0-9_.-]+):(?:\s*(?:#.*)?)?$")
+APPLICATION_ALIAS = re.compile(r"\*application(?=$|[\s,\]#])")
+
+
+def application_services(compose_text):
+    """Return service names under `services:` that inherit the `&application` anchor."""
+    services = []
+    in_services = False
+    service_indent = None
+    current_service = None
+    in_merge_list = False
+    merge_indent = None
+
+    for raw_line in compose_text.splitlines():
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(raw_line) - len(raw_line.lstrip(" "))
+
+        if not in_services:
+            if indent == 0 and stripped.startswith("services:"):
+                in_services = True
+            continue
+
+        if indent == 0:
+            break
+
+        if service_indent is None:
+            service_indent = indent
+
+        if indent == service_indent:
+            match = SERVICE_KEY.match(stripped)
+            current_service = match[1] if match else None
+            in_merge_list = False
+            merge_indent = None
+            continue
+
+        if current_service is None or current_service in services:
+            continue
+
+        if in_merge_list:
+            if indent > merge_indent and stripped.startswith("-"):
+                if APPLICATION_ALIAS.search(stripped):
+                    services.append(current_service)
+                continue
+            in_merge_list = False
+            merge_indent = None
+
+        if stripped.startswith("<<:"):
+            value = stripped[3:].split("#", 1)[0].strip()
+            if not value:
+                in_merge_list = True
+                merge_indent = indent
+            elif APPLICATION_ALIAS.search(value):
+                services.append(current_service)
+
+    return services
+
+
+def undocumented_application_services(compose_text, runbook_text):
+    """Return `&application` services missing as standalone names in the runbook."""
+    return [
+        service
+        for service in application_services(compose_text)
+        if not re.search(rf"(?<![A-Za-z0-9_-]){re.escape(service)}(?![A-Za-z0-9_-])", runbook_text)
+    ]
+
+
+class RunbookContractTests(unittest.TestCase):
+    def test_production_runbook_documents_all_application_services(self):
+        compose_text = (REPO_ROOT / promotion.COMPOSE).read_text(encoding="utf-8")
+        runbook_text = (REPO_ROOT / RUNBOOK).read_text(encoding="utf-8")
+        services = application_services(compose_text)
+        self.assertTrue({"web", "worker", "scheduler"}.issubset(services))
+        self.assertNotIn("db", services)
+        self.assertEqual(undocumented_application_services(compose_text, runbook_text), [])
+
+    def test_undocumented_mock_application_service_fails_runbook_contract(self):
+        compose_text = (REPO_ROOT / promotion.COMPOSE).read_text(encoding="utf-8")
+        runbook_text = (REPO_ROOT / RUNBOOK).read_text(encoding="utf-8")
+        mock_compose = compose_text.replace(
+            "\n    db:\n",
+            "\n    auditor:\n        <<: *application\n        command: [audit:work]\n    db:\n",
+            1,
+        )
+        self.assertIn("auditor", application_services(mock_compose))
+        self.assertEqual(undocumented_application_services(mock_compose, runbook_text), ["auditor"])
 
 
 if __name__ == "__main__":
