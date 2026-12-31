@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shutil
 import sqlite3
 import statistics
 import subprocess
@@ -23,6 +24,10 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+
+CONTAINER_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+BENCH_DB = "feedback_bench"
+PAYLOAD_CHUNK = "Customer checkout diagnostic payload with browser trace "
 
 BASE_SCHEMA_PG = """
 DROP TABLE IF EXISTS feedbacks;
@@ -234,15 +239,62 @@ def sqlite_queries(needle: str, canonical_id: int) -> dict[str, dict[str, tuple[
     }
 
 
-def run_psql(container: str, db: str, sql: str) -> str:
+def require_docker() -> str:
+    docker_bin = shutil.which("docker")
+    if not docker_bin:
+        raise RuntimeError("docker executable not found in PATH")
+    return docker_bin
+
+
+def resolve_running_container(docker_bin: str, requested: str) -> str:
+    """Validate and resolve a user-supplied container name against running Docker containers."""
+    if not CONTAINER_NAME_RE.fullmatch(requested):
+        raise ValueError(f"Invalid Docker container name: {requested!r}")
     proc = subprocess.run(
-        ["docker", "exec", "-i", container, "psql", "-X", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", db, "-At"],
+        [docker_bin, "ps", "--format", "{{.Names}}"],
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    for line in proc.stdout.splitlines():
+        name = line.strip()
+        if name == requested:
+            return name
+    raise RuntimeError(f"Running Docker container not found: {requested!r}")
+
+
+def run_psql(docker_bin: str, container: str, db: str, sql: str) -> str:
+    proc = subprocess.run(
+        [
+            docker_bin,
+            "exec",
+            "-i",
+            "--",
+            container,
+            "psql",
+            "-X",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-U",
+            "postgres",
+            "-d",
+            db,
+            "-At",
+        ],
         input=sql,
         text=True,
         capture_output=True,
         check=True,
     )
     return proc.stdout
+
+
+def run_psql_admin(docker_bin: str, container: str, sql: str, *, check: bool = True) -> None:
+    subprocess.run(
+        [docker_bin, "exec", "--", container, "psql", "-U", "postgres", "-c", sql],
+        check=check,
+        capture_output=True,
+    )
 
 
 def extract_pg_exec_ms(explain_output: str) -> float:
@@ -252,181 +304,249 @@ def extract_pg_exec_ms(explain_output: str) -> float:
     return float(match.group(1))
 
 
-def benchmark_postgres(container: str, row_counts: list[int], runs: int) -> None:
-    db = "feedback_bench"
-    subprocess.run(
-        ["docker", "exec", container, "psql", "-U", "postgres", "-c", f"DROP DATABASE IF EXISTS {db};"],
-        check=True,
-        capture_output=True,
-    )
-    subprocess.run(
-        ["docker", "exec", container, "psql", "-U", "postgres", "-c", f"CREATE DATABASE {db};"],
-        check=True,
-        capture_output=True,
-    )
+def print_comparison_table(
+    query_names: list[str],
+    results: dict[str, dict[str, tuple[float, str]]],
+) -> None:
+    print(f"{'Query':<30} {'Before (ms)':>12} {'After (ms)':>12} {'Speedup':>10}")
+    print("-" * 68)
+    for name in query_names:
+        before_ms = results["before"][name][0]
+        after_ms = results["after"][name][0]
+        speedup = before_ms / after_ms if after_ms > 0 else float("inf")
+        print(f"{name:<30} {before_ms:>12.2f} {after_ms:>12.2f} {speedup:>9.1f}x")
 
+
+def build_pg_seed_sql(count: int) -> str:
+    return f"""
+    {BASE_SCHEMA_PG}
+    INSERT INTO feedbacks (project_id, workspace_id, message, email, status, created_at, updated_at)
+    SELECT 1, 1,
+           md5(g::text) || ' ' || repeat('{PAYLOAD_CHUNK}', 17) || ' tok' || g,
+           CASE WHEN g % 2 = 0 THEN 'visitor' || g || '@example.test' ELSE NULL END,
+           CASE WHEN g % 3 = 0 THEN 'resolved' ELSE 'new' END,
+           NOW() - (({count} - g) || ' seconds')::interval,
+           NOW() - (({count} - g) || ' seconds')::interval
+    FROM generate_series(1, {count}) AS g;
+
+    UPDATE feedbacks
+    SET canonical_feedback_id = id - 1
+    WHERE id > 1 AND id % 10 = 0;
+
+    ANALYZE feedbacks;
+    """
+
+
+def measure_pg_query(
+    docker_bin: str,
+    container: str,
+    db: str,
+    sql: str,
+    runs: int,
+) -> tuple[float, str]:
+    # Warmup run before timed runs.
+    last_plan = run_psql(docker_bin, container, db, f"EXPLAIN (ANALYZE, BUFFERS) {sql};").strip()
+    times = []
+    for _ in range(runs):
+        out = run_psql(docker_bin, container, db, f"EXPLAIN (ANALYZE, BUFFERS) {sql};")
+        times.append(extract_pg_exec_ms(out))
+        last_plan = out.strip()
+    return statistics.median(times), last_plan
+
+
+def run_pg_phase(
+    docker_bin: str,
+    container: str,
+    db: str,
+    queries: dict[str, str],
+    runs: int,
+) -> dict[str, tuple[float, str]]:
+    return {
+        name: measure_pg_query(docker_bin, container, db, sql, runs)
+        for name, sql in queries.items()
+    }
+
+
+def benchmark_postgres_count(
+    docker_bin: str,
+    container: str,
+    db: str,
+    count: int,
+    runs: int,
+) -> None:
+    print(f"\n=== PostgreSQL 17 ({count:,} rows, 900+ byte messages, 10% duplicates) ===")
+    run_psql(docker_bin, container, db, build_pg_seed_sql(count))
+
+    target_idx = int(count * 0.75) - 1
+    queries = pg_queries(f"tok{target_idx}", count - 1)
+
+    before_results = run_pg_phase(docker_bin, container, db, queries["before"], runs)
+    run_psql(docker_bin, container, db, AFTER_INDEXES_PG)
+    after_results = run_pg_phase(docker_bin, container, db, queries["after"], runs)
+    results = {"before": before_results, "after": after_results}
+
+    print_comparison_table(list(queries["before"].keys()), results)
+    print("\n--- PostgreSQL After EXPLAIN (ANALYZE, BUFFERS) Plans ---")
+    for name in ("inbox_search_page", "dup_candidates_unsearched", "dup_candidates_searched"):
+        print(f"\n[{name}]\n{results['after'][name][1]}")
+
+
+def benchmark_postgres(docker_bin: str, container: str, row_counts: list[int], runs: int) -> None:
+    run_psql_admin(docker_bin, container, f"DROP DATABASE IF EXISTS {BENCH_DB};")
+    run_psql_admin(docker_bin, container, f"CREATE DATABASE {BENCH_DB};")
     try:
         for count in row_counts:
-            print(f"\n=== PostgreSQL 17 ({count:,} rows, 900+ byte messages, 10% duplicates) ===")
-            seed_sql = f"""
-            {BASE_SCHEMA_PG}
-            INSERT INTO feedbacks (project_id, workspace_id, message, email, status, created_at, updated_at)
-            SELECT 1, 1,
-                   md5(g::text) || ' ' || repeat('Customer checkout diagnostic payload with browser trace ', 17) || ' tok' || g,
-                   CASE WHEN g % 2 = 0 THEN 'visitor' || g || '@example.test' ELSE NULL END,
-                   CASE WHEN g % 3 = 0 THEN 'resolved' ELSE 'new' END,
-                   NOW() - (({count} - g) || ' seconds')::interval,
-                   NOW() - (({count} - g) || ' seconds')::interval
-            FROM generate_series(1, {count}) AS g;
-
-            UPDATE feedbacks
-            SET canonical_feedback_id = id - 1
-            WHERE id > 1 AND id % 10 = 0;
-
-            ANALYZE feedbacks;
-            """
-            run_psql(container, db, seed_sql)
-
-            target_idx = int(count * 0.75) - 1
-            needle = f"tok{target_idx}"
-            canonical_id = count - 1
-            queries = pg_queries(needle, canonical_id)
-
-            results: dict[str, dict[str, tuple[float, str]]] = {"before": {}, "after": {}}
-            for phase in ("before", "after"):
-                if phase == "after":
-                    run_psql(container, db, AFTER_INDEXES_PG)
-                for name, sql in queries[phase].items():
-                    # Warmup + measured runs
-                    times = []
-                    last_plan = ""
-                    for i in range(runs + 1):
-                        out = run_psql(container, db, f"EXPLAIN (ANALYZE, BUFFERS) {sql};")
-                        if i > 0:
-                            times.append(extract_pg_exec_ms(out))
-                        last_plan = out.strip()
-                    results[phase][name] = (statistics.median(times), last_plan)
-
-            print(f"{'Query':<30} {'Before (ms)':>12} {'After (ms)':>12} {'Speedup':>10}")
-            print("-" * 68)
-            for name in queries["before"]:
-                before_ms = results["before"][name][0]
-                after_ms = results["after"][name][0]
-                speedup = before_ms / after_ms if after_ms > 0 else float("inf")
-                print(f"{name:<30} {before_ms:>12.2f} {after_ms:>12.2f} {speedup:>9.1f}x")
-
-            print("\n--- PostgreSQL After EXPLAIN (ANALYZE, BUFFERS) Plans ---")
-            for name in ("inbox_search_page", "dup_candidates_unsearched", "dup_candidates_searched"):
-                print(f"\n[{name}]\n{results['after'][name][1]}")
+            benchmark_postgres_count(docker_bin, container, BENCH_DB, count, runs)
     finally:
-        subprocess.run(
-            ["docker", "exec", container, "psql", "-U", "postgres", "-c", f"DROP DATABASE IF EXISTS {db};"],
-            check=False,
-            capture_output=True,
-        )
+        run_psql_admin(docker_bin, container, f"DROP DATABASE IF EXISTS {BENCH_DB};", check=False)
 
 
-def benchmark_sqlite(row_counts: list[int], runs: int) -> None:
-    payload = "Customer checkout diagnostic payload with browser trace " * 17  # 935 bytes
-    for count in row_counts:
-        print(f"\n=== SQLite ({count:,} rows, 900+ byte messages, 10% duplicates) ===")
-        with tempfile.TemporaryDirectory() as tmpdir:
-            db_path = Path(tmpdir) / "bench.sqlite"
-            conn = sqlite3.connect(db_path)
-            conn.executescript(BASE_SCHEMA_SQLITE)
+def build_sqlite_row(g: int, payload: str) -> tuple:
+    msg = f"id{g:06d} {payload} tok{g}"
+    email = f"visitor{g}@example.test" if g % 2 == 0 else None
+    status = "resolved" if g % 3 == 0 else "new"
+    canonical = g - 1 if g > 1 and g % 10 == 0 else None
+    ts = f"2026-12-01T{g // 3600:02d}:{(g // 60) % 60:02d}:{g % 60:02d}Z"
+    return (1, 1, msg, email, status, None, canonical, ts, ts)
 
-            rows = []
-            for g in range(1, count + 1):
-                msg = f"id{g:06d} {payload} tok{g}"
-                email = f"visitor{g}@example.test" if g % 2 == 0 else None
-                status = "resolved" if g % 3 == 0 else "new"
-                canonical = g - 1 if g > 1 and g % 10 == 0 else None
-                ts = f"2026-12-01T{g // 3600:02d}:{(g // 60) % 60:02d}:{g % 60:02d}Z"
-                rows.append((1, 1, msg, email, status, None, canonical, ts, ts))
 
-            conn.executemany(
-                "INSERT INTO feedbacks (project_id, workspace_id, message, email, status, category, "
-                "canonical_feedback_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                rows,
-            )
-            conn.commit()
+def seed_sqlite(conn: sqlite3.Connection, count: int, payload: str) -> None:
+    conn.executescript(BASE_SCHEMA_SQLITE)
+    rows = [build_sqlite_row(g, payload) for g in range(1, count + 1)]
+    conn.executemany(
+        "INSERT INTO feedbacks (project_id, workspace_id, message, email, status, category, "
+        "canonical_feedback_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        rows,
+    )
+    conn.commit()
 
+
+def measure_sqlite_query(
+    conn: sqlite3.Connection,
+    sql: str,
+    params: tuple,
+    runs: int,
+) -> tuple[float, str]:
+    plan_rows = conn.execute(f"EXPLAIN QUERY PLAN {sql}", params).fetchall()
+    plan = "\n".join(str(r[-1]) for r in plan_rows)
+    # Warmup run before timed runs.
+    conn.execute(sql, params).fetchall()
+    times = []
+    for _ in range(runs):
+        start = time.perf_counter()
+        conn.execute(sql, params).fetchall()
+        times.append((time.perf_counter() - start) * 1000.0)
+    return statistics.median(times), plan
+
+
+def run_sqlite_phase(
+    conn: sqlite3.Connection,
+    queries: dict[str, tuple[str, tuple]],
+    runs: int,
+) -> dict[str, tuple[float, str]]:
+    return {
+        name: measure_sqlite_query(conn, sql, params, runs)
+        for name, (sql, params) in queries.items()
+    }
+
+
+def benchmark_sqlite_count(count: int, runs: int, payload: str) -> None:
+    print(f"\n=== SQLite ({count:,} rows, 900+ byte messages, 10% duplicates) ===")
+    with tempfile.TemporaryDirectory() as tmpdir:
+        db_path = Path(tmpdir) / "bench.sqlite"
+        conn = sqlite3.connect(db_path)
+        try:
+            seed_sqlite(conn, count, payload)
             target_idx = int(count * 0.75) - 1
-            needle = f"tok{target_idx}"
-            canonical_id = count - 1
-            queries = sqlite_queries(needle, canonical_id)
+            queries = sqlite_queries(f"tok{target_idx}", count - 1)
 
-            results: dict[str, dict[str, tuple[float, str]]] = {"before": {}, "after": {}}
-            for phase in ("before", "after"):
-                if phase == "after":
-                    conn.executescript(AFTER_INDEXES_SQLITE)
-                for name, (sql, params) in queries[phase].items():
-                    plan_rows = conn.execute(f"EXPLAIN QUERY PLAN {sql}", params).fetchall()
-                    plan = "\n".join(str(r[-1]) for r in plan_rows)
-                    # Warmup + measured runs
-                    times = []
-                    for i in range(runs + 1):
-                        start = time.perf_counter()
-                        conn.execute(sql, params).fetchall()
-                        elapsed_ms = (time.perf_counter() - start) * 1000.0
-                        if i > 0:
-                            times.append(elapsed_ms)
-                    results[phase][name] = (statistics.median(times), plan)
+            before_results = run_sqlite_phase(conn, queries["before"], runs)
+            conn.executescript(AFTER_INDEXES_SQLITE)
+            after_results = run_sqlite_phase(conn, queries["after"], runs)
+            results = {"before": before_results, "after": after_results}
 
-            print(f"{'Query':<30} {'Before (ms)':>12} {'After (ms)':>12} {'Speedup':>10}")
-            print("-" * 68)
-            for name in queries["before"]:
-                before_ms = results["before"][name][0]
-                after_ms = results["after"][name][0]
-                speedup = before_ms / after_ms if after_ms > 0 else float("inf")
-                print(f"{name:<30} {before_ms:>12.2f} {after_ms:>12.2f} {speedup:>9.1f}x")
-
+            print_comparison_table(list(queries["before"].keys()), results)
             print("\n--- SQLite EXPLAIN QUERY PLAN (dup_candidates_unsearched) ---")
             print(f"[before]\n{results['before']['dup_candidates_unsearched'][1]}")
             print(f"[after]\n{results['after']['dup_candidates_unsearched'][1]}")
+        finally:
             conn.close()
+
+
+def benchmark_sqlite(row_counts: list[int], runs: int) -> None:
+    payload = PAYLOAD_CHUNK * 17  # 935 bytes
+    for count in row_counts:
+        benchmark_sqlite_count(count, runs, payload)
+
+
+def wait_for_pg_ready(docker_bin: str, container: str) -> None:
+    for _ in range(30):
+        ready = subprocess.run(
+            [docker_bin, "exec", "--", container, "pg_isready", "-U", "postgres"],
+            capture_output=True,
+        )
+        if ready.returncode == 0:
+            return
+        time.sleep(0.5)
+    raise RuntimeError(f"PostgreSQL container {container!r} did not become ready in time")
+
+
+def start_ephemeral_pg_container(docker_bin: str) -> str:
+    container = f"feedback-bench-pg-{os.getpid()}"
+    subprocess.run(
+        [
+            docker_bin,
+            "run",
+            "-d",
+            "--rm",
+            "--name",
+            container,
+            "-e",
+            "POSTGRES_HOST_AUTH_METHOD=trust",
+            "postgres:17-alpine",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    wait_for_pg_ready(docker_bin, container)
+    return container
+
+
+def run_postgres_suite(args: argparse.Namespace) -> None:
+    docker_bin = require_docker()
+    ephemeral_container = None
+    try:
+        if args.pg_container:
+            container = resolve_running_container(docker_bin, args.pg_container)
+        else:
+            container = start_ephemeral_pg_container(docker_bin)
+            ephemeral_container = container
+        benchmark_postgres(docker_bin, container, args.rows, args.runs)
+    finally:
+        if ephemeral_container:
+            subprocess.run(
+                [docker_bin, "rm", "-f", "--", ephemeral_container],
+                capture_output=True,
+            )
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rows", type=int, nargs="+", default=[10_000, 50_000])
     parser.add_argument("--runs", type=int, default=5)
-    parser.add_argument("--pg-container", default=None, help="Existing running Postgres Docker container name")
+    parser.add_argument(
+        "--pg-container",
+        default=None,
+        help="Existing running Postgres Docker container name",
+    )
     parser.add_argument("--skip-postgres", action="store_true")
     parser.add_argument("--skip-sqlite", action="store_true")
     args = parser.parse_args()
 
-    ephemeral_container = None
-    try:
-        if not args.skip_postgres:
-            container = args.pg_container
-            if not container:
-                container = f"feedback-bench-pg-{os.getpid()}"
-                subprocess.run(
-                    [
-                        "docker", "run", "-d", "--rm", "--name", container,
-                        "-e", "POSTGRES_PASSWORD=postgres",
-                        "postgres:17-alpine",
-                    ],
-                    check=True,
-                    capture_output=True,
-                )
-                ephemeral_container = container
-                for _ in range(30):
-                    ready = subprocess.run(
-                        ["docker", "exec", container, "pg_isready", "-U", "postgres"],
-                        capture_output=True,
-                    )
-                    if ready.returncode == 0:
-                        break
-                    time.sleep(0.5)
-            benchmark_postgres(container, args.rows, args.runs)
-
-        if not args.skip_sqlite:
-            benchmark_sqlite(args.rows, args.runs)
-    finally:
-        if ephemeral_container:
-            subprocess.run(["docker", "rm", "-f", ephemeral_container], capture_output=True)
+    if not args.skip_postgres:
+        run_postgres_suite(args)
+    if not args.skip_sqlite:
+        benchmark_sqlite(args.rows, args.runs)
 
     return 0
 
