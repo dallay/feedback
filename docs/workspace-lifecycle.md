@@ -16,8 +16,10 @@ configuration belong to that workspace, not to the account that created them.
 | Sole owner | Leave | The last membership is removed and the workspace is archived in the same transaction. |
 | Sole owner | Permanently delete | The app asks for their current password, removes their last membership and deletes the now-empty workspace and its product data atomically. |
 
-The beta remains invitation-only. Automatic personal workspace provisioning is
-being delivered separately; this change does not enable public signup or change
+The beta remains invitation-only. New-account invitation enrollment
+automatically provisions one private personal workspace alongside the invited
+team membership (see [personal workspace onboarding](personal-workspace.md)
+for the canonical specification); this does not enable public signup or change
 which operator can manually create spaces. No global user-account deletion route
 is introduced: workspace leave and deletion do not delete the user account.
 Future account deletion must use these same ownership checks across all affected

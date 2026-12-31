@@ -213,7 +213,8 @@ See the [production deployment guide](deploy/production/README.md) for Dokploy d
 - [ADR index](docs/adr/README.md): architecture decisions and their statuses.
 - [Hexagonal architecture](docs/architecture/hexagonal-feedback.md): boundaries defined for the reply-delivery pilot.
 - [Webhooks](docs/webhooks.md): events, signatures, and delivery controls.
-- [Workspace tenancy](docs/workspace-tenancy.md): design proposal; it does not confirm the production rollout is complete.
+- [Workspace tenancy](docs/workspace-tenancy.md): tenant architecture and rollout status; workspace tenancy and invitations are active in production while database-level controls such as PostgreSQL RLS remain pending.
+- [Personal workspace onboarding](docs/personal-workspace.md): canonical specification for automatic personal workspace creation during new-account invitation enrollment.
 - [Deployment guide](deploy/production/README.md): production deployment and operations.
 - [Landing guide](landing/README.md): development and publishing of the standalone Astro site.
 
