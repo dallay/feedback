@@ -10,6 +10,5 @@ export default createPlaywrightEslintConfig({
     "tests/beta-embed.spec.mjs",
     "tests/beta-waitlist.spec.mjs",
     "tests/changelog.spec.mjs",
-    "tests/landing.spec.mjs",
   ],
 });

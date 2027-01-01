@@ -4,6 +4,7 @@ import { Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui';
 import AppLayout from '@/layouts/AppLayout.vue';
 import ActionConfirmationDialog from '@/components/ActionConfirmationDialog.vue';
+import FeedbackExportMenu from '@/components/FeedbackExportMenu.vue';
 import FeedbackList from '@/components/FeedbackList.vue';
 import WidgetAppearanceEditor from '@/components/WidgetAppearanceEditor.vue';
 import { Badge } from '@/components/ui/badge';
@@ -26,6 +27,7 @@ import {
     type WebhookDelivery,
 } from '@/types/feedback';
 import { formatDate, t, translateFieldError, type TranslationKey } from '@/i18n';
+import { isFeedbackFilter } from '@/lib/feedback';
 import { isFeedbackCategoryFilter } from '@/widget/category';
 import { projectEmbedSnippet } from './embed-snippet';
 import { isProjectTab, projectTabForUrl, projectTabHref } from '@/lib/project-tabs';
@@ -238,15 +240,6 @@ function filterCategory(value: unknown): void {
         workspacePath(`/projects/${props.project.id}`),
         { status: selectedStatus.value, category: value, search: search.value.trim() || undefined },
         { preserveState: true, preserveScroll: true, replace: true },
-    );
-}
-
-function isFeedbackFilter(value: unknown): value is FeedbackFilter {
-    return (
-        value === 'all' ||
-        value === FEEDBACK_STATUS.New ||
-        value === FEEDBACK_STATUS.InProgress ||
-        value === FEEDBACK_STATUS.Resolved
     );
 }
 
@@ -890,6 +883,14 @@ function refreshStatus(): void {
                                         </SelectGroup>
                                     </SelectContent>
                                 </Select>
+                                <FeedbackExportMenu
+                                    :base-path="`/projects/${props.project.id}/export`"
+                                    :status="props.selectedStatus"
+                                    :category="props.selectedCategory"
+                                    :search="props.selectedSearch"
+                                    :total="props.pagination.total"
+                                    trigger-class="w-full justify-center sm:ml-auto sm:w-auto"
+                                />
                             </div>
                             <form class="flex gap-2" @submit.prevent="searchFeedback">
                                 <Input

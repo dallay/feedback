@@ -372,10 +372,15 @@ const faqSchema = {
         const projectId = script.dataset.projectId;
         if (!section || !mount || !projectId) return;
         const widgetId = `margindrop-widget-${projectId}`;
+        const embedUrl = new URL(`/embed/${projectId}`, script.src);
         const mountLauncher = () => {
-          const launcher = document.querySelector<HTMLButtonElement>(
-            `body > * > button[aria-controls="${widgetId}"][aria-expanded]`,
-          );
+          const launcher =
+            document.querySelector<HTMLButtonElement>(
+              `body > * > button[aria-controls="${widgetId}"][aria-expanded]`,
+            ) ??
+            document
+              .querySelector(`body > * > iframe[src^="${embedUrl.href}?"]`)
+              ?.parentElement?.querySelector<HTMLButtonElement>(":scope > button[aria-expanded]");
           const wrapper = launcher?.parentElement;
           if (!launcher || !wrapper) return false;
 

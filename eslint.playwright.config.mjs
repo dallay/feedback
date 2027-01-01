@@ -17,7 +17,6 @@ export default createPlaywrightEslintConfig({
         'e2e/webhook-settings.spec.js',
         'e2e/webmcp-native.spec.js',
         'e2e/webmcp-private.spec.js',
-        'e2e/widget-smoke.spec.js',
         'e2e/widget-turnstile.spec.js',
         'e2e/workspace-lifecycle.spec.js',
         'e2e/workspace-sidebar.spec.js',

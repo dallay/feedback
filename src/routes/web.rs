@@ -3,8 +3,8 @@ use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    auth, beta_waitlist, dashboard, feedback, feedback_attachments, invitations, projects, webhooks, welcome, widget,
-    workspace, workspace_lifecycle,
+    auth, beta_waitlist, dashboard, feedback, feedback_attachments, feedback_export, invitations, projects, webhooks,
+    welcome, widget, workspace, workspace_lifecycle,
 };
 
 pub fn routes(route: &mut Router) {
@@ -74,8 +74,14 @@ pub fn routes(route: &mut Router) {
 
 fn private_routes(route: &mut Router) {
     route.get("/dashboard", dashboard::show);
+    route
+        .get("/dashboard/export", feedback_export::dashboard)
+        .middleware(Throttle::per_minute(10).bucket("feedback-export"));
     route.get("/projects", projects::index);
     route.get("/projects/{project_id}", projects::show);
+    route
+        .get("/projects/{project_id}/export", feedback_export::project)
+        .middleware(Throttle::per_minute(10).bucket("feedback-export"));
     route.post("/projects", projects::store);
     route.post("/projects/{project_id}/origins", projects::store_origin);
     route.patch("/projects/{project_id}/appearance", projects::update_appearance);
