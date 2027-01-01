@@ -96,7 +96,7 @@ repo root.
 - Entry: `src/main.rs` → `src/lib.rs` → `app::configure()` in `src/app.rs`. That file is the wiring
   point: migrations macro (`database/migrations`), schema, session auth guard, routes, and
   middleware (it replaces default `SecurityHeaders` with `FeedbackSecurityHeaders`).
-- Routes: `src/routes/{web,api,channels}.rs`; handlers: `src/http/handlers/`; models: `src/models/`;
+- Routes: `src/routes/{web,api}.rs`; handlers: `src/http/handlers/`; models: `src/models/`;
   console commands: `src/console/`; middleware: `src/http/middleware/`.
 - Migrations are Rust files discovered by the `migrations!` macro; add a new file under
   `database/migrations/`, not SQL. `database/schema/` is wired through the `schema!` macro in
