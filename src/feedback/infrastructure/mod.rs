@@ -13,3 +13,6 @@ pub(crate) mod laravel_widget_configuration;
 pub(crate) mod postgres_workspace;
 
 pub(crate) mod widget_verification;
+
+#[cfg(test)]
+mod query_plan_tests;

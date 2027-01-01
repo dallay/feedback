@@ -82,32 +82,7 @@ impl DuplicateStore for LaravelDuplicateStore {
                 return Ok(Vec::new());
             }
 
-            let parents_with_duplicates = db::table("feedbacks")
-                .select(["canonical_feedback_id"])
-                .filter(col("project_id").eq(self.project_id))
-                .filter(col("workspace_id").eq(self.workspace_id))
-                .filter(col("canonical_feedback_id").is_not_null());
-
-            let mut candidates = db::table("feedbacks")
-                .select(["id", "message", "status", "created_at"])
-                .filter(col("project_id").eq(self.project_id))
-                .filter(col("workspace_id").eq(self.workspace_id))
-                .filter(col("id").ne(canonical_id))
-                .filter(col("canonical_feedback_id").is_null())
-                .filter(col("id").is_not_in(parents_with_duplicates));
-
-            if let Some(search) = query {
-                if let Some(exact_id) = parse_candidate_id(search) {
-                    candidates = candidates.filter(col("id").eq(exact_id) | col("message").contains(search));
-                } else {
-                    candidates = candidates.filter(col("message").contains(search));
-                }
-            }
-
-            candidates
-                .order_by(col("created_at").desc())
-                .order_by(col("id").desc())
-                .limit(MAX_DUPLICATE_CANDIDATES)
+            self.candidates_query(canonical_id, query)
                 .get::<DuplicateCandidate>()
                 .await
         })
@@ -116,6 +91,35 @@ impl DuplicateStore for LaravelDuplicateStore {
 }
 
 impl LaravelDuplicateStore {
+    pub(crate) fn candidates_query(&self, canonical_id: u64, query: Option<&str>) -> db::Builder {
+        let linked_duplicates = db::table("feedbacks as dup")
+            .select(["dup.id"])
+            .filter(col("dup.project_id").eq(self.project_id))
+            .filter(col("dup.workspace_id").eq(self.workspace_id))
+            .filter(col("dup.canonical_feedback_id").eq(col("feedbacks.id")));
+
+        let mut candidates = db::table("feedbacks")
+            .select(["id", "message", "status", "created_at"])
+            .filter(col("project_id").eq(self.project_id))
+            .filter(col("workspace_id").eq(self.workspace_id))
+            .filter(col("id").ne(canonical_id))
+            .filter(col("canonical_feedback_id").is_null())
+            .filter(!db::exists(linked_duplicates));
+
+        if let Some(search) = query {
+            if let Some(exact_id) = parse_candidate_id(search) {
+                candidates = candidates.filter(col("id").eq(exact_id) | col("message").contains(search));
+            } else {
+                candidates = candidates.filter(col("message").contains(search));
+            }
+        }
+
+        candidates
+            .order_by(col("created_at").desc())
+            .order_by(col("id").desc())
+            .limit(MAX_DUPLICATE_CANDIDATES)
+    }
+
     async fn lock_report(&self, feedback_id: u64) -> laravel::Result<Feedback> {
         Feedback::query()
             .filter(
