@@ -1,13 +1,5 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch, type CSSProperties } from 'vue';
-import { cn } from 'cn';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
-import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
 import type { FeedbackCategory, ReproductionContext, WidgetAppearance } from '@/types/feedback';
 import { normalizeLocale, setLocale, t, translateFieldError } from '@/widget/i18n';
 import { createWidgetAppearanceMessage, panelThemeStyles, resolveWidgetAppearance } from '@/widget/appearance';
@@ -109,9 +101,29 @@ const requestError = ref('');
 const successMessage = ref('');
 const isSubmitted = ref(false);
 const isSubmitting = ref(false);
+const BUTTON_BASE =
+    'inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:translate-y-px disabled:pointer-events-none disabled:opacity-50';
+const BUTTON_DEFAULT = `${BUTTON_BASE} h-8 gap-1.5 bg-primary px-2.5 text-primary-foreground`;
+const BUTTON_OUTLINE = `${BUTTON_BASE} h-8 gap-1.5 border-border bg-background px-2.5 hover:bg-muted hover:text-foreground`;
+const BUTTON_OUTLINE_SM = `${BUTTON_BASE} h-7 gap-1 rounded-[min(var(--radius-md),12px)] border-border bg-background px-2.5 text-[0.8rem] hover:bg-muted hover:text-foreground`;
+const BUTTON_GHOST_SM = `${BUTTON_BASE} h-7 gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 text-[0.8rem] hover:bg-muted hover:text-foreground`;
+const FIELD_LABEL_CLASS = 'flex w-fit items-center gap-2 text-sm leading-snug font-medium select-none';
+const INPUT_CLASS =
+    'h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm';
+const TEXTAREA_BASE =
+    'flex field-sizing-content min-h-16 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm';
+const SELECT_BASE =
+    'h-8 w-full appearance-none rounded-lg border border-input bg-popover py-1 pr-8 pl-2.5 text-sm transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20';
+
 const messageCharacterCount = computed(
     () =>
         `${numberFormatter.format(message.value.length)} / ${numberFormatter.format(MAX_MESSAGE_LENGTH)} ${t('widget.characters')}`,
+);
+const messageTextareaClass = computed(() =>
+    roomyComposer.value ? `${TEXTAREA_BASE} min-h-[clamp(6rem,22dvh,9rem)]` : TEXTAREA_BASE,
+);
+const categorySelectClass = computed(
+    () => `${SELECT_BASE} ${selectedCategory.value ? 'text-popover-foreground' : 'text-muted-foreground'}`,
 );
 let responseTimeout: ReturnType<typeof setTimeout> | undefined;
 let reproductionContextTimeout: ReturnType<typeof setTimeout> | undefined;
@@ -352,11 +364,7 @@ function handlePanelToggle(event: Event): void {
 
 function handlePanelKeydown(event: KeyboardEvent): void {
     const dialog = panelDialog.value;
-    const isSelectEvent = event.composedPath().some((target) => {
-        return target instanceof Element && target.matches('[data-slot="select-content"]');
-    });
-
-    if (event.key !== 'Escape' || isSelectEvent || !dialog || (!dialog.open && !dialog.matches(':popover-open'))) {
+    if (event.key !== 'Escape' || !dialog || (!dialog.open && !dialog.matches(':popover-open'))) {
         return;
     }
 
@@ -380,6 +388,13 @@ function updateCategory(value: unknown): void {
     if (value !== 'bug') {
         resetReproductionContext();
         clearScreenshot();
+    }
+}
+
+function handleCategoryChange(event: Event): void {
+    const target = event.currentTarget;
+    if (target instanceof HTMLSelectElement) {
+        updateCategory(target.value);
     }
 }
 
@@ -780,24 +795,28 @@ onUnmounted(() => {
         @toggle="handlePanelToggle"
     >
         <main class="min-h-full bg-background p-4 text-foreground" :style="panelStyle">
-            <Card class="mx-auto w-full max-w-lg" :style="panelStyle">
-                <CardHeader class="flex flex-row items-start justify-between gap-3 space-y-0">
+            <div
+                data-slot="card"
+                class="mx-auto flex w-full max-w-lg flex-col gap-4 overflow-hidden rounded-xl bg-card py-4 text-sm text-card-foreground ring-1 ring-foreground/10"
+                :style="panelStyle"
+            >
+                <div data-slot="card-header" class="flex flex-row items-start justify-between gap-3 rounded-t-xl px-4">
                     <div class="grid min-w-0 gap-1.5">
                         <h1
                             id="feedback-widget-title"
                             ref="panelTitle"
                             tabindex="-1"
-                            class="text-base leading-snug font-medium cn-font-heading focus:outline-none"
+                            class="font-heading text-base leading-snug font-medium focus:outline-none"
                         >
                             {{ t('widget.title') }}
                         </h1>
-                        <CardDescription>{{ t('widget.description') }}</CardDescription>
+                        <p class="text-sm text-muted-foreground">{{ t('widget.description') }}</p>
                     </div>
-                    <Button type="button" variant="ghost" size="sm" class="shrink-0" @click="requestPanelClose">
+                    <button type="button" :class="BUTTON_GHOST_SM" @click="requestPanelClose">
                         {{ t('widget.close') }}
-                    </Button>
-                </CardHeader>
-                <CardContent class="flex flex-col gap-4">
+                    </button>
+                </div>
+                <div data-slot="card-content" class="flex flex-col gap-4 px-4">
                     <output v-if="!parentOrigin" aria-live="polite" class="text-sm text-muted-foreground">
                         {{ t('widget.openAllowed') }}
                     </output>
@@ -808,7 +827,7 @@ onUnmounted(() => {
                                 role="status"
                                 aria-live="polite"
                                 tabindex="-1"
-                                class="text-base font-medium leading-snug focus:outline-none"
+                                class="text-base leading-snug font-medium focus:outline-none"
                             >
                                 {{ successMessage }}
                             </output>
@@ -817,43 +836,83 @@ onUnmounted(() => {
                             </p>
                         </div>
                         <div class="flex flex-wrap gap-2">
-                            <Button type="button" :style="accentStyle" @click="resetToForm">
+                            <button type="button" :class="BUTTON_DEFAULT" :style="accentStyle" @click="resetToForm">
                                 {{ t('widget.sendAnother') }}
-                            </Button>
-                            <Button type="button" variant="outline" @click="requestPanelClose">
+                            </button>
+                            <button type="button" :class="BUTTON_OUTLINE" @click="requestPanelClose">
                                 {{ t('widget.closePanel') }}
-                            </Button>
+                            </button>
                         </div>
                     </section>
                     <form v-else novalidate class="flex flex-col gap-5" @submit.prevent="submit" @paste="handlePaste">
-                        <FieldGroup>
-                            <Field :data-invalid="categoryError ? 'true' : undefined">
-                                <FieldLabel for="feedback-category">{{ t('widget.categoryLabel') }}</FieldLabel>
-                                <Select :model-value="selectedCategory" @update:model-value="updateCategory">
-                                    <SelectTrigger
+                        <div data-slot="field-group" class="flex w-full flex-col gap-5">
+                            <div
+                                role="group"
+                                data-slot="field"
+                                :data-invalid="categoryError ? 'true' : undefined"
+                                class="flex w-full flex-col gap-2 data-[invalid=true]:text-destructive"
+                            >
+                                <label for="feedback-category" :class="FIELD_LABEL_CLASS">
+                                    {{ t('widget.categoryLabel') }}
+                                </label>
+                                <div class="relative w-full">
+                                    <select
                                         id="feedback-category"
+                                        :value="selectedCategory"
                                         :aria-invalid="Boolean(categoryError)"
                                         :aria-describedby="categoryError ? 'feedback-category-error' : undefined"
-                                        class="w-full"
+                                        :class="categorySelectClass"
+                                        @change="handleCategoryChange"
                                     >
-                                        <SelectValue :placeholder="t('widget.categoryPlaceholder')" />
-                                    </SelectTrigger>
-                                    <SelectContent :to="panelDialog ?? undefined">
-                                        <SelectGroup>
-                                            <SelectItem value="bug">{{ t('category.bug') }}</SelectItem>
-                                            <SelectItem value="feature">{{ t('category.feature') }}</SelectItem>
-                                            <SelectItem value="question">{{ t('category.question') }}</SelectItem>
-                                            <SelectItem value="praise">{{ t('category.praise') }}</SelectItem>
-                                        </SelectGroup>
-                                    </SelectContent>
-                                </Select>
-                                <FieldError v-if="categoryError" id="feedback-category-error">
+                                        <option value="" disabled class="bg-popover text-muted-foreground">
+                                            {{ t('widget.categoryPlaceholder') }}
+                                        </option>
+                                        <option value="bug" class="bg-popover text-popover-foreground">
+                                            {{ t('category.bug') }}
+                                        </option>
+                                        <option value="feature" class="bg-popover text-popover-foreground">
+                                            {{ t('category.feature') }}
+                                        </option>
+                                        <option value="question" class="bg-popover text-popover-foreground">
+                                            {{ t('category.question') }}
+                                        </option>
+                                        <option value="praise" class="bg-popover text-popover-foreground">
+                                            {{ t('category.praise') }}
+                                        </option>
+                                    </select>
+                                    <svg
+                                        aria-hidden="true"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        stroke-width="2"
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        class="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+                                    >
+                                        <path d="m6 9 6 6 6-6" />
+                                    </svg>
+                                </div>
+                                <div
+                                    v-if="categoryError"
+                                    id="feedback-category-error"
+                                    role="alert"
+                                    data-slot="field-error"
+                                    class="text-sm font-normal text-destructive"
+                                >
                                     {{ categoryError }}
-                                </FieldError>
-                            </Field>
-                            <Field :data-invalid="messageError ? 'true' : undefined">
+                                </div>
+                            </div>
+                            <div
+                                role="group"
+                                data-slot="field"
+                                :data-invalid="messageError ? 'true' : undefined"
+                                class="flex w-full flex-col gap-2 data-[invalid=true]:text-destructive"
+                            >
                                 <div class="flex items-baseline justify-between gap-2">
-                                    <FieldLabel for="feedback-message">{{ t('widget.messageLabel') }}</FieldLabel>
+                                    <label for="feedback-message" :class="FIELD_LABEL_CLASS">
+                                        {{ t('widget.messageLabel') }}
+                                    </label>
                                     <span
                                         id="feedback-message-counter"
                                         class="text-xs tabular-nums text-muted-foreground"
@@ -861,31 +920,38 @@ onUnmounted(() => {
                                         {{ messageCharacterCount }}
                                     </span>
                                 </div>
-                                <Textarea
+                                <textarea
                                     id="feedback-message"
-                                    :class="cn(roomyComposer && 'min-h-[clamp(6rem,22dvh,9rem)]')"
+                                    v-model="message"
+                                    :class="messageTextareaClass"
                                     required
                                     maxlength="2000"
                                     rows="5"
                                     :placeholder="t('widget.messagePlaceholder')"
-                                    :model-value="message"
                                     :aria-invalid="Boolean(messageError)"
                                     :aria-describedby="
                                         messageError
                                             ? 'feedback-message-error feedback-message-counter'
                                             : 'feedback-message-counter'
                                     "
-                                    @update:model-value="message = String($event)"
                                 />
-                                <FieldError v-if="messageError" id="feedback-message-error">
-                                    {{ messageError }}
-                                </FieldError>
-                            </Field>
-                            <Field v-if="selectedCategory === 'bug' && attachmentsEnabled">
-                                <label
-                                    for="feedback-screenshot"
-                                    class="flex w-fit items-center gap-2 text-sm leading-snug font-medium select-none"
+                                <div
+                                    v-if="messageError"
+                                    id="feedback-message-error"
+                                    role="alert"
+                                    data-slot="field-error"
+                                    class="text-sm font-normal text-destructive"
                                 >
+                                    {{ messageError }}
+                                </div>
+                            </div>
+                            <div
+                                v-if="selectedCategory === 'bug' && attachmentsEnabled"
+                                role="group"
+                                data-slot="field"
+                                class="flex w-full flex-col gap-2"
+                            >
+                                <label for="feedback-screenshot" :class="FIELD_LABEL_CLASS">
                                     {{ t('widget.screenshotLabel') }}
                                 </label>
                                 <p id="feedback-screenshot-description" class="text-sm text-muted-foreground">
@@ -923,23 +989,32 @@ onUnmounted(() => {
                                             {{ selectedScreenshot.file.name || 'screenshot' }} ·
                                             {{ formatFileSize(selectedScreenshot.file.size) }}
                                         </span>
-                                        <Button
+                                        <button
                                             type="button"
-                                            variant="outline"
-                                            size="sm"
-                                            class="shrink-0"
+                                            :class="BUTTON_OUTLINE_SM"
                                             :disabled="isSubmitting"
                                             @click="clearScreenshot"
                                         >
                                             {{ t('widget.screenshotRemove') }}
-                                        </Button>
+                                        </button>
                                     </div>
                                 </div>
-                                <FieldError v-if="screenshotError" id="feedback-screenshot-error">
+                                <div
+                                    v-if="screenshotError"
+                                    id="feedback-screenshot-error"
+                                    role="alert"
+                                    data-slot="field-error"
+                                    class="text-sm font-normal text-destructive"
+                                >
                                     {{ screenshotError }}
-                                </FieldError>
-                            </Field>
-                            <Field v-if="selectedCategory === 'bug'">
+                                </div>
+                            </div>
+                            <div
+                                v-if="selectedCategory === 'bug'"
+                                role="group"
+                                data-slot="field"
+                                class="flex w-full flex-col gap-2"
+                            >
                                 <div class="flex items-start gap-3">
                                     <input
                                         id="feedback-reproduction-context"
@@ -953,7 +1028,7 @@ onUnmounted(() => {
                                     <div class="flex flex-col gap-1">
                                         <label
                                             for="feedback-reproduction-context"
-                                            class="w-fit text-sm font-normal leading-snug"
+                                            class="w-fit text-sm leading-snug font-normal"
                                         >
                                             {{ t('widget.contextInclude') }}
                                         </label>
@@ -995,23 +1070,38 @@ onUnmounted(() => {
                                         </dl>
                                     </section>
                                 </div>
-                            </Field>
-                            <Field :data-invalid="emailError ? 'true' : undefined">
-                                <FieldLabel for="feedback-email">{{ t('widget.emailLabel') }}</FieldLabel>
-                                <Input
+                            </div>
+                            <div
+                                role="group"
+                                data-slot="field"
+                                :data-invalid="emailError ? 'true' : undefined"
+                                class="flex w-full flex-col gap-2 data-[invalid=true]:text-destructive"
+                            >
+                                <label for="feedback-email" :class="FIELD_LABEL_CLASS">
+                                    {{ t('widget.emailLabel') }}
+                                </label>
+                                <input
                                     id="feedback-email"
+                                    v-model="email"
                                     type="email"
                                     maxlength="254"
                                     autocomplete="email"
                                     :placeholder="t('widget.emailPlaceholder')"
-                                    :model-value="email"
                                     :aria-invalid="Boolean(emailError)"
                                     :aria-describedby="emailError ? 'feedback-email-error' : undefined"
-                                    @update:model-value="email = String($event)"
+                                    :class="INPUT_CLASS"
                                 />
-                                <FieldError v-if="emailError" id="feedback-email-error">{{ emailError }}</FieldError>
-                            </Field>
-                            <Field>
+                                <div
+                                    v-if="emailError"
+                                    id="feedback-email-error"
+                                    role="alert"
+                                    data-slot="field-error"
+                                    class="text-sm font-normal text-destructive"
+                                >
+                                    {{ emailError }}
+                                </div>
+                            </div>
+                            <div role="group" data-slot="field" class="flex w-full flex-col gap-2">
                                 <div class="flex items-start gap-3">
                                     <input
                                         id="feedback-reply-consent"
@@ -1023,7 +1113,7 @@ onUnmounted(() => {
                                     <div class="flex flex-col gap-1">
                                         <label
                                             for="feedback-reply-consent"
-                                            class="w-fit text-sm font-normal leading-snug"
+                                            class="w-fit text-sm leading-snug font-normal"
                                         >
                                             {{ t('widget.replyConsent') }}
                                         </label>
@@ -1035,23 +1125,33 @@ onUnmounted(() => {
                                         </p>
                                     </div>
                                 </div>
-                            </Field>
-                        </FieldGroup>
+                            </div>
+                        </div>
                         <div v-if="turnstileSiteKey" ref="turnstileContainer" class="empty:hidden" />
-                        <Alert v-if="requestError" variant="destructive">
-                            <AlertTitle>{{ t('widget.submitFailed') }}</AlertTitle>
-                            <AlertDescription>{{ requestError }}</AlertDescription>
-                        </Alert>
-                        <Button
+                        <div
+                            v-if="requestError"
+                            role="alert"
+                            data-slot="alert"
+                            class="relative grid w-full gap-0.5 rounded-lg border bg-card px-2.5 py-2 text-left text-sm text-destructive"
+                        >
+                            <div data-slot="alert-title" class="font-heading font-medium">
+                                {{ t('widget.submitFailed') }}
+                            </div>
+                            <div data-slot="alert-description" class="text-sm text-destructive/90">
+                                {{ requestError }}
+                            </div>
+                        </div>
+                        <button
                             type="submit"
+                            :class="BUTTON_DEFAULT"
                             :disabled="isSubmitting || (includeReproductionContext && !reproductionContext)"
                             :style="accentStyle"
                         >
                             {{ isSubmitting ? t('widget.sending') : t('widget.send') }}
-                        </Button>
+                        </button>
                     </form>
-                </CardContent>
-            </Card>
+                </div>
+            </div>
         </main>
     </dialog>
 </template>

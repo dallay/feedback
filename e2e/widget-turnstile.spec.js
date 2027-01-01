@@ -68,8 +68,7 @@ test('verification runs on submit and a failed challenge keeps the draft', async
     await page.getByRole('button', { name: 'Share feedback' }).click();
     const iframe = page.locator('iframe[title="Share feedback"]');
     const widget = page.frameLocator('iframe[title="Share feedback"]');
-    await widget.getByRole('combobox').click();
-    await widget.getByRole('option', { name: 'Bug', exact: true }).click();
+    await widget.locator('#feedback-category').selectOption('bug');
     await widget.getByLabel('Message').fill('A short feedback draft.');
     expect(scriptLoads).toBe(0);
     await mkdir(evidencePath, { recursive: true });

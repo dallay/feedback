@@ -39,11 +39,7 @@ function eachElement(file: ParsedFile, visit: (node: Node, ancestors: Node[]) =>
 const spaceUtilities: Rule = {
     name: 'styling/no-space-utilities',
     convention: STYLING,
-    baseline: [
-        'resources/js/pages/Auth/AcceptInvitation.vue',
-        'resources/js/pages/Feedback/Show.vue',
-        'resources/js/pages/Widget.vue',
-    ],
+    baseline: ['resources/js/pages/Auth/AcceptInvitation.vue', 'resources/js/pages/Feedback/Show.vue'],
     check: (parsed) => {
         const violations: Violation[] = [];
         for (const file of parsed) {

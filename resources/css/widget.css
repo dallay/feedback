@@ -1,17 +1,6 @@
 @import 'tailwindcss' source(none);
-/* shadcn-vue 2.9.0 stylesheet, vendored with its MIT notice. */
-@import './vendor/shadcn-vue-tailwind.css';
 
 @source '../js/pages/Widget.vue';
-@source '../js/components/ui/alert';
-@source '../js/components/ui/button';
-@source '../js/components/ui/card';
-@source '../js/components/ui/field';
-@source '../js/components/ui/input';
-@source '../js/components/ui/label';
-@source '../js/components/ui/select';
-@source '../js/components/ui/separator';
-@source '../js/components/ui/textarea';
 
 @theme inline {
     --font-sans: ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';

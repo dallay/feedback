@@ -2,7 +2,7 @@
 import type { HTMLAttributes } from 'vue';
 import type { FieldVariants } from '.';
 import { cn } from 'cn';
-import { fieldVariants } from '.';
+import { fieldVariants, provideFieldContext } from '.';
 
 const props = withDefaults(
     defineProps<{
@@ -13,6 +13,8 @@ const props = withDefaults(
         orientation: 'vertical',
     },
 );
+
+provideFieldContext();
 </script>
 
 <template>

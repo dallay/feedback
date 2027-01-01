@@ -95,12 +95,7 @@ test('allowed widget submissions reach the owner inbox and other origins are rej
     await expect(widgetFrame).toBeFocused();
     await expect(widget.locator('dialog')).toBeVisible();
     await expect(widget.getByText('Share feedback', { exact: true })).toBeVisible();
-    await widget.getByRole('combobox').click();
-    await page.keyboard.press('Escape');
-    await expect(widget.getByRole('option', { name: 'Bug', exact: true })).toBeHidden();
-    await expect(widget.locator('dialog')).toBeVisible();
-    await widget.getByRole('combobox').click();
-    await widget.getByRole('option', { name: 'Bug', exact: true }).click();
+    await widget.locator('#feedback-category').selectOption('bug');
     const contextToggle = widget.getByRole('checkbox', { name: 'Include reproduction context' });
     await expect(contextToggle).not.toBeChecked();
     await contextToggle.check();
@@ -138,7 +133,7 @@ test('allowed widget submissions reach the owner inbox and other origins are rej
     });
     await expect(widget.getByRole('alert')).toBeVisible();
     await expect(widget.getByLabel('Message')).toHaveValue(allowedMessage);
-    await expect(widget.getByRole('combobox')).toHaveText('Bug');
+    await expect(widget.locator('#feedback-category')).toHaveValue('bug');
 
     const submission = page.waitForResponse(
         (response) =>
@@ -295,7 +290,7 @@ test('WebMCP fills only public fields for the authorized origin and keeps submis
     // Human opens the widget and sees the agent-filled draft ready for review.
     await launcher.click();
     const widget = page.frameLocator('iframe[title="Share feedback"]');
-    await expect(widget.getByRole('combobox')).toHaveText('Bug');
+    await expect(widget.locator('#feedback-category')).toHaveValue('bug');
     await expect(widget.getByLabel('Message')).toHaveValue(message);
     await expect(widget.getByRole('textbox', { name: 'Email (optional)' })).toHaveValue(email);
     await expect(widget.getByRole('checkbox', { name: 'Include reproduction context' })).not.toBeChecked();
@@ -317,7 +312,7 @@ test('WebMCP fills only public fields for the authorized origin and keeps submis
         { message, email },
     );
     expect(result).toContain('not submitted');
-    await expect(widget.getByRole('combobox')).toHaveText('Bug');
+    await expect(widget.locator('#feedback-category')).toHaveValue('bug');
     await expect(widget.getByLabel('Message')).toHaveValue(message);
     await expect(widget.getByRole('textbox', { name: 'Email (optional)' })).toHaveValue(email);
 
@@ -331,7 +326,7 @@ test('WebMCP fills only public fields for the authorized origin and keeps submis
         },
         { message, email },
     );
-    await expect(widget.getByRole('combobox')).toHaveText('Feature request');
+    await expect(widget.locator('#feedback-category')).toHaveValue('feature');
     await expect(widget.locator('section[aria-label]')).toHaveCount(0);
     await widgetFrame.evaluate(
         async ({ message, email }) => {
@@ -384,8 +379,7 @@ test('legacy embeds can omit optional reproduction context and still submit text
     await page.goto(hostUrl(allowedOrigin));
     await page.getByRole('button', { name: 'Share feedback' }).click();
     const widget = page.frameLocator('iframe[title="Share feedback"]');
-    await widget.getByRole('combobox').click();
-    await widget.getByRole('option', { name: 'Bug', exact: true }).click();
+    await widget.locator('#feedback-category').selectOption('bug');
 
     const contextToggle = widget.getByRole('checkbox', { name: 'Include reproduction context' });
     await contextToggle.check();
@@ -438,8 +432,7 @@ test('owner triage does not offer a reply shortcut for an address without consen
     await page.getByRole('button', { name: 'Share feedback' }).click();
     const widget = page.frameLocator('iframe[title="Share feedback"]');
     await expect(widget.getByRole('checkbox', { name: 'I would like a reply by email.' })).not.toBeChecked();
-    await widget.getByRole('combobox').click();
-    await widget.getByRole('option', { name: 'Bug', exact: true }).click();
+    await widget.locator('#feedback-category').selectOption('bug');
     await widget.getByLabel('Message').fill(message);
     await widget.getByRole('textbox', { name: 'Email (optional)' }).fill(email);
     const submission = page.waitForResponse(
@@ -520,8 +513,7 @@ test('owner can create a project, install the widget, and verify first feedback'
 
     await websitePage.getByRole('button', { name: 'Share feedback' }).click();
     const widget = websitePage.frameLocator('iframe[title="Share feedback"]');
-    await widget.getByRole('combobox').click();
-    await widget.getByRole('option', { name: 'Question', exact: true }).click();
+    await widget.locator('#feedback-category').selectOption('question');
     await widget.getByLabel('Message').fill(feedbackMessage);
     const submission = websitePage.waitForResponse(
         (response) =>
@@ -584,6 +576,7 @@ test('passive host page defers iframe and Vite chunks, applies cached config, an
     const widget = page.frameLocator('iframe[title="Share feedback"]');
     await expect(widget.locator('dialog')).toBeVisible();
     expect(embedRequests).toHaveLength(1);
+    expect(assetRequests).toHaveLength(2);
     expect(assetRequests.some((url) => /\/build\/assets\/widget-.*\.js$/.test(url))).toBe(true);
     expect(assetRequests.some((url) => /\/build\/assets\/widget-.*\.css$/.test(url))).toBe(true);
     expect(assetRequests.some((url) => /\/build\/assets\/app-/.test(url))).toBe(false);
@@ -700,8 +693,7 @@ for (const localeConfig of [
         const widget = page.frameLocator(`iframe[title="${localeConfig.toggleName}"]`);
 
         await expect(widget.getByText(localeConfig.initialCounter, { exact: true })).toBeVisible();
-        await widget.getByRole('combobox').click();
-        await widget.getByRole('option', { name: localeConfig.categoryBug, exact: true }).click();
+        await widget.locator('#feedback-category').selectOption({ label: localeConfig.categoryBug });
         await widget.getByRole('checkbox', { name: localeConfig.contextLabel }).check();
         await expect(widget.getByText('/checkout', { exact: true })).toBeVisible();
         await widget.getByLabel(localeConfig.messageLabel).fill(draftMessage);
@@ -780,7 +772,7 @@ for (const localeConfig of [
 
             // Inputs and toggles stay intact across every failure mode.
             await expect(widget.getByLabel(localeConfig.messageLabel)).toHaveValue(draftMessage);
-            await expect(widget.getByRole('combobox')).toHaveText(localeConfig.categoryBug);
+            await expect(widget.locator('#feedback-category')).toHaveValue('bug');
             await expect(widget.getByRole('textbox', { name: localeConfig.emailLabel })).toHaveValue(draftEmail);
             await expect(widget.getByRole('checkbox', { name: localeConfig.replyConsentLabel })).toBeChecked();
             await expect(widget.getByRole('checkbox', { name: localeConfig.contextLabel })).toBeChecked();
@@ -798,7 +790,7 @@ for (const localeConfig of [
     });
 }
 
-test('applies custom widget panel colors to the portaled category dropdown menu', async ({ page }) => {
+test('applies custom widget panel colors to the category select control and options', async ({ page }) => {
     const projectName = `Themed widget ${randomUUID()}`;
 
     await page.addInitScript(() => window.localStorage.setItem('feedback.locale', 'en'));
@@ -822,11 +814,9 @@ test('applies custom widget panel colors to the portaled category dropdown menu'
     await hostPage.goto(hostUrl(allowedOrigin, themedProjectId));
     await hostPage.getByRole('button', { name: 'Share feedback' }).click();
     const widget = hostPage.frameLocator('iframe[title="Share feedback"]');
-    await widget.getByRole('combobox').click();
-
-    const menu = widget.locator('[data-slot="select-content"]');
-    await expect(menu).toBeVisible();
-    const colors = await menu.evaluate((element) => {
+    const categoryOption = widget.locator('#feedback-category option[value="bug"]');
+    await expect(widget.locator('#feedback-category')).toBeVisible();
+    const colors = await categoryOption.evaluate((element) => {
         const style = getComputedStyle(element);
         return {
             backgroundColor: style.backgroundColor,
@@ -875,8 +865,7 @@ test('validates first invalid control, links aria-describedby, and blocks malfor
     expect(feedbackPosts).toHaveLength(0);
 
     // Valid category + empty message focuses message and links both error and counter via aria-describedby.
-    await category.click();
-    await widget.getByRole('option', { name: 'Bug', exact: true }).click();
+    await category.selectOption('bug');
     await sendButton.click();
     await expect(message).toHaveAttribute('aria-invalid', 'true');
     await expect(message).toHaveAttribute('aria-describedby', 'feedback-message-error feedback-message-counter');
@@ -892,7 +881,7 @@ test('validates first invalid control, links aria-describedby, and blocks malfor
     await expect(email).toHaveAttribute('aria-describedby', 'feedback-email-error');
     await expect(widget.locator('#feedback-email-error')).toHaveText('Check the email address and try again.');
     await expect(email).toBeFocused();
-    await expect(category).toHaveText('Bug');
+    await expect(category).toHaveValue('bug');
     await expect(message).toHaveValue('Reproducible issue details');
     await expect(email).toHaveValue('not-an-email');
     expect(feedbackPosts).toHaveLength(0);
@@ -906,8 +895,7 @@ test('validates first invalid control, links aria-describedby, and blocks malfor
 
     // Omitting optional email still submits.
     await widget.getByRole('button', { name: 'Send another message' }).click();
-    await category.click();
-    await widget.getByRole('option', { name: 'Bug', exact: true }).click();
+    await category.selectOption('bug');
     await message.fill('Feedback without optional email');
     await sendButton.click();
     await expect(widget.getByRole('status')).toContainText('Feedback received.');
@@ -922,8 +910,7 @@ test('validates first invalid control, links aria-describedby, and blocks malfor
     const esMessage = esWidget.locator('#feedback-message');
     const esEmail = esWidget.locator('#feedback-email');
 
-    await esCategory.click();
-    await esWidget.getByRole('option', { name: 'Error', exact: true }).click();
+    await esCategory.selectOption({ label: 'Error' });
     await esMessage.fill('Detalles del problema');
     await esEmail.fill('correo-invalido');
     await esWidget.getByRole('button', { name: 'Enviar comentario' }).click();
@@ -934,7 +921,7 @@ test('validates first invalid control, links aria-describedby, and blocks malfor
         'Revisa la dirección de correo electrónico e inténtalo de nuevo.',
     );
     await expect(esEmail).toBeFocused();
-    await expect(esCategory).toHaveText('Error');
+    await expect(esCategory).toHaveValue('bug');
     await expect(esMessage).toHaveValue('Detalles del problema');
     await expect(esEmail).toHaveValue('correo-invalido');
     expect(feedbackPosts).toHaveLength(2);
@@ -976,11 +963,11 @@ test('host Escape restores launcher or custom trigger focus and nested select co
     }, `margindrop-widget-${projectId}`);
     expect(launcherBeforeIframe).toBe(true);
 
-    // Nested SelectContent consumes the first Escape without closing the dialog.
-    await widget.getByRole('combobox').click();
-    await expect(widget.getByRole('option', { name: 'Bug', exact: true })).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(widget.getByRole('option', { name: 'Bug', exact: true })).toBeHidden();
+    // Selecting a category via keyboard keeps the dialog open until Escape is pressed.
+    const categorySelect = widget.locator('#feedback-category');
+    await categorySelect.focus();
+    await categorySelect.selectOption('bug');
+    await expect(categorySelect).toHaveValue('bug');
     await expect(widget.locator('dialog')).toBeVisible();
     await expect(iframe).toBeVisible();
 
@@ -1100,9 +1087,7 @@ test('enforces computed WCAG contrast when only a custom panel background color 
         const widget = hostPage.frameLocator('iframe[title="Share feedback"]');
         const title = widget.locator('#feedback-widget-title');
         await expect(title).toBeVisible();
-        await widget.getByRole('combobox').click();
-        const menu = widget.locator('[data-slot="select-content"]');
-        await expect(menu).toBeVisible();
+        await expect(widget.locator('#feedback-category')).toBeVisible();
 
         return title.evaluate((titleEl) => {
             const doc = titleEl.ownerDocument;
@@ -1138,7 +1123,7 @@ test('enforces computed WCAG contrast when only a custom panel background color 
 
             const card = doc.querySelector('[data-slot="card"]');
             const muted = doc.getElementById('feedback-message-counter');
-            const popover = doc.querySelector('[data-slot="select-content"]');
+            const popover = doc.querySelector('#feedback-category option[value="bug"]');
             const ringProbe = doc.createElement('span');
             ringProbe.style.color = 'var(--ring)';
             doc.body.appendChild(ringProbe);
@@ -1200,12 +1185,10 @@ test('bug reports support opt-in screenshot upload, retry after failure, private
 
     // 1. Screenshot picker is opt-in and visible only for Bug reports.
     await expect(screenshotInput).toHaveCount(0);
-    await widget.getByRole('combobox').click();
-    await widget.getByRole('option', { name: 'Question', exact: true }).click();
+    await widget.locator('#feedback-category').selectOption('question');
     await expect(screenshotInput).toHaveCount(0);
 
-    await widget.getByRole('combobox').click();
-    await widget.getByRole('option', { name: 'Bug', exact: true }).click();
+    await widget.locator('#feedback-category').selectOption('bug');
     await expect(screenshotInput).toBeVisible();
 
     // 2. Client-side rejects unsupported SVG, then accepts valid PNG with preview.
@@ -1226,11 +1209,9 @@ test('bug reports support opt-in screenshot upload, retry after failure, private
     await expect(widget.getByText(/checkout-bug\.png/)).toBeVisible();
 
     // Switching away from Bug clears the selection; re-selecting Bug starts clean.
-    await widget.getByRole('combobox').click();
-    await widget.getByRole('option', { name: 'Question', exact: true }).click();
+    await widget.locator('#feedback-category').selectOption('question');
     await expect(screenshotInput).toHaveCount(0);
-    await widget.getByRole('combobox').click();
-    await widget.getByRole('option', { name: 'Bug', exact: true }).click();
+    await widget.locator('#feedback-category').selectOption('bug');
     await expect(widget.getByAltText('Selected screenshot preview')).toHaveCount(0);
 
     // Re-attach valid PNG and fill bug message.
