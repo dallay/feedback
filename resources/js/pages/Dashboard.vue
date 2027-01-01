@@ -96,7 +96,19 @@ function isFeedbackFilter(value: unknown): value is FeedbackFilter {
         :description="`${t('dashboard.greeting')} ${props.ownerName}. ${t('dashboard.description')}`"
     >
         <section id="dashboard-messages" tabindex="-1" data-tour="dashboard-inbox" class="flex min-w-0 flex-col gap-3">
-            <h2 class="text-lg font-medium">{{ t('dashboard.messages') }}</h2>
+            <div class="flex items-center justify-between gap-2">
+                <h2 class="text-lg font-medium">{{ t('dashboard.messages') }}</h2>
+                <div class="xl:hidden">
+                    <FeedbackExportMenu
+                        base-path="/dashboard/export"
+                        :status="props.selectedStatus"
+                        :category="props.selectedCategory"
+                        :search="props.selectedSearch"
+                        :total="props.pagination.total"
+                        trigger-class="h-9"
+                    />
+                </div>
+            </div>
             <div class="grid gap-2 xl:grid-cols-[minmax(14rem,1fr)_auto] xl:items-center">
                 <form role="search" class="flex min-w-0 gap-2" @submit.prevent="searchMessages">
                     <Input
@@ -135,14 +147,16 @@ function isFeedbackFilter(value: unknown): value is FeedbackFilter {
                         </option>
                         <option value="uncategorized">{{ t('category.uncategorized') }}</option>
                     </select>
-                    <FeedbackExportMenu
-                        base-path="/dashboard/export"
-                        :status="props.selectedStatus"
-                        :category="props.selectedCategory"
-                        :search="props.selectedSearch"
-                        :total="props.pagination.total"
-                        trigger-class="col-span-2 min-h-11 justify-center xl:col-span-1"
-                    />
+                    <div class="hidden xl:block">
+                        <FeedbackExportMenu
+                            base-path="/dashboard/export"
+                            :status="props.selectedStatus"
+                            :category="props.selectedCategory"
+                            :search="props.selectedSearch"
+                            :total="props.pagination.total"
+                            trigger-class="min-h-11"
+                        />
+                    </div>
                 </div>
             </div>
             <details class="group rounded-xl border bg-card">
