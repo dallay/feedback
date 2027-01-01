@@ -53,7 +53,6 @@ export const trackerMessages = {
         en: 'Ask a workspace owner to configure default issue trackers in project settings.',
         es: 'Pide a un propietario del espacio de trabajo que configure los rastreadores en ajustes del proyecto.',
     },
-    pasteLabel: { en: 'Paste created issue URL', es: 'Pega la URL de la incidencia creada' },
     pastePrompt: {
         en: 'After creating the issue in the new tab, paste its URL here to link it to this report.',
         es: 'Después de crear la incidencia en la nueva pestaña, pega su URL aquí para vincularla a este reporte.',

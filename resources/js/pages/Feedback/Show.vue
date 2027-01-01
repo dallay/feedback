@@ -1211,12 +1211,12 @@ onUnmounted(() => {
                                 </output>
                                 <FieldGroup>
                                     <Field :data-invalid="issueLinkForm.errors.external_issue_url ? 'true' : undefined">
-                                        <FieldLabel for="issue-link">{{ t('trackers.pasteLabel') }}</FieldLabel>
+                                        <FieldLabel for="issue-link">{{ t('feedback.issueUrlLabel') }}</FieldLabel>
                                         <Input
                                             id="issue-link"
                                             v-model="issueLinkForm.external_issue_url"
                                             :aria-invalid="Boolean(issueLinkForm.errors.external_issue_url)"
-                                            :aria-label="t('trackers.pasteLabel')"
+                                            :aria-label="t('feedback.issueUrlLabel')"
                                             :placeholder="issueUrlPlaceholder"
                                             maxlength="512"
                                             type="url"
