@@ -1,7 +1,13 @@
+use std::collections::HashSet;
 use std::future::Future;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock};
+use std::task::Poll;
 
-use laravel::db::{self, Condition, FromRow, col, values};
+use laravel::db::{self, Condition, FromRow, Transaction, col, values};
 use laravel::time::{Timestamp, ToSpan};
+use tokio::sync::Semaphore;
 use tracing::warn;
 
 use crate::feedback::application::attachments::{AttachmentBinary, AttachmentRetentionStore, FeedbackAttachmentStore};
@@ -10,8 +16,12 @@ use crate::models::Project;
 use super::{attachment_storage, postgres_workspace};
 
 const PURGE_BATCH: u64 = 100;
+const MAX_CONCURRENT_STORAGE_DELETES: usize = 16;
 const MAX_BACKOFF_MINUTES: i64 = 60;
 const CLAIM_LEASE_SECONDS: i64 = 60;
+
+static STORAGE_DELETE_SEMAPHORE: LazyLock<Arc<Semaphore>> =
+    LazyLock::new(|| Arc::new(Semaphore::new(MAX_CONCURRENT_STORAGE_DELETES)));
 
 pub(crate) const STATE_UPLOAD_LEASE: &str = "upload_lease";
 pub(crate) const STATE_PENDING_DELETE: &str = "pending_delete";
@@ -40,13 +50,7 @@ struct AttachmentDeleteRecord {
     deleted_at: Option<Timestamp>,
 }
 
-#[derive(FromRow)]
-struct AttachmentStorageRef {
-    disk: String,
-    storage_path: String,
-}
-
-#[derive(FromRow)]
+#[derive(Clone, FromRow)]
 struct PendingDeletionRecord {
     id: u64,
     disk: String,
@@ -162,6 +166,7 @@ fn current_timestamp() -> Timestamp {
     laravel::now().timestamp()
 }
 
+#[cfg(test)]
 async fn claim_outbox_row(row_id: u64, now: Timestamp) -> laravel::Result<Option<String>> {
     let claim_token = generate_claim_token()?;
     let claimed_until = now
@@ -182,6 +187,57 @@ async fn claim_outbox_row(row_id: u64, now: Timestamp) -> laravel::Result<Option
     .await?;
 
     if claimed == 1 { Ok(Some(claim_token)) } else { Ok(None) }
+}
+
+async fn claim_outbox_wave(
+    rows: &[PendingDeletionRecord],
+    claim_token: &str,
+    now: Timestamp,
+) -> laravel::Result<Vec<PendingDeletionRecord>> {
+    if rows.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let claimed_until = now
+        .checked_add(CLAIM_LEASE_SECONDS.seconds())
+        .map_err(|_| laravel::abort(500))?;
+    let ids: Vec<u64> = rows.iter().map(|row| row.id).collect();
+    let expected = u64::try_from(ids.len()).map_err(|_| laravel::abort(500))?;
+    let token_for_tx = claim_token.to_owned();
+    let ids_for_tx = ids.clone();
+
+    let claimed = db::transaction(async move |_| {
+        db::table("attachment_deletions")
+            .filter(col("id").is_in(ids_for_tx) & claimable_condition(now))
+            .update(values! {
+                state: STATE_CLAIMED,
+                claim_token: token_for_tx.as_str(),
+                claimed_until: claimed_until,
+                updated_at: now,
+            })
+            .await
+    })
+    .await?;
+
+    if claimed == 0 {
+        return Ok(Vec::new());
+    }
+    if claimed == expected {
+        return Ok(rows.to_vec());
+    }
+
+    let claimed_ids: HashSet<u64> = db::table("attachment_deletions")
+        .filter(col("id").is_in(ids) & col("state").eq(STATE_CLAIMED) & col("claim_token").eq(claim_token))
+        .pluck::<u64>("id")
+        .await?
+        .into_iter()
+        .collect();
+
+    Ok(rows
+        .iter()
+        .filter(|row| claimed_ids.contains(&row.id))
+        .cloned()
+        .collect())
 }
 
 /// Atomically completes a claimed outbox deletion inside one DB transaction,
@@ -209,6 +265,54 @@ async fn complete_claimed_deletion(row: &PendingDeletionRecord, claim_token: &st
     .await
 }
 
+/// Atomically completes a batch of claimed outbox deletions with bulk `is_in`
+/// deletes fenced to `claim_token`. If a stale-lease race reduces the affected
+/// row count below `succeeded.len()`, rolls back the bulk transaction and falls
+/// back to per-row fenced completion so stolen rows are never touched.
+async fn complete_claimed_batch(succeeded: &[PendingDeletionRecord], claim_token: &str) -> laravel::Result<u64> {
+    if succeeded.is_empty() {
+        return Ok(0);
+    }
+
+    let expected = u64::try_from(succeeded.len()).map_err(|_| laravel::abort(500))?;
+    let ids: Vec<u64> = succeeded.iter().map(|row| row.id).collect();
+    let paths: Vec<String> = succeeded.iter().map(|row| row.storage_path.clone()).collect();
+    let token = claim_token.to_owned();
+    let fence_mismatch = Arc::new(AtomicBool::new(false));
+    let mismatch_flag = Arc::clone(&fence_mismatch);
+
+    let bulk_result = db::transaction(async move |_| {
+        let deleted_outbox = db::table("attachment_deletions")
+            .filter(col("id").is_in(ids) & col("state").eq(STATE_CLAIMED) & col("claim_token").eq(token.as_str()))
+            .delete()
+            .await?;
+        if deleted_outbox != expected {
+            mismatch_flag.store(true, Ordering::SeqCst);
+            return Err(laravel::abort(409));
+        }
+        db::table("feedback_attachments")
+            .filter(col("storage_path").is_in(paths) & col("deleted_at").is_not_null())
+            .delete()
+            .await?;
+        Ok(deleted_outbox)
+    })
+    .await;
+
+    match bulk_result {
+        Ok(deleted) => Ok(deleted),
+        Err(_) if fence_mismatch.load(Ordering::SeqCst) => {
+            let mut completed = 0u64;
+            for row in succeeded {
+                if complete_claimed_deletion(row, claim_token).await? {
+                    completed += 1;
+                }
+            }
+            Ok(completed)
+        }
+        Err(error) => Err(error),
+    }
+}
+
 async fn release_claimed_deletion_with_backoff(
     row: &PendingDeletionRecord,
     claim_token: &str,
@@ -230,6 +334,65 @@ async fn release_claimed_deletion_with_backoff(
     Ok(updated == 1)
 }
 
+async fn join_all<T, F>(futures: Vec<F>) -> Vec<T>
+where
+    F: Future<Output = T>,
+{
+    let mut pending: Vec<Option<Pin<Box<F>>>> = futures.into_iter().map(|fut| Some(Box::pin(fut))).collect();
+    let mut results: Vec<Option<T>> = (0..pending.len()).map(|_| None).collect();
+    let mut remaining = pending.len();
+
+    std::future::poll_fn(|cx| {
+        for (slot, result_slot) in pending.iter_mut().zip(results.iter_mut()) {
+            if let Some(fut) = slot.as_mut()
+                && let Poll::Ready(value) = fut.as_mut().poll(cx)
+            {
+                *slot = None;
+                *result_slot = Some(value);
+                remaining -= 1;
+            }
+        }
+        if remaining == 0 { Poll::Ready(()) } else { Poll::Pending }
+    })
+    .await;
+
+    results.into_iter().flatten().collect()
+}
+
+async fn delete_batch_concurrently<Item, Clock, DeleteFn, DeleteFut, DiskPathFn>(
+    items: Vec<Item>,
+    semaphore: &Arc<Semaphore>,
+    clock: &Clock,
+    mut disk_and_path: DiskPathFn,
+    delete_object: &mut DeleteFn,
+) -> Vec<(Item, Result<(), (laravel::Error, Timestamp)>)>
+where
+    Clock: Fn() -> Timestamp,
+    DiskPathFn: FnMut(&Item) -> (String, String),
+    DeleteFn: FnMut(String, String) -> DeleteFut,
+    DeleteFut: Future<Output = laravel::Result<()>>,
+{
+    let futures: Vec<_> = items
+        .into_iter()
+        .map(|item| {
+            let semaphore = Arc::clone(semaphore);
+            let (disk, path) = disk_and_path(&item);
+            let fut = delete_object(disk, path);
+            async move {
+                let Ok(_permit) = semaphore.acquire_owned().await else {
+                    return (item, Err((laravel::abort(503), clock())));
+                };
+                match fut.await {
+                    Ok(()) => (item, Ok(())),
+                    Err(error) => (item, Err((error, clock()))),
+                }
+            }
+        })
+        .collect();
+    join_all(futures).await
+}
+
+#[cfg(test)]
 async fn reconcile_claimed_outbox_row_with<Clock, DeleteFn, DeleteFut>(
     row: &PendingDeletionRecord,
     clock: &Clock,
@@ -270,6 +433,7 @@ where
     }
 }
 
+#[cfg(test)]
 async fn reconcile_claimed_outbox_row(row: &PendingDeletionRecord) -> laravel::Result<bool> {
     reconcile_claimed_outbox_row_with(row, &current_timestamp, &mut |disk, path| async move {
         attachment_storage::delete_object(&disk, &path).await
@@ -412,8 +576,10 @@ impl FeedbackAttachmentStore for LaravelFeedbackAttachments {
     }
 }
 
-async fn drain_due_outbox_deletions_with<Clock, DeleteFn, DeleteFut>(
+async fn drain_due_outbox_deletions_with_concurrency<Clock, DeleteFn, DeleteFut>(
     clock: &Clock,
+    semaphore: &Arc<Semaphore>,
+    wave_size: usize,
     delete_object: &mut DeleteFn,
 ) -> laravel::Result<u64>
 where
@@ -421,6 +587,7 @@ where
     DeleteFn: FnMut(String, String) -> DeleteFut,
     DeleteFut: Future<Output = laravel::Result<()>>,
 {
+    let wave_size = wave_size.max(1);
     let mut purged = 0u64;
     loop {
         let query_now = clock();
@@ -437,10 +604,55 @@ where
             break;
         }
 
-        let mut progressed = 0u64;
-        for row in &batch {
-            if reconcile_claimed_outbox_row_with(row, clock, delete_object).await? {
-                progressed += 1;
+        let batch_claim_token = generate_claim_token()?;
+        let mut succeeded: Vec<PendingDeletionRecord> = Vec::with_capacity(batch.len());
+        let mut failed: Vec<(PendingDeletionRecord, Timestamp)> = Vec::new();
+
+        for chunk in batch.chunks(wave_size) {
+            let claim_now = clock();
+            let claimed_rows = claim_outbox_wave(chunk, &batch_claim_token, claim_now).await?;
+            if claimed_rows.is_empty() {
+                continue;
+            }
+
+            let outcomes = delete_batch_concurrently(
+                claimed_rows,
+                semaphore,
+                clock,
+                |row| (row.disk.clone(), row.storage_path.clone()),
+                delete_object,
+            )
+            .await;
+
+            for (row, outcome) in outcomes {
+                match outcome {
+                    Ok(()) => succeeded.push(row),
+                    Err((error, failed_at)) => {
+                        warn!(
+                            deletion_id = row.id,
+                            disk = %row.disk,
+                            path = %row.storage_path,
+                            error = %error,
+                            "failed to reconcile claimed attachment deletion; releasing claim with backoff"
+                        );
+                        failed.push((row, failed_at));
+                    }
+                }
+            }
+        }
+
+        let progressed = complete_claimed_batch(&succeeded, &batch_claim_token).await?;
+
+        for (row, failed_at) in failed {
+            if let Err(release_error) = release_claimed_deletion_with_backoff(&row, &batch_claim_token, failed_at).await
+            {
+                warn!(
+                    deletion_id = row.id,
+                    disk = %row.disk,
+                    path = %row.storage_path,
+                    error = %release_error,
+                    "failed to release claimed attachment deletion after storage error"
+                );
             }
         }
 
@@ -452,10 +664,27 @@ where
     Ok(purged)
 }
 
-async fn drain_due_outbox_deletions() -> laravel::Result<u64> {
-    drain_due_outbox_deletions_with(&current_timestamp, &mut |disk, path| async move {
-        attachment_storage::delete_object(&disk, &path).await
-    })
+#[cfg(test)]
+async fn drain_due_outbox_deletions_with<Clock, DeleteFn, DeleteFut>(
+    clock: &Clock,
+    delete_object: &mut DeleteFn,
+) -> laravel::Result<u64>
+where
+    Clock: Fn() -> Timestamp,
+    DeleteFn: FnMut(String, String) -> DeleteFut,
+    DeleteFut: Future<Output = laravel::Result<()>>,
+{
+    let sequential_semaphore = Arc::new(Semaphore::new(1));
+    drain_due_outbox_deletions_with_concurrency(clock, &sequential_semaphore, 1, delete_object).await
+}
+
+pub(crate) async fn drain_due_outbox_deletions() -> laravel::Result<u64> {
+    drain_due_outbox_deletions_with_concurrency(
+        &current_timestamp,
+        &STORAGE_DELETE_SEMAPHORE,
+        MAX_CONCURRENT_STORAGE_DELETES,
+        &mut |disk, path| async move { attachment_storage::delete_object(&disk, &path).await },
+    )
     .await
 }
 
@@ -476,27 +705,39 @@ async fn purge_expired_active_attachments() -> laravel::Result<u64> {
             break;
         }
 
-        let mut deleted_in_batch = 0u64;
-        for record in batch {
-            if let Err(error) = attachment_storage::delete_object(&record.disk, &record.storage_path).await {
-                warn!(
-                    attachment_id = record.id,
-                    disk = %record.disk,
-                    path = %record.storage_path,
-                    error = %error,
-                    "failed to purge expired attachment file from storage; leaving metadata for retry"
-                );
-                continue;
-            }
+        let outcomes = delete_batch_concurrently(
+            batch,
+            &STORAGE_DELETE_SEMAPHORE,
+            &current_timestamp,
+            |record| (record.disk.clone(), record.storage_path.clone()),
+            &mut |disk, path| async move { attachment_storage::delete_object(&disk, &path).await },
+        )
+        .await;
 
-            let rows = db::table("feedback_attachments")
-                .filter(col("id").eq(record.id))
-                .delete()
-                .await?;
-            if rows > 0 {
-                deleted_in_batch += 1;
+        let mut succeeded_ids = Vec::with_capacity(outcomes.len());
+        for (record, outcome) in outcomes {
+            match outcome {
+                Ok(()) => succeeded_ids.push(record.id),
+                Err((error, _failed_at)) => {
+                    warn!(
+                        attachment_id = record.id,
+                        disk = %record.disk,
+                        path = %record.storage_path,
+                        error = %error,
+                        "failed to purge expired attachment file from storage; leaving metadata for retry"
+                    );
+                }
             }
         }
+
+        let deleted_in_batch = if succeeded_ids.is_empty() {
+            0
+        } else {
+            db::table("feedback_attachments")
+                .filter(col("id").is_in(succeeded_ids))
+                .delete()
+                .await?
+        };
 
         purged += deleted_in_batch;
         if deleted_in_batch == 0 {
@@ -516,51 +757,31 @@ impl AttachmentRetentionStore for LaravelAttachmentRetention {
     }
 }
 
-pub(crate) async fn enqueue_workspace_objects_in_tx(workspace_id: u64) -> laravel::Result<Vec<(String, String)>> {
-    let rows = db::table("feedback_attachments")
-        .select(["disk", "storage_path"])
-        .filter(col("workspace_id").eq(workspace_id))
-        .get::<AttachmentStorageRef>()
-        .await?;
-
+pub(crate) async fn enqueue_workspace_objects_in_tx(
+    tx: &mut Transaction<'_>,
+    workspace_id: u64,
+) -> laravel::Result<u64> {
     let now = current_timestamp();
-    let mut objects = Vec::with_capacity(rows.len());
-    for row in rows {
-        enqueue_deletion_intent(workspace_id, &row.disk, &row.storage_path, STATE_PENDING_DELETE, now).await?;
-        objects.push((row.disk, row.storage_path));
-    }
-    Ok(objects)
-}
-
-pub(crate) async fn drain_workspace_deletions(objects: &[(String, String)]) {
-    for (disk, path) in objects {
-        let row = match db::table("attachment_deletions")
-            .select(["id", "disk", "storage_path", "attempts"])
-            .filter(col("storage_path").eq(path.as_str()))
-            .first::<PendingDeletionRecord>()
-            .await
-        {
-            Ok(Some(row)) => row,
-            Ok(None) => continue,
-            Err(error) => {
-                warn!(
-                    disk = %disk,
-                    path = %path,
-                    error = %error,
-                    "failed to look up pending workspace attachment deletion; retained for scheduled retry"
-                );
-                continue;
-            }
-        };
-        if let Err(error) = reconcile_claimed_outbox_row(&row).await {
-            warn!(
-                disk = %disk,
-                path = %path,
-                error = %error,
-                "failed to delete workspace attachment immediately; retained in attachment_deletions for retry"
-            );
-        }
-    }
+    let workspace_id = i64::try_from(workspace_id).map_err(|_| laravel::abort(500))?;
+    let result = tx
+        .query(
+            "INSERT INTO attachment_deletions (\
+                workspace_id, disk, storage_path, state, claim_token, claimed_until, \
+                attempts, next_attempt_at, created_at, updated_at\
+             ) \
+             SELECT workspace_id, disk, storage_path, $1, NULL, NULL, 0, $2, $3, $4 \
+             FROM feedback_attachments \
+             WHERE workspace_id = $5 \
+             ON CONFLICT (storage_path) DO NOTHING",
+        )
+        .bind(STATE_PENDING_DELETE)
+        .bind(now)
+        .bind(now)
+        .bind(now)
+        .bind(workspace_id)
+        .statement()
+        .await?;
+    Ok(result.rows_affected())
 }
 
 #[cfg(test)]
@@ -889,6 +1110,197 @@ mod tests {
                 .exists()
                 .await?
         );
+
+        Ok(())
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn bounded_concurrency_drainer_runs_in_parallel_within_semaphore_limit_and_bulk_completes()
+    -> laravel::Result<()> {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::time::Duration;
+
+        let fake_disk = storage::fake("local")?;
+        let now = laravel::now().timestamp();
+        let due_at = now.checked_sub(5.seconds()).map_err(|_| laravel::abort(500))?;
+        let total = 32usize;
+        let concurrency_limit = 8usize;
+
+        let mut paths = Vec::with_capacity(total);
+        for index in 0..total {
+            let path = format!("feedback-attachments/91/1/parallel-{index}.png");
+            fake_disk.put(&path, b"png-bytes".to_vec()).await?;
+            enqueue_deletion_intent(91, "local", &path, STATE_PENDING_DELETE, due_at).await?;
+            paths.push(path);
+        }
+
+        let in_flight = Arc::new(AtomicUsize::new(0));
+        let max_in_flight = Arc::new(AtomicUsize::new(0));
+        let semaphore = Arc::new(Semaphore::new(concurrency_limit));
+
+        let in_flight_ref = Arc::clone(&in_flight);
+        let max_in_flight_ref = Arc::clone(&max_in_flight);
+        let purged = drain_due_outbox_deletions_with_concurrency(
+            &current_timestamp,
+            &semaphore,
+            concurrency_limit,
+            &mut |disk, path| {
+                let in_flight_ref = Arc::clone(&in_flight_ref);
+                let max_in_flight_ref = Arc::clone(&max_in_flight_ref);
+                async move {
+                    let current = in_flight_ref.fetch_add(1, Ordering::SeqCst) + 1;
+                    max_in_flight_ref.fetch_max(current, Ordering::SeqCst);
+                    tokio::time::sleep(Duration::from_millis(15)).await;
+                    let result = attachment_storage::delete_object(&disk, &path).await;
+                    in_flight_ref.fetch_sub(1, Ordering::SeqCst);
+                    result
+                }
+            },
+        )
+        .await?;
+
+        assert_eq!(purged, u64::try_from(total).map_err(|_| laravel::abort(500))?);
+        let observed_max = max_in_flight.load(Ordering::SeqCst);
+        assert!(
+            observed_max > 1,
+            "expected concurrent storage deletes, observed max_in_flight={observed_max}"
+        );
+        assert!(
+            observed_max <= concurrency_limit,
+            "observed max_in_flight={observed_max} exceeded semaphore limit {concurrency_limit}"
+        );
+        for path in &paths {
+            fake_disk.assert_missing(path).await;
+        }
+        assert_eq!(
+            db::table("attachment_deletions")
+                .filter(col("workspace_id").eq(91i64))
+                .count()
+                .await?,
+            0
+        );
+
+        Ok(())
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn complete_claimed_batch_falls_back_to_per_row_fence_when_one_row_is_reclaimed() -> laravel::Result<()> {
+        use crate::models::{Feedback, Project};
+        use laravel::model::create;
+
+        let workspace_id = db::table("workspaces")
+            .insert_get_id(
+                values! { name: "Batch Fence Workspace", slug: "batch-fence-workspace" },
+                "id",
+            )
+            .await?;
+        let workspace_id = u64::try_from(workspace_id).map_err(|_| laravel::abort(500))?;
+        let project = create!(Project {
+            workspace_id: Some(workspace_id),
+            name: "Batch Fence Project",
+        })
+        .await?;
+
+        let t0 = laravel::now().timestamp();
+        let expires_at = t0.checked_add(3600.seconds()).map_err(|_| laravel::abort(500))?;
+        let mut paths = Vec::new();
+        for index in 0..3usize {
+            let feedback = create!(Feedback {
+                project_id: project.id,
+                workspace_id: Some(workspace_id),
+                message: format!("Tombstoned screenshot {index}"),
+                category: Some("bug".to_owned()),
+                status: "new",
+            })
+            .await?;
+            let path = format!(
+                "feedback-attachments/{workspace_id}/{}/batch-fence-{index}.png",
+                project.id
+            );
+            db::table("feedback_attachments")
+                .insert(values! {
+                    feedback_id: feedback.id,
+                    project_id: project.id,
+                    workspace_id: workspace_id,
+                    disk: "local",
+                    storage_path: path.as_str(),
+                    mime_type: "image/png",
+                    byte_size: 128i64,
+                    width: 10i32,
+                    height: 10i32,
+                    expires_at: expires_at,
+                    deleted_at: Some(t0),
+                    created_at: t0,
+                    updated_at: t0,
+                })
+                .await?;
+            enqueue_deletion_intent(workspace_id, "local", &path, STATE_PENDING_DELETE, t0).await?;
+            paths.push(path);
+        }
+
+        let rows = db::table("attachment_deletions")
+            .select(["id", "disk", "storage_path", "attempts"])
+            .filter(col("workspace_id").eq(workspace_id))
+            .order_by(col("id").asc())
+            .get::<PendingDeletionRecord>()
+            .await?;
+        assert_eq!(rows.len(), 3);
+
+        let token_a = generate_claim_token()?;
+        let claimed = claim_outbox_wave(&rows, &token_a, t0).await?;
+        assert_eq!(claimed.len(), 3);
+
+        // Worker B reclaims row[1] after Worker A's lease expires.
+        let t_reclaim = t0.checked_add(65.seconds()).map_err(|_| laravel::abort(500))?;
+        let token_b = claim_outbox_row(rows[1].id, t_reclaim)
+            .await?
+            .ok_or_else(|| laravel::abort(500))?;
+        assert_ne!(token_a, token_b);
+
+        // Worker A attempts bulk completion: must complete only rows 0 and 2, leaving row 1 intact.
+        let completed = complete_claimed_batch(&claimed, &token_a).await?;
+        assert_eq!(completed, 2);
+
+        assert!(
+            !db::table("attachment_deletions")
+                .filter(col("id").eq(rows[0].id))
+                .exists()
+                .await?
+        );
+        assert!(
+            !db::table("attachment_deletions")
+                .filter(col("id").eq(rows[2].id))
+                .exists()
+                .await?
+        );
+        assert!(
+            !db::table("feedback_attachments")
+                .filter(col("storage_path").eq(paths[0].as_str()))
+                .exists()
+                .await?
+        );
+        assert!(
+            !db::table("feedback_attachments")
+                .filter(col("storage_path").eq(paths[2].as_str()))
+                .exists()
+                .await?
+        );
+
+        // Stolen row 1 and its tombstone MUST remain intact under Worker B's claim.
+        assert!(
+            db::table("feedback_attachments")
+                .filter(col("storage_path").eq(paths[1].as_str()))
+                .exists()
+                .await?
+        );
+        let inspected = db::table("attachment_deletions")
+            .select(["state", "claim_token", "claimed_until", "attempts", "next_attempt_at"])
+            .filter(col("id").eq(rows[1].id))
+            .first::<ClaimInspection>()
+            .await?
+            .ok_or_else(|| laravel::abort(500))?;
+        assert_eq!(inspected.state, STATE_CLAIMED);
+        assert_eq!(inspected.claim_token.as_deref(), Some(token_b.as_str()));
 
         Ok(())
     }

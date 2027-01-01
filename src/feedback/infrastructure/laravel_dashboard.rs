@@ -86,12 +86,15 @@ pub(crate) fn inbox_filter_condition(scope: Condition, filters: &InboxFilters<'_
     }
 }
 
-/// Call only inside a verified workspace transaction with the caller's authorized project predicate.
-pub(crate) async fn inbox_page(scope: Condition, filters: &InboxFilters<'_>) -> laravel::Result<Paginator<Feedback>> {
+/// Build the filtered inbox query used by both the dashboard and project inbox pages.
+pub(crate) fn inbox_query(scope: Condition, filters: &InboxFilters<'_>) -> db::Builder<Feedback> {
     Feedback::query()
         .filter(inbox_filter_condition(scope, filters))
         .order_by(Feedback::created_at.desc())
         .order_by(Feedback::id.desc())
-        .paginate(INBOX_PAGE_SIZE)
-        .await
+}
+
+/// Call only inside a verified workspace transaction with the caller's authorized project predicate.
+pub(crate) async fn inbox_page(scope: Condition, filters: &InboxFilters<'_>) -> laravel::Result<Paginator<Feedback>> {
+    inbox_query(scope, filters).paginate(INBOX_PAGE_SIZE).await
 }
