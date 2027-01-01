@@ -1,11 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { prepareEnglishLocale } from './negative-path-helpers.js';
 
 test('invalid login credentials show an accessible field error and stay on /login', async ({ page }) => {
     await test.step('Open the /login page with English locale', async () => {
-        await page.addInitScript(() => {
-            localStorage.setItem('feedback.locale', 'en');
-            localStorage.setItem('feedback.owner-tour.auto-started', '1');
-        });
+        await prepareEnglishLocale(page);
         await page.goto('/login');
         await expect(page.getByLabel('Email')).toBeVisible();
     });

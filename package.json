@@ -20,7 +20,7 @@
         "types:check": "vue-tsc --noEmit",
         "lint:frontend": "vp lint resources/js tests/conventions public/feedback-loader.js --vue-plugin --deny-warnings",
         "lint:e2e": "vp lint e2e playwright.config.js --type-aware --deny-warnings && eslint --config eslint.playwright.config.mjs e2e playwright.config.js",
-        "format:frontend": "vp fmt --check resources/js tests/conventions public/feedback-loader.js e2e playwright.config.js eslint.playwright.config.mjs package.json",
+        "format:frontend": "vp fmt --check resources/js tests/conventions public/feedback-loader.js e2e playwright.config.js eslint.playwright.config.mjs eslint.playwright.shared.mjs package.json",
         "check": "vp check",
         "check:fix": "vp check --fix"
     },

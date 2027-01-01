@@ -6,12 +6,14 @@ on:
     paths:
       - "landing/**"
       - "assets/fonts/**"
+      - "eslint.playwright.shared.mjs"
       - ".github/workflows/landing.yml"
   push:
     branches: [main]
     paths:
       - "landing/**"
       - "assets/fonts/**"
+      - "eslint.playwright.shared.mjs"
       - ".github/workflows/landing.yml"
   workflow_dispatch:
 
