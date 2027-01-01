@@ -18,6 +18,15 @@ export const fieldVariants = cva('data-[invalid=true]:text-destructive gap-2 gro
 
 export type FieldVariants = VariantProps<typeof fieldVariants>;
 
+export {
+    FIELD_CONTEXT_KEY,
+    mergeDescribedBy,
+    provideFieldContext,
+    useFieldContext,
+    useFieldDescribedBy,
+    useFieldRegistration,
+    type FieldContext,
+} from './context';
 export { default as Field } from './Field.vue';
 export { default as FieldContent } from './FieldContent.vue';
 export { default as FieldDescription } from './FieldDescription.vue';

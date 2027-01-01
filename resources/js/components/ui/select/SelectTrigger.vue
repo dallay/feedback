@@ -6,19 +6,22 @@ import { ChevronDownIcon } from '@lucide/vue';
 import { reactiveOmit } from '@vueuse/core';
 import { cn } from 'cn';
 import { SelectIcon, SelectTrigger, useForwardProps } from 'reka-ui';
+import { useFieldDescribedBy } from '@/components/ui/field/context';
 
 const props = withDefaults(
     defineProps<
         SelectTriggerProps & {
             class?: HTMLAttributes['class'];
             size?: 'sm' | 'default';
+            ariaDescribedby?: string;
         }
     >(),
     { size: 'default' },
 );
 
-const delegatedProps = reactiveOmit(props, 'class', 'size');
+const delegatedProps = reactiveOmit(props, 'class', 'size', 'ariaDescribedby');
 const forwardedProps = useForwardProps(delegatedProps);
+const describedBy = useFieldDescribedBy(() => props.ariaDescribedby);
 </script>
 
 <template>
@@ -26,6 +29,7 @@ const forwardedProps = useForwardProps(delegatedProps);
         data-slot="select-trigger"
         :data-size="size"
         v-bind="forwardedProps"
+        :aria-describedby="describedBy"
         :class="
             cn(
                 'border-input data-placeholder:text-muted-foreground dark:bg-input/30 dark:hover:bg-input/50 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-2 focus-visible:outline-transparent aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 gap-1.5 rounded-lg border bg-transparent py-2 pr-2 pl-2.5 text-sm transition-colors select-none aria-invalid:ring-3 data-[size=default]:h-8 data-[size=sm]:h-7 data-[size=sm]:rounded-[min(var(--radius-md),10px)] *:data-[slot=select-value]:gap-1.5 [&_svg:not([class*=size-])]:size-4 flex w-fit items-center justify-between whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center [&_svg]:pointer-events-none [&_svg]:shrink-0',
