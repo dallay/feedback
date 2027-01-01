@@ -1,6 +1,7 @@
 import { ref } from 'vue';
 import { dashboardMessages } from './dashboard/messages.ts';
 import { invitationMessages, type InvitationTranslationKey } from './invitations/messages.ts';
+import { trackerMessages, type TrackerTranslationKey } from './lib/tracker-messages.ts';
 import { reproductionContextLabels, widgetMessages } from './widget/messages.ts';
 import { betaWaitlistMessages, type BetaWaitlistTranslationKey } from './workspaces/beta-waitlist-messages.ts';
 import { workspaceCreationMessages } from './workspaces/creation-messages.ts';
@@ -492,7 +493,8 @@ export type TranslationKey =
     | keyof typeof en
     | keyof typeof pairedMessages
     | InvitationTranslationKey
-    | BetaWaitlistTranslationKey;
+    | BetaWaitlistTranslationKey
+    | TrackerTranslationKey;
 type CatalogKey = keyof typeof en;
 
 const es: Record<CatalogKey, string> = {
@@ -640,6 +642,10 @@ export type FieldError =
     | 'appearanceRadius'
     | 'appearancePosition'
     | 'appearanceWidth'
+    | 'trackerGithubRepository'
+    | 'trackerLinearWorkspace'
+    | 'trackerLinearWorkspaceRequired'
+    | 'trackerLinearTeamKey'
     | 'feedbackMessage'
     | 'feedbackEmail'
     | 'feedbackCategory';
@@ -655,6 +661,10 @@ const fieldErrorKeys: Record<FieldError, TranslationKey> = {
     appearanceRadius: 'error.appearanceRadius',
     appearancePosition: 'error.appearancePosition',
     appearanceWidth: 'error.appearanceWidth',
+    trackerGithubRepository: 'trackers.errorGithubRepository',
+    trackerLinearWorkspace: 'trackers.errorLinearWorkspace',
+    trackerLinearWorkspaceRequired: 'trackers.errorLinearWorkspaceRequired',
+    trackerLinearTeamKey: 'trackers.errorLinearTeamKey',
     feedbackMessage: 'error.feedbackMessage',
     feedbackEmail: 'error.feedbackEmail',
     feedbackCategory: 'error.feedbackCategory',
@@ -746,6 +756,10 @@ export function translate(key: TranslationKey, locale: Locale): string {
     if (key.startsWith('waitlist.')) {
         const name = key.slice('waitlist.'.length) as keyof typeof betaWaitlistMessages;
         return betaWaitlistMessages[name][locale];
+    }
+    if (key.startsWith('trackers.')) {
+        const name = key.slice('trackers.'.length) as keyof typeof trackerMessages;
+        return trackerMessages[name][locale];
     }
     if (key in pairedMessages) {
         const messages = pairedMessages[key as keyof typeof pairedMessages];

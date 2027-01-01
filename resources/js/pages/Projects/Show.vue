@@ -42,6 +42,7 @@ const props = defineProps<{
     selectedStatus: FeedbackFilter;
     selectedCategory: FeedbackCategoryFilter;
     selectedSearch: string;
+    canManageTrackers: boolean;
     canManageWebhooks: boolean;
     webhook: ProjectWebhook | null;
     webhookDeliveries: WebhookDelivery[];
@@ -51,7 +52,7 @@ const props = defineProps<{
 const page = usePage();
 const tabClass =
     'min-h-11 rounded-md px-1.5 text-xs font-medium sm:px-2.5 sm:text-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm';
-const activeTab = computed(() => projectTabForUrl(page.url, props.canManageWebhooks));
+const activeTab = computed(() => projectTabForUrl(page.url, props.canManageWebhooks || props.canManageTrackers));
 
 onMounted(() => {
     // The server does not receive URL fragments; normalize old bookmarks on first load.
@@ -65,7 +66,12 @@ onMounted(() => {
 });
 
 function changeTab(value: unknown): void {
-    if (!isProjectTab(value) || value === activeTab.value || (value === 'webhooks' && !props.canManageWebhooks)) {
+    if (
+        !isProjectTab(value) ||
+        value === activeTab.value ||
+        (value === 'webhooks' && !props.canManageWebhooks) ||
+        (value === 'trackers' && !props.canManageTrackers)
+    ) {
         return;
     }
     router.get(projectTabHref(page.url, value), {}, { preserveState: true, preserveScroll: true });
@@ -81,6 +87,79 @@ watch(
 
 const originForm = useForm({ origin: '' });
 const webhookForm = useForm({ endpoint_url: props.webhook?.endpoint_url ?? '' });
+const trackerForm = useForm({
+    github_repository: props.project.github_repository ?? '',
+    linear_workspace: props.project.linear_workspace ?? '',
+    linear_team_key: props.project.linear_team_key ?? '',
+});
+const trackerSaved = ref(false);
+watch(
+    () => [props.project.github_repository, props.project.linear_workspace, props.project.linear_team_key] as const,
+    ([githubRepository, linearWorkspace, linearTeamKey]) => {
+        trackerForm.github_repository = githubRepository ?? '';
+        trackerForm.linear_workspace = linearWorkspace ?? '';
+        trackerForm.linear_team_key = linearTeamKey ?? '';
+    },
+);
+const trackerGithubError = computed(() =>
+    trackerForm.errors.github_repository ? translateFieldError('trackerGithubRepository') : '',
+);
+const trackerLinearWorkspaceError = computed(() => {
+    const error = trackerForm.errors.linear_workspace;
+    if (!error) {
+        return '';
+    }
+    return error.toLowerCase().includes('team key')
+        ? translateFieldError('trackerLinearWorkspaceRequired')
+        : translateFieldError('trackerLinearWorkspace');
+});
+const trackerLinearTeamError = computed(() =>
+    trackerForm.errors.linear_team_key ? translateFieldError('trackerLinearTeamKey') : '',
+);
+const trackerFields = computed(() =>
+    (
+        [
+            [
+                'github_repository',
+                'tracker-github-repository',
+                'tracker-github',
+                'github',
+                trackerGithubError.value,
+                200,
+                'none',
+            ],
+            [
+                'linear_workspace',
+                'tracker-linear-workspace',
+                'tracker-linear-workspace',
+                'linearWorkspace',
+                trackerLinearWorkspaceError.value,
+                100,
+                'none',
+            ],
+            [
+                'linear_team_key',
+                'tracker-linear-team',
+                'tracker-linear-team',
+                'linearTeam',
+                trackerLinearTeamError.value,
+                32,
+                'characters',
+            ],
+        ] as const
+    ).map(([key, id, prefix, copyKey, error, maxlength, autocapitalize]) => ({
+        key,
+        id,
+        helpId: `${prefix}-help`,
+        errorId: `${prefix}-error`,
+        label: t(`trackers.${copyKey}Label`),
+        placeholder: t(`trackers.${copyKey}Placeholder`),
+        help: t(`trackers.${copyKey}Help`),
+        error,
+        maxlength,
+        autocapitalize,
+    })),
+);
 const originValue = computed({
     get: () => originForm.origin,
     set: (value: string | number) => {
@@ -184,6 +263,16 @@ function saveWebhook(): void {
     webhookForm.post(workspacePath(`/projects/${props.project.id}/webhooks`), { preserveScroll: true });
 }
 
+function saveTrackers(): void {
+    trackerSaved.value = false;
+    trackerForm.patch(workspacePath(`/projects/${props.project.id}/trackers`), {
+        preserveScroll: true,
+        onSuccess: () => {
+            trackerSaved.value = true;
+        },
+    });
+}
+
 function rotateWebhookSecret(): void {
     router.post(workspacePath(`/projects/${props.project.id}/webhooks/rotate-secret`), {}, { preserveScroll: true });
 }
@@ -282,6 +371,9 @@ function refreshStatus(): void {
                         :class="tabClass"
                         >{{ t(`projectShow.tab.${tab}`) }}</TabsTrigger
                     >
+                    <TabsTrigger v-if="props.canManageTrackers" value="trackers" :class="tabClass">{{
+                        t('trackers.tab')
+                    }}</TabsTrigger>
                     <TabsTrigger v-if="props.canManageWebhooks" value="webhooks" :class="tabClass">{{
                         t('projectShow.tab.webhooks')
                     }}</TabsTrigger>
@@ -695,6 +787,62 @@ function refreshStatus(): void {
                                     </Link>
                                 </div>
                             </section>
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+                <TabsContent v-if="props.canManageTrackers" value="trackers" class="min-w-0">
+                    <Card>
+                        <CardHeader>
+                            <h2 class="text-base leading-snug font-medium cn-font-heading">
+                                {{ t('trackers.settingsTitle') }}
+                            </h2>
+                            <CardDescription>{{ t('trackers.settingsDescription') }}</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <form class="flex max-w-xl flex-col gap-5" @submit.prevent="saveTrackers">
+                                <FieldGroup>
+                                    <Field
+                                        v-for="field in trackerFields"
+                                        :key="field.key"
+                                        :data-invalid="field.error ? 'true' : undefined"
+                                    >
+                                        <FieldLabel :for="field.id">
+                                            {{ field.label }}
+                                        </FieldLabel>
+                                        <Input
+                                            :id="field.id"
+                                            v-model="trackerForm[field.key]"
+                                            type="text"
+                                            autocomplete="off"
+                                            :autocapitalize="field.autocapitalize"
+                                            autocorrect="off"
+                                            spellcheck="false"
+                                            :maxlength="field.maxlength"
+                                            :aria-label="field.label"
+                                            :placeholder="field.placeholder"
+                                            :aria-invalid="Boolean(field.error)"
+                                            :aria-describedby="
+                                                field.error ? `${field.helpId} ${field.errorId}` : field.helpId
+                                            "
+                                        />
+                                        <p :id="field.helpId" class="text-sm text-muted-foreground">
+                                            {{ field.help }}
+                                        </p>
+                                        <FieldError v-if="field.error" :id="field.errorId">
+                                            {{ field.error }}
+                                        </FieldError>
+                                    </Field>
+                                </FieldGroup>
+
+                                <div class="flex flex-wrap items-center gap-3">
+                                    <Button type="submit" :disabled="trackerForm.processing">
+                                        {{ trackerForm.processing ? t('trackers.saving') : t('trackers.save') }}
+                                    </Button>
+                                    <output v-if="trackerSaved" class="text-sm text-muted-foreground">
+                                        {{ t('trackers.saved') }}
+                                    </output>
+                                </div>
+                            </form>
                         </CardContent>
                     </Card>
                 </TabsContent>

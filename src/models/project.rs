@@ -17,6 +17,9 @@ pub struct Project {
     pub panel_text_color: Option<String>,
     pub panel_accent_color: Option<String>,
     pub panel_width: Option<i64>,
+    pub github_repository: Option<String>,
+    pub linear_workspace: Option<String>,
+    pub linear_team_key: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

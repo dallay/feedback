@@ -137,7 +137,13 @@ export interface WebhookDelivery {
     delivered_at: string | null;
 }
 
-export interface Project extends WidgetAppearance {
+export interface ProjectTrackers {
+    github_repository: string | null;
+    linear_workspace: string | null;
+    linear_team_key: string | null;
+}
+
+export interface Project extends WidgetAppearance, ProjectTrackers {
     id: number;
     name: string;
     created_at: string;

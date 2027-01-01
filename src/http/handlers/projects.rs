@@ -8,12 +8,15 @@ use super::workspace::{OriginParams, PrivateWorkspace, ProjectParams, ProjectTab
 use crate::feedback::application::load_dashboard::InboxFilters;
 use crate::models::User;
 use crate::projects::application::change_appearance::{AppearanceWrite, save_widget_appearance};
+use crate::projects::application::change_trackers::{TrackersWrite, save_project_trackers};
 use crate::projects::application::manage_origins::{OriginWrite, allow_origin, create_project, revoke_origin};
 use crate::projects::application::read_project::{DeliveryHistory, load_project_detail};
 use crate::projects::domain::appearance::{AppearanceIssueKind, WidgetAppearance};
+use crate::projects::domain::trackers::{ProjectTrackers, TrackerIssueKind};
 use crate::projects::infrastructure::laravel_project_appearance::LaravelProjectAppearance;
 use crate::projects::infrastructure::laravel_project_origins::LaravelProjectOrigins;
 use crate::projects::infrastructure::laravel_project_reads::{LaravelProjectReads, LaravelProjectSnapshot};
+use crate::projects::infrastructure::laravel_project_trackers::LaravelProjectTrackers;
 
 #[laravel::query]
 pub struct ProjectFeedbackFilter {
@@ -52,6 +55,14 @@ pub struct UpdateWidgetAppearance {
     pub panel_text_color: Option<String>,
     pub panel_accent_color: Option<String>,
     pub panel_width: i64,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct UpdateProjectTrackers {
+    pub github_repository: Option<String>,
+    pub linear_workspace: Option<String>,
+    pub linear_team_key: Option<String>,
 }
 
 pub(crate) async fn index(
@@ -193,6 +204,7 @@ pub(crate) async fn show(
             selectedStatus => filters.selected_status(),
             selectedCategory => filters.category.as_str(),
             selectedSearch => filters.search.unwrap_or(""),
+            canManageTrackers => can_manage_webhooks,
             canManageWebhooks => can_manage_webhooks,
             webhook => webhook_panel.webhook,
             webhookDeliveries => webhook_panel.deliveries,
@@ -247,4 +259,55 @@ fn origin_write_id(outcome: OriginWrite) -> laravel::Result<u64> {
         laravel::validation::invalid!(origin => "Enter an exact HTTP or HTTPS origin without a path.");
     };
     Ok(project_id)
+}
+
+pub(crate) async fn update_trackers(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<ProjectParams>,
+    Valid(form): Valid<UpdateProjectTrackers>,
+) -> laravel::Result<Redirect> {
+    let workspace = PrivateWorkspace::for_request(user.id, params.workspace.as_deref()).await?;
+    let store = LaravelProjectTrackers {
+        workspace_id: workspace.owner_workspace_id()?,
+    };
+    let trackers = ProjectTrackers {
+        github_repository: form.github_repository,
+        linear_workspace: form.linear_workspace,
+        linear_team_key: form.linear_team_key,
+    };
+    let project_id = match save_project_trackers(&store, params.project_id, trackers).await? {
+        TrackersWrite::Saved(project_id) => project_id,
+        TrackersWrite::Invalid(issues) => return Err(tracker_validation_errors(issues).into()),
+    };
+
+    Ok(Redirect::to(workspace.project_tab_url(
+        params.workspace.as_deref(),
+        project_id,
+        ProjectTab::Trackers,
+    )))
+}
+
+fn tracker_validation_errors(
+    issues: Vec<crate::projects::domain::trackers::TrackerIssue>,
+) -> laravel::validation::InvalidInput {
+    issues
+        .into_iter()
+        .fold(laravel::validation::InvalidInput::new(), |mut errors, issue| {
+            let message = match issue.kind {
+                TrackerIssueKind::InvalidGithubRepository => {
+                    "Enter a GitHub repository in owner/repo format without a URL."
+                }
+                TrackerIssueKind::InvalidLinearWorkspace => {
+                    "Enter a Linear workspace slug using only letters, numbers, hyphens, underscores, or dots."
+                }
+                TrackerIssueKind::LinearWorkspaceRequired => {
+                    "Enter a Linear workspace slug when specifying a team key."
+                }
+                TrackerIssueKind::InvalidLinearTeamKey => {
+                    "Enter a Linear team key using only letters, numbers, hyphens, underscores, or dots."
+                }
+            };
+            errors.add(issue.field, message);
+            errors
+        })
 }

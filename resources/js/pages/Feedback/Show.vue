@@ -1,9 +1,16 @@
 <script lang="ts" setup>
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { Search, X } from '@lucide/vue';
+import { Check, Copy, ExternalLink, Search, X } from '@lucide/vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import TriageDisclosure from '@/components/TriageDisclosure.vue';
+import {
+    buildGitHubIssueLaunchLink,
+    buildIssueSummaryMarkdown,
+    buildLinearIssueLaunchLink,
+    hasActiveScreenshot,
+    hasConfiguredTrackers,
+} from '@/lib/issue-launcher';
 import { triageHref, triageReturn } from '@/lib/triage-navigation';
 import { cn } from '@/lib/utils';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -12,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Separator } from '@/components/ui/separator';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
@@ -27,6 +35,7 @@ import {
     type FeedbackReplyStatus,
     type FeedbackStatus,
     type FeedbackStatusEvent,
+    type ProjectTrackers,
     type ReproductionContext,
 } from '@/types/feedback';
 import { formatDate, t, type TranslationKey } from '@/i18n';
@@ -39,6 +48,8 @@ const page = usePage();
 
 const props = defineProps<{
     projectName: string;
+    projectTrackers: ProjectTrackers;
+    canConfigureTrackers: boolean;
     feedback: FeedbackMessage;
     attachment: FeedbackAttachment | null;
     reproductionContext: ReproductionContext | null;
@@ -86,6 +97,10 @@ interface InertiaToolCallbacks {
 
 const noteForm = useForm({ body: '' });
 const issueLinkForm = useForm({ external_issue_url: props.feedback.external_issue_url ?? '' });
+const recentlyLaunchedTracker = ref(false);
+const issueSummaryCopied = ref(false);
+const issueSummaryCopyError = ref(false);
+let issueSummaryCopyTimer: ReturnType<typeof setTimeout> | undefined;
 const duplicateForm = useForm({ related_feedback_id: '' });
 const duplicateSearchQuery = ref('');
 const duplicateCandidates = ref<RelatedFeedback[]>([]);
@@ -156,6 +171,77 @@ const duplicateGroupUrl = computed(() =>
 );
 const duplicateCandidatesUrl = computed(() => `${duplicateGroupUrl.value}/candidates`);
 const isCanonicalFeedback = computed(() => props.feedback.id === props.canonicalFeedbackId);
+const trackerSettingsHref = computed(() => workspacePath(`/projects/${props.feedback.project_id}?tab=trackers`));
+const reportPermalink = computed(() => {
+    const path = workspacePath(`/projects/${props.feedback.project_id}/feedback/${props.feedback.id}`);
+    return typeof window === 'undefined' ? path : `${window.location.origin}${path}`;
+});
+const issueLauncherInput = computed(() => ({
+    projectName: props.projectName,
+    feedback: props.feedback,
+    reproductionContext: props.reproductionContext,
+    duplicateCount: props.duplicateCount,
+    hasScreenshot: hasActiveScreenshot(props.attachment, attachmentDeleted.value, isAttachmentPendingDeletion.value),
+    reportUrl: reportPermalink.value,
+}));
+const issueSummaryMarkdown = computed(() => buildIssueSummaryMarkdown(issueLauncherInput.value));
+const githubLaunchLink = computed(() =>
+    props.projectTrackers.github_repository
+        ? buildGitHubIssueLaunchLink(props.projectTrackers.github_repository, issueLauncherInput.value)
+        : null,
+);
+const linearLaunchLink = computed(() =>
+    props.projectTrackers.linear_workspace
+        ? buildLinearIssueLaunchLink(
+              props.projectTrackers.linear_workspace,
+              props.projectTrackers.linear_team_key,
+              issueLauncherInput.value,
+          )
+        : null,
+);
+const hasTrackersConfigured = computed(() => hasConfiguredTrackers(props.projectTrackers));
+const hasTruncatedLaunchUrl = computed(() =>
+    Boolean(githubLaunchLink.value?.truncated || linearLaunchLink.value?.truncated),
+);
+const linearTargetLabel = computed(
+    () => props.projectTrackers.linear_team_key || props.projectTrackers.linear_workspace || '',
+);
+const trackerLaunchTargets = computed(() => {
+    const targets: Array<{
+        id: 'github' | 'linear';
+        url: string;
+        label: string;
+        targetLabel: string;
+        variant: 'default' | 'outline';
+        sublabelClass: string;
+    }> = [];
+    if (githubLaunchLink.value && props.projectTrackers.github_repository) {
+        targets.push({
+            id: 'github',
+            url: githubLaunchLink.value.url,
+            label: t('trackers.createGithub'),
+            targetLabel: props.projectTrackers.github_repository,
+            variant: 'default',
+            sublabelClass: 'opacity-75',
+        });
+    }
+    if (linearLaunchLink.value) {
+        targets.push({
+            id: 'linear',
+            url: linearLaunchLink.value.url,
+            label: t('trackers.createLinear'),
+            targetLabel: linearTargetLabel.value,
+            variant: 'outline',
+            sublabelClass: 'text-muted-foreground',
+        });
+    }
+    return targets;
+});
+const issueUrlPlaceholder = computed(() =>
+    props.projectTrackers.github_repository
+        ? `https://github.com/${props.projectTrackers.github_repository}/issues/...`
+        : t('trackers.urlPlaceholder'),
+);
 const duplicateListboxVisible = computed(
     () =>
         duplicatePickerOpen.value &&
@@ -212,9 +298,39 @@ function saveIssueLink(callbacks?: InertiaToolCallbacks): void {
         workspacePath(`/projects/${props.feedback.project_id}/feedback/${props.feedback.id}/issue-link`),
         {
             preserveScroll: true,
-            ...callbacks,
+            onSuccess: () => {
+                recentlyLaunchedTracker.value = false;
+                callbacks?.onSuccess();
+            },
+            onError: callbacks?.onError,
+            onFinish: callbacks?.onFinish,
         },
     );
+}
+
+function handleTrackerLaunch(): void {
+    recentlyLaunchedTracker.value = true;
+    const input = document.getElementById('issue-link');
+    if (input instanceof HTMLInputElement) {
+        input.focus();
+    }
+}
+
+async function copyIssueSummary(): Promise<void> {
+    issueSummaryCopyError.value = false;
+    try {
+        await navigator.clipboard.writeText(issueSummaryMarkdown.value);
+        issueSummaryCopied.value = true;
+        if (issueSummaryCopyTimer !== undefined) {
+            clearTimeout(issueSummaryCopyTimer);
+        }
+        issueSummaryCopyTimer = setTimeout(() => {
+            issueSummaryCopied.value = false;
+        }, 2000);
+    } catch {
+        issueSummaryCopied.value = false;
+        issueSummaryCopyError.value = true;
+    }
 }
 
 async function fetchDuplicateCandidates(query: string): Promise<void> {
@@ -799,6 +915,9 @@ onUnmounted(() => {
     if (candidateSearchTimer !== undefined) {
         clearTimeout(candidateSearchTimer);
     }
+    if (issueSummaryCopyTimer !== undefined) {
+        clearTimeout(issueSummaryCopyTimer);
+    }
     candidateAbortController?.abort();
     webMcpRegistration?.dispose();
 });
@@ -1077,6 +1196,131 @@ onUnmounted(() => {
                         </dl>
                     </TriageDisclosure>
                     <TriageDisclosure
+                        :title="t('trackers.cardTitle')"
+                        :badge="t('trackers.primaryBadge')"
+                        :highlighted="true"
+                        :expanded="expandContext"
+                    >
+                        <div class="flex flex-col gap-4">
+                            <div v-if="hasTrackersConfigured" class="flex flex-col gap-2.5">
+                                <Button
+                                    v-for="target in trackerLaunchTargets"
+                                    :key="target.id"
+                                    as-child
+                                    class="w-full justify-between"
+                                    :variant="target.variant"
+                                >
+                                    <a
+                                        :href="target.url"
+                                        rel="noopener noreferrer"
+                                        target="_blank"
+                                        @click="handleTrackerLaunch"
+                                    >
+                                        <span class="flex min-w-0 items-center gap-2">
+                                            <span class="shrink-0">{{ target.label }}</span>
+                                            <span :class="cn('truncate text-xs', target.sublabelClass)">
+                                                {{ target.targetLabel }}
+                                            </span>
+                                        </span>
+                                        <ExternalLink aria-hidden="true" data-icon="inline-end" />
+                                    </a>
+                                </Button>
+                            </div>
+                            <div v-else class="flex flex-col gap-2.5 rounded-lg border bg-muted/40 p-3">
+                                <p class="text-xs leading-5 text-muted-foreground">
+                                    {{ t('trackers.notConfigured') }}
+                                </p>
+                                <Button
+                                    v-if="props.canConfigureTrackers"
+                                    as-child
+                                    class="w-fit"
+                                    size="sm"
+                                    variant="outline"
+                                >
+                                    <Link :href="trackerSettingsHref">
+                                        {{ t('trackers.configureLink') }}
+                                    </Link>
+                                </Button>
+                                <p v-else class="text-xs text-muted-foreground">
+                                    {{ t('trackers.askOwner') }}
+                                </p>
+                            </div>
+
+                            <div class="flex flex-col gap-1.5">
+                                <Button
+                                    class="-ml-2 w-fit text-muted-foreground hover:text-foreground"
+                                    size="sm"
+                                    type="button"
+                                    variant="ghost"
+                                    @click="copyIssueSummary"
+                                >
+                                    <Check v-if="issueSummaryCopied" aria-hidden="true" data-icon="inline-start" />
+                                    <Copy v-else aria-hidden="true" data-icon="inline-start" />
+                                    {{ issueSummaryCopied ? t('trackers.copiedSummary') : t('trackers.copySummary') }}
+                                </Button>
+                                <output v-if="issueSummaryCopyError" class="block text-xs text-destructive">
+                                    {{ t('trackers.copyFailed') }}
+                                </output>
+                                <p class="text-xs text-muted-foreground">
+                                    {{ t('trackers.privacyNote') }}
+                                </p>
+                                <p v-if="hasTruncatedLaunchUrl" class="text-xs text-muted-foreground">
+                                    {{ t('trackers.truncatedNote') }}
+                                </p>
+                            </div>
+
+                            <Separator />
+
+                            <form
+                                :class="
+                                    cn(
+                                        'flex flex-col gap-3 rounded-lg transition-all',
+                                        recentlyLaunchedTracker && 'bg-muted/40 p-3 ring-2 ring-primary/25',
+                                    )
+                                "
+                                @submit.prevent="saveIssueLink()"
+                            >
+                                <output v-if="recentlyLaunchedTracker" class="block text-xs text-muted-foreground">
+                                    {{ t('trackers.pastePrompt') }}
+                                </output>
+                                <FieldGroup>
+                                    <Field :data-invalid="issueLinkForm.errors.external_issue_url ? 'true' : undefined">
+                                        <FieldLabel for="issue-link">{{ t('feedback.issueUrlLabel') }}</FieldLabel>
+                                        <Input
+                                            id="issue-link"
+                                            v-model="issueLinkForm.external_issue_url"
+                                            :aria-invalid="Boolean(issueLinkForm.errors.external_issue_url)"
+                                            :aria-label="t('feedback.issueUrlLabel')"
+                                            :placeholder="issueUrlPlaceholder"
+                                            maxlength="512"
+                                            type="url"
+                                        />
+                                        <FieldError v-if="issueLinkForm.errors.external_issue_url">
+                                            {{ issueLinkForm.errors.external_issue_url }}
+                                        </FieldError>
+                                    </Field>
+                                </FieldGroup>
+                                <Button
+                                    :disabled="issueLinkForm.processing"
+                                    class="w-full"
+                                    type="submit"
+                                    variant="outline"
+                                >
+                                    {{ t('feedback.saveIssueLink') }}
+                                </Button>
+                                <a
+                                    v-if="props.feedback.external_issue_url"
+                                    :href="props.feedback.external_issue_url"
+                                    class="break-all text-sm text-primary underline underline-offset-4"
+                                    rel="noopener noreferrer"
+                                    target="_blank"
+                                >
+                                    {{ props.feedback.external_issue_url }}
+                                </a>
+                            </form>
+                        </div>
+                    </TriageDisclosure>
+                    <TriageDisclosure
                         :title="t('feedback.duplicateGroup')"
                         :expanded="expandContext"
                         :description="`${t('feedback.duplicateCount')}: ${props.duplicateCount}`"
@@ -1306,38 +1550,6 @@ onUnmounted(() => {
                                 </Link>
                             </p>
                         </div>
-                    </TriageDisclosure>
-                    <TriageDisclosure :title="t('feedback.issueLink')" :expanded="expandContext">
-                        <form class="flex flex-col gap-4" @submit.prevent="saveIssueLink()">
-                            <FieldGroup>
-                                <Field :data-invalid="issueLinkForm.errors.external_issue_url ? 'true' : undefined">
-                                    <FieldLabel for="issue-link">{{ t('feedback.issueUrlLabel') }}</FieldLabel>
-                                    <Input
-                                        id="issue-link"
-                                        v-model="issueLinkForm.external_issue_url"
-                                        :aria-invalid="Boolean(issueLinkForm.errors.external_issue_url)"
-                                        :aria-label="t('feedback.issueUrlLabel')"
-                                        maxlength="512"
-                                        type="url"
-                                    />
-                                    <FieldError v-if="issueLinkForm.errors.external_issue_url">
-                                        {{ issueLinkForm.errors.external_issue_url }}
-                                    </FieldError>
-                                </Field>
-                            </FieldGroup>
-                            <Button :disabled="issueLinkForm.processing" type="submit" variant="outline">
-                                {{ t('feedback.saveIssueLink') }}
-                            </Button>
-                            <a
-                                v-if="props.feedback.external_issue_url"
-                                :href="props.feedback.external_issue_url"
-                                class="break-all text-sm text-primary underline underline-offset-4"
-                                rel="noopener noreferrer"
-                                target="_blank"
-                            >
-                                {{ props.feedback.external_issue_url }}
-                            </a>
-                        </form>
                     </TriageDisclosure>
                 </aside>
                 <section aria-labelledby="triage-timeline-title" class="min-w-0 space-y-3 xl:col-start-1">

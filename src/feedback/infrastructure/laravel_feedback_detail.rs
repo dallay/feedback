@@ -42,9 +42,17 @@ pub(crate) struct FeedbackAttachmentSummary {
     pending_deletion: bool,
 }
 
+#[derive(Serialize)]
+pub(crate) struct ProjectTrackerDefaults {
+    pub(crate) github_repository: Option<String>,
+    pub(crate) linear_workspace: Option<String>,
+    pub(crate) linear_team_key: Option<String>,
+}
+
 /// Private page projection. Related reports expose only their summary, not their contact or notes.
 pub(crate) struct LaravelFeedbackSnapshot {
     pub(crate) project_name: String,
+    pub(crate) project_trackers: ProjectTrackerDefaults,
     pub(crate) feedback: Feedback,
     pub(crate) reproduction_context: Option<ReproductionContext>,
     pub(crate) attachment: Option<FeedbackAttachmentSummary>,
@@ -141,6 +149,11 @@ impl FeedbackDetailReader for LaravelFeedbackDetail {
                 });
             Ok(LaravelFeedbackSnapshot {
                 project_name: project.name,
+                project_trackers: ProjectTrackerDefaults {
+                    github_repository: project.github_repository,
+                    linear_workspace: project.linear_workspace,
+                    linear_team_key: project.linear_team_key,
+                },
                 reproduction_context: feedback.reproduction_context(),
                 attachment,
                 feedback,

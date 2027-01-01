@@ -1,4 +1,4 @@
-const projectTabs = ['feedback', 'installation', 'appearance', 'webhooks'] as const;
+const projectTabs = ['feedback', 'installation', 'appearance', 'trackers', 'webhooks'] as const;
 
 export type ProjectTab = (typeof projectTabs)[number];
 
@@ -10,17 +10,19 @@ function parseUrl(href: string): URL {
     return new URL(href, 'https://project-tabs.invalid');
 }
 
-/** Resolve supported tabs and legacy bookmarks without granting access to webhooks. */
-export function projectTabForUrl(href: string, canManageWebhooks: boolean): ProjectTab {
+/** Resolve supported tabs and legacy bookmarks without granting access to owner-only tabs. */
+export function projectTabForUrl(href: string, canManageOwnerSettings: boolean): ProjectTab {
     const url = parseUrl(href);
     const requested = url.searchParams.get('tab');
     if (isProjectTab(requested)) {
-        return requested === 'webhooks' && !canManageWebhooks ? 'feedback' : requested;
+        return (requested === 'webhooks' || requested === 'trackers') && !canManageOwnerSettings
+            ? 'feedback'
+            : requested;
     }
     if (url.hash === '#project-origins') {
         return 'installation';
     }
-    return canManageWebhooks && url.searchParams.get('deliveries') === 'failed' ? 'webhooks' : 'feedback';
+    return canManageOwnerSettings && url.searchParams.get('deliveries') === 'failed' ? 'webhooks' : 'feedback';
 }
 
 /** Build a same-application link and keep the project's feedback filters. */
