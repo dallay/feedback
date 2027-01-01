@@ -370,13 +370,17 @@ const faqSchema = {
         const section = document.querySelector<HTMLElement>("#live-feedback");
         const mount = document.querySelector("#live-feedback-mount");
         if (!section || !mount) return;
+        const widgetId = `margindrop-widget-${script.dataset.projectId}`;
         const embedUrl = new URL(`/embed/${script.dataset.projectId}`, script.src);
         const observer = new MutationObserver(() => {
-          const frame = document.querySelector(
-            `body > * > iframe[src^="${embedUrl.href}?"]`,
-          );
-          const wrapper = frame?.parentElement;
-          const launcher = wrapper?.querySelector<HTMLButtonElement>(":scope > button[aria-expanded]");
+          const launcher =
+            document.querySelector<HTMLButtonElement>(
+              `body > * > button[aria-controls="${widgetId}"][aria-expanded]`,
+            ) ??
+            document
+              .querySelector(`body > * > iframe[src^="${embedUrl.href}?"]`)
+              ?.parentElement?.querySelector<HTMLButtonElement>(":scope > button[aria-expanded]");
+          const wrapper = launcher?.parentElement;
           if (!launcher || !wrapper) return;
 
           // Paint the landing palette before the iframe replies. Later dashboard styles
