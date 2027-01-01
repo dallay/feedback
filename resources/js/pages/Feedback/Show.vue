@@ -224,6 +224,8 @@ async function fetchDuplicateCandidates(query: string): Promise<void> {
     const sequence = ++candidateSearchSequence;
     duplicateCandidatesLoading.value = true;
     duplicateCandidatesError.value = false;
+    duplicateCandidates.value = [];
+    activeCandidateIndex.value = -1;
 
     const trimmed = query.trim();
     const url = trimmed
@@ -272,6 +274,12 @@ function handleDuplicateSearchInput(value: string | number): void {
     duplicateForm.related_feedback_id = '';
     duplicateForm.clearErrors('related_feedback_id');
     duplicatePickerOpen.value = true;
+    candidateAbortController?.abort();
+    candidateSearchSequence += 1;
+    duplicateCandidatesLoading.value = true;
+    duplicateCandidatesError.value = false;
+    duplicateCandidates.value = [];
+    activeCandidateIndex.value = -1;
 
     if (candidateSearchTimer !== undefined) {
         clearTimeout(candidateSearchTimer);
@@ -286,8 +294,7 @@ function selectDuplicateCandidate(candidate: RelatedFeedback): void {
     duplicateForm.related_feedback_id = String(candidate.id);
     duplicateForm.clearErrors('related_feedback_id');
     duplicateSearchQuery.value = `#${candidate.id}`;
-    duplicatePickerOpen.value = false;
-    activeCandidateIndex.value = -1;
+    closeDuplicatePicker();
 }
 
 function scrollActiveCandidateIntoView(): void {
@@ -319,6 +326,13 @@ async function clearSelectedDuplicate(): Promise<void> {
 }
 
 function closeDuplicatePicker(): void {
+    if (candidateSearchTimer !== undefined) {
+        clearTimeout(candidateSearchTimer);
+        candidateSearchTimer = undefined;
+    }
+    candidateAbortController?.abort();
+    candidateSearchSequence += 1;
+    duplicateCandidatesLoading.value = false;
     duplicatePickerOpen.value = false;
     activeCandidateIndex.value = -1;
 }
@@ -326,6 +340,9 @@ function closeDuplicatePicker(): void {
 function moveActiveCandidate(direction: 1 | -1): void {
     if (!duplicatePickerOpen.value) {
         openDuplicatePicker();
+        return;
+    }
+    if (!duplicateListboxVisible.value) {
         return;
     }
     const count = duplicateCandidates.value.length;
@@ -358,9 +375,11 @@ function handleDuplicateSearchKeydown(event: KeyboardEvent): void {
         return;
     }
     if (event.key === 'Enter' && duplicatePickerOpen.value) {
-        const candidate = duplicateCandidates.value[activeCandidateIndex.value];
+        event.preventDefault();
+        const candidate = duplicateListboxVisible.value
+            ? duplicateCandidates.value[activeCandidateIndex.value]
+            : undefined;
         if (candidate) {
-            event.preventDefault();
             selectDuplicateCandidate(candidate);
         }
     }
@@ -383,8 +402,7 @@ function linkDuplicate(callbacks?: InertiaToolCallbacks): void {
             selectedDuplicateCandidate.value = null;
             duplicateSearchQuery.value = '';
             duplicateCandidates.value = [];
-            duplicatePickerOpen.value = false;
-            activeCandidateIndex.value = -1;
+            closeDuplicatePicker();
             callbacks?.onSuccess();
         },
         onError: callbacks?.onError,
@@ -1200,7 +1218,7 @@ onUnmounted(() => {
                                                         role="option"
                                                         @click="selectDuplicateCandidate(candidate)"
                                                         @keydown="handleDuplicateOptionKeydown($event, candidate)"
-                                                        @mousedown.prevent="selectDuplicateCandidate(candidate)"
+                                                        @mousedown.prevent
                                                         @mouseenter="activeCandidateIndex = index"
                                                     >
                                                         <div class="flex flex-wrap items-center justify-between gap-2">

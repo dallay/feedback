@@ -74,7 +74,9 @@ test('triage keeps the reply close to the report and returns to a filtered inbox
     await expect(page.getByRole('searchbox')).toHaveValue(message);
 });
 
-test('duplicate picker combobox supports keyboard navigation, ARIA ownership, live regions, and focus restoration', async ({
+test('duplicate picker combobox supports keyboard, pointer, and touch selection, ARIA ownership, async loading safety, and persistence', async ({
+    browser,
+    ownerStorageState,
     page,
     request,
 }) => {
@@ -215,11 +217,14 @@ test('duplicate picker combobox supports keyboard navigation, ARIA ownership, li
         }
     };
     page.on('request', countCandidateRequests);
+    const clearCandidatesResponse = page.waitForResponse(
+        (response) => response.url().includes('/duplicates/candidates') && response.status() === 200,
+    );
     await clearButton.focus();
     await page.keyboard.press('Enter');
+    await clearCandidatesResponse;
     await expect(combobox).toBeFocused();
     await expect(listbox).toBeVisible();
-    await page.waitForTimeout(100);
     page.off('request', countCandidateRequests);
     expect(clearFetchCount).toBe(1);
 
@@ -246,4 +251,126 @@ test('duplicate picker combobox supports keyboard navigation, ARIA ownership, li
     await expect(combobox).not.toHaveAttribute('aria-controls', /.+/);
     await expect(combobox).not.toHaveAttribute('aria-activedescendant', /.+/);
     await page.unroute('**/duplicates/candidates*');
+
+    // Reload both candidates so prior results exist, then verify no stale selection while async search is loading.
+    const reloadCandidatesResponse = page.waitForResponse(
+        (response) =>
+            response.url().includes('/duplicates/candidates') &&
+            response.url().includes(encodeURIComponent(runId)) &&
+            response.status() === 200,
+    );
+    await combobox.fill(runId);
+    await reloadCandidatesResponse;
+    await expect(options).toHaveCount(2);
+
+    let markSearchRequested;
+    const searchRequested = new Promise((resolve) => {
+        markSearchRequested = resolve;
+    });
+    let releaseSearch;
+    const searchReleased = new Promise((resolve) => {
+        releaseSearch = resolve;
+    });
+
+    await page.route('**/duplicates/candidates*', async (route) => {
+        markSearchRequested();
+        await searchReleased;
+        await route.continue();
+    });
+
+    const linkButton = page.getByRole('button', { name: 'Link report', exact: true });
+    await combobox.fill(firstCandidateMessage);
+    await expect(statusRegion).toHaveText('Searching eligible reports…');
+    await expect(listbox).toBeHidden();
+    await expect(combobox).not.toHaveAttribute('aria-controls', /.+/);
+    await expect(combobox).not.toHaveAttribute('aria-activedescendant', /.+/);
+
+    await searchRequested;
+    await combobox.press('ArrowDown');
+    await combobox.press('Enter');
+    await expect(clearButton).toBeHidden();
+    await expect(linkButton).toBeDisabled();
+    await expect(combobox).toHaveValue(firstCandidateMessage);
+    await expect(listbox).toBeHidden();
+    await expect(combobox).not.toHaveAttribute('aria-activedescendant', /.+/);
+
+    const firstCandidateResponse = page.waitForResponse(
+        (response) =>
+            response.url().includes('/duplicates/candidates') &&
+            response.url().includes(encodeURIComponent(firstCandidateMessage)) &&
+            response.status() === 200,
+    );
+    releaseSearch();
+    await firstCandidateResponse;
+    await page.unroute('**/duplicates/candidates*');
+
+    // Pointer click selects the candidate and persists the duplicate link across a full reload.
+    const firstOption = listbox.getByRole('option').filter({ hasText: firstCandidateMessage });
+    await expect(firstOption).toBeVisible();
+    await firstOption.click();
+    await expect(listbox).toBeHidden();
+    await expect(clearButton).toBeVisible();
+    await expect(linkButton).toBeEnabled();
+
+    await linkButton.click();
+    await expect(page.locator('ol li').filter({ hasText: firstCandidateMessage })).toBeVisible();
+    await expect(clearButton).toBeHidden();
+    await expect(linkButton).toBeDisabled();
+    await expect(combobox).toHaveValue('');
+
+    await page.reload();
+    await expect(page.locator('ol li').filter({ hasText: firstCandidateMessage })).toBeVisible();
+
+    // Touch tap selects a candidate on a touch viewport and persists the duplicate link across reload.
+    const triageUrl = page.url();
+    const touchContext = await browser.newContext({
+        hasTouch: true,
+        storageState: ownerStorageState,
+        viewport: { width: 390, height: 844 },
+    });
+
+    try {
+        const touchPage = await touchContext.newPage();
+        await touchPage.addInitScript(() => {
+            localStorage.setItem('feedback.locale', 'en');
+            localStorage.setItem('feedback.owner-tour.auto-started', '1');
+        });
+
+        await touchPage.goto(triageUrl);
+        await touchPage.locator('summary').filter({ hasText: 'Related reports' }).tap();
+
+        const touchCombobox = touchPage.getByRole('combobox', { name: 'Find a report to link' });
+        const touchListbox = touchPage.getByRole('listbox', { name: 'Find a report to link' });
+        const touchLinkButton = touchPage.getByRole('button', { name: 'Link report', exact: true });
+        const touchClearButton = touchPage.getByRole('button', { name: 'Clear selected report' });
+
+        await touchCombobox.tap();
+        const secondCandidateResponse = touchPage.waitForResponse(
+            (response) =>
+                response.url().includes('/duplicates/candidates') &&
+                response.url().includes(encodeURIComponent(secondCandidateMessage)) &&
+                response.status() === 200,
+        );
+        await touchCombobox.fill(secondCandidateMessage);
+        await secondCandidateResponse;
+
+        const secondOption = touchListbox.getByRole('option').filter({ hasText: secondCandidateMessage });
+        await expect(secondOption).toBeVisible();
+        await secondOption.tap();
+        await expect(touchListbox).toBeHidden();
+        await expect(touchClearButton).toBeVisible();
+        await expect(touchLinkButton).toBeEnabled();
+
+        await touchLinkButton.tap();
+        await expect(touchPage.locator('ol li').filter({ hasText: secondCandidateMessage })).toBeVisible();
+        await expect(touchClearButton).toBeHidden();
+        await expect(touchLinkButton).toBeDisabled();
+
+        await touchPage.reload();
+        await touchPage.locator('summary').filter({ hasText: 'Related reports' }).tap();
+        await expect(touchPage.locator('ol li').filter({ hasText: firstCandidateMessage })).toBeVisible();
+        await expect(touchPage.locator('ol li').filter({ hasText: secondCandidateMessage })).toBeVisible();
+    } finally {
+        await touchContext.close();
+    }
 });
