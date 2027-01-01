@@ -541,9 +541,10 @@ test("mobile privacy choices and settings stay in the footer flow", async ({
   await page.goto("/");
 
   const choices = page.locator("#analytics-consent");
-  if ((await choices.count()) === 0) {
-    test.skip(true, "This build has no Ahrefs key configured.");
-  }
+  test.skip(
+    (await choices.count()) === 0,
+    "This build has no Ahrefs key configured.",
+  );
 
   await expect(choices).toBeVisible();
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
@@ -666,9 +667,10 @@ test("configured analytics waits for consent and respects rejection", async ({
   await page.goto("/");
 
   const privacyChoices = page.locator("#analytics-consent");
-  if ((await privacyChoices.count()) === 0) {
-    test.skip(true, "This build has no Ahrefs key configured.");
-  }
+  test.skip(
+    (await privacyChoices.count()) === 0,
+    "This build has no Ahrefs key configured.",
+  );
 
   await expect(privacyChoices).toBeVisible();
   expect(analyticsRequests).toEqual([]);

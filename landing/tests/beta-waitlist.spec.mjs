@@ -11,7 +11,6 @@ test("static previews show the form but never send a production request", async 
     await route.fulfill({ status: 404 });
   });
   await page.goto("/");
-  await page.waitForLoadState("networkidle");
   await expect(
     page.getByRole("heading", {
       name: "Build better products by listening.",

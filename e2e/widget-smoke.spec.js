@@ -357,18 +357,22 @@ test('WebMCP fills only public fields for the authorized origin and keeps submis
     const responseHeaders = (await disallowedEmbedResponse).headers();
     expect(responseHeaders['content-security-policy']).toContain(`frame-ancestors ${allowedOrigin}`);
     expect(responseHeaders['cache-control']).toBe('no-store');
-    await disallowedPage.waitForTimeout(300);
+    await disallowedPage.waitForLoadState('domcontentloaded');
 
-    const disallowedRegistrations = await Promise.all(
-        disallowedPage.frames().map(async (frame) => {
-            try {
-                return await frame.evaluate(() => window.__webMcpRegistrations?.length ?? 0);
-            } catch {
-                return 0;
-            }
-        }),
-    );
-    expect(disallowedRegistrations.reduce((total, count) => total + count, 0)).toBe(0);
+    await expect
+        .poll(async () => {
+            const counts = await Promise.all(
+                disallowedPage.frames().map(async (frame) => {
+                    try {
+                        return await frame.evaluate(() => window.__webMcpRegistrations?.length ?? 0);
+                    } catch {
+                        return 0;
+                    }
+                }),
+            );
+            return counts.reduce((total, count) => total + count, 0);
+        })
+        .toBe(0);
     await disallowedPage.close();
 });
 
@@ -565,7 +569,7 @@ test('passive host page defers iframe and Vite chunks, applies cached config, an
     // Reloading in the same browser session must deduplicate presence pings and still defer iframe.
     await page.reload();
     await expect(launcher).toBeVisible();
-    await page.waitForTimeout(300);
+    await page.waitForLoadState('load');
     await expect(page.locator('iframe')).toHaveCount(0);
     expect(embedRequests).toHaveLength(0);
     expect(assetRequests).toHaveLength(0);

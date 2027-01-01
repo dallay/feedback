@@ -227,7 +227,7 @@ jobs:
               run: |
                   token="$(cargo run --quiet -- ci:seed-invitation)"
                   printf '::add-mask::%s\n' "$token"
-                  E2E_INVITATION_TOKEN="$token" pnpm run test:e2e e2e/invitations.spec.js
+                  E2E_INVITATION_TOKEN="$token" pnpm run test:e2e e2e/invitations.spec.js e2e/invitation-malformed-token.spec.js e2e/invitation-reused-token.spec.js
 
             - name: Save invitation before and after screenshots
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

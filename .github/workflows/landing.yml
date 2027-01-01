@@ -43,6 +43,8 @@ jobs:
         run: pnpm audit --audit-level high
       - name: Biome lint and format
         run: pnpm run lint
+      - name: Lint Playwright E2E specs
+        run: pnpm run lint:e2e
       - name: Test SVG optimizer selector compatibility
         run: node --test scripts/svgo-css-select.test.mjs
       - name: Test beta waitlist request handling
