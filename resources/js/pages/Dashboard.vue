@@ -18,6 +18,7 @@ import {
     type FeedbackPagination,
 } from '@/types/feedback';
 import { t } from '@/i18n';
+import { isFeedbackFilter } from '@/lib/feedback';
 import { isFeedbackCategoryFilter } from '@/widget/category';
 import { useWorkspacePath } from '@/workspaces/paths';
 
@@ -78,15 +79,6 @@ function filterCategory(value: unknown): void {
 
     selectedCategory.value = value;
     visitDashboard(props.metrics.days, INBOX_FILTER_PROPS);
-}
-
-function isFeedbackFilter(value: unknown): value is FeedbackFilter {
-    return (
-        value === 'all' ||
-        value === FEEDBACK_STATUS.New ||
-        value === FEEDBACK_STATUS.InProgress ||
-        value === FEEDBACK_STATUS.Resolved
-    );
 }
 </script>
 
