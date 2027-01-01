@@ -219,7 +219,7 @@ const trackerLaunchTargets = computed(() => {
         targets.push({
             id: 'github',
             url: githubLaunchLink.value.url,
-            label: t('feedback.trackerCreateGithub'),
+            label: t('trackers.createGithub'),
             targetLabel: props.projectTrackers.github_repository,
             variant: 'default',
             sublabelClass: 'opacity-75',
@@ -229,7 +229,7 @@ const trackerLaunchTargets = computed(() => {
         targets.push({
             id: 'linear',
             url: linearLaunchLink.value.url,
-            label: t('feedback.trackerCreateLinear'),
+            label: t('trackers.createLinear'),
             targetLabel: linearTargetLabel.value,
             variant: 'outline',
             sublabelClass: 'text-muted-foreground',
@@ -240,7 +240,7 @@ const trackerLaunchTargets = computed(() => {
 const issueUrlPlaceholder = computed(() =>
     props.projectTrackers.github_repository
         ? `https://github.com/${props.projectTrackers.github_repository}/issues/...`
-        : t('feedback.trackerUrlPlaceholder'),
+        : t('trackers.urlPlaceholder'),
 );
 const activeCandidateId = computed(() => {
     const candidate = duplicateCandidates.value[activeCandidateIndex.value];
@@ -1122,8 +1122,8 @@ onUnmounted(() => {
                         </dl>
                     </TriageDisclosure>
                     <TriageDisclosure
-                        :title="t('feedback.trackerCardTitle')"
-                        :badge="t('feedback.trackerPrimaryBadge')"
+                        :title="t('trackers.cardTitle')"
+                        :badge="t('trackers.primaryBadge')"
                         :highlighted="true"
                         :expanded="expandContext"
                     >
@@ -1154,7 +1154,7 @@ onUnmounted(() => {
                             </div>
                             <div v-else class="flex flex-col gap-2.5 rounded-lg border bg-muted/40 p-3">
                                 <p class="text-xs leading-5 text-muted-foreground">
-                                    {{ t('feedback.trackerNotConfigured') }}
+                                    {{ t('trackers.notConfigured') }}
                                 </p>
                                 <Button
                                     v-if="props.canConfigureTrackers"
@@ -1164,11 +1164,11 @@ onUnmounted(() => {
                                     variant="outline"
                                 >
                                     <Link :href="trackerSettingsHref">
-                                        {{ t('feedback.trackerConfigureLink') }}
+                                        {{ t('trackers.configureLink') }}
                                     </Link>
                                 </Button>
                                 <p v-else class="text-xs text-muted-foreground">
-                                    {{ t('feedback.trackerAskOwner') }}
+                                    {{ t('trackers.askOwner') }}
                                 </p>
                             </div>
 
@@ -1182,20 +1182,16 @@ onUnmounted(() => {
                                 >
                                     <Check v-if="issueSummaryCopied" aria-hidden="true" data-icon="inline-start" />
                                     <Copy v-else aria-hidden="true" data-icon="inline-start" />
-                                    {{
-                                        issueSummaryCopied
-                                            ? t('feedback.trackerCopiedSummary')
-                                            : t('feedback.trackerCopySummary')
-                                    }}
+                                    {{ issueSummaryCopied ? t('trackers.copiedSummary') : t('trackers.copySummary') }}
                                 </Button>
                                 <output v-if="issueSummaryCopyError" class="block text-xs text-destructive">
-                                    {{ t('feedback.trackerCopyFailed') }}
+                                    {{ t('trackers.copyFailed') }}
                                 </output>
                                 <p class="text-xs text-muted-foreground">
-                                    {{ t('feedback.trackerPrivacyNote') }}
+                                    {{ t('trackers.privacyNote') }}
                                 </p>
                                 <p v-if="hasTruncatedLaunchUrl" class="text-xs text-muted-foreground">
-                                    {{ t('feedback.trackerTruncatedNote') }}
+                                    {{ t('trackers.truncatedNote') }}
                                 </p>
                             </div>
 
@@ -1211,16 +1207,16 @@ onUnmounted(() => {
                                 @submit.prevent="saveIssueLink()"
                             >
                                 <output v-if="recentlyLaunchedTracker" class="block text-xs text-muted-foreground">
-                                    {{ t('feedback.trackerPastePrompt') }}
+                                    {{ t('trackers.pastePrompt') }}
                                 </output>
                                 <FieldGroup>
                                     <Field :data-invalid="issueLinkForm.errors.external_issue_url ? 'true' : undefined">
-                                        <FieldLabel for="issue-link">{{ t('feedback.trackerPasteLabel') }}</FieldLabel>
+                                        <FieldLabel for="issue-link">{{ t('trackers.pasteLabel') }}</FieldLabel>
                                         <Input
                                             id="issue-link"
                                             v-model="issueLinkForm.external_issue_url"
                                             :aria-invalid="Boolean(issueLinkForm.errors.external_issue_url)"
-                                            :aria-label="t('feedback.trackerPasteLabel')"
+                                            :aria-label="t('trackers.pasteLabel')"
                                             :placeholder="issueUrlPlaceholder"
                                             maxlength="512"
                                             type="url"

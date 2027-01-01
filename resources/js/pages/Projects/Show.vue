@@ -123,7 +123,7 @@ const trackerFields = computed(() =>
                 'github_repository',
                 'tracker-github-repository',
                 'tracker-github',
-                'trackerGithub',
+                'github',
                 trackerGithubError.value,
                 200,
                 'none',
@@ -132,7 +132,7 @@ const trackerFields = computed(() =>
                 'linear_workspace',
                 'tracker-linear-workspace',
                 'tracker-linear-workspace',
-                'trackerLinearWorkspace',
+                'linearWorkspace',
                 trackerLinearWorkspaceError.value,
                 100,
                 'none',
@@ -141,7 +141,7 @@ const trackerFields = computed(() =>
                 'linear_team_key',
                 'tracker-linear-team',
                 'tracker-linear-team',
-                'trackerLinearTeam',
+                'linearTeam',
                 trackerLinearTeamError.value,
                 32,
                 'characters',
@@ -152,9 +152,9 @@ const trackerFields = computed(() =>
         id,
         helpId: `${prefix}-help`,
         errorId: `${prefix}-error`,
-        label: t(`projectShow.${copyKey}Label`),
-        placeholder: t(`projectShow.${copyKey}Placeholder`),
-        help: t(`projectShow.${copyKey}Help`),
+        label: t(`trackers.${copyKey}Label`),
+        placeholder: t(`trackers.${copyKey}Placeholder`),
+        help: t(`trackers.${copyKey}Help`),
         error,
         maxlength,
         autocapitalize,
@@ -372,7 +372,7 @@ function refreshStatus(): void {
                         >{{ t(`projectShow.tab.${tab}`) }}</TabsTrigger
                     >
                     <TabsTrigger v-if="props.canManageTrackers" value="trackers" :class="tabClass">{{
-                        t('projectShow.tab.trackers')
+                        t('trackers.tab')
                     }}</TabsTrigger>
                     <TabsTrigger v-if="props.canManageWebhooks" value="webhooks" :class="tabClass">{{
                         t('projectShow.tab.webhooks')
@@ -794,9 +794,9 @@ function refreshStatus(): void {
                     <Card>
                         <CardHeader>
                             <h2 class="text-base leading-snug font-medium cn-font-heading">
-                                {{ t('projectShow.trackersTitle') }}
+                                {{ t('trackers.settingsTitle') }}
                             </h2>
-                            <CardDescription>{{ t('projectShow.trackersDescription') }}</CardDescription>
+                            <CardDescription>{{ t('trackers.settingsDescription') }}</CardDescription>
                         </CardHeader>
                         <CardContent>
                             <form class="flex max-w-xl flex-col gap-5" @submit.prevent="saveTrackers">
@@ -836,14 +836,10 @@ function refreshStatus(): void {
 
                                 <div class="flex flex-wrap items-center gap-3">
                                     <Button type="submit" :disabled="trackerForm.processing">
-                                        {{
-                                            trackerForm.processing
-                                                ? t('projectShow.trackerSaving')
-                                                : t('projectShow.trackerSave')
-                                        }}
+                                        {{ trackerForm.processing ? t('trackers.saving') : t('trackers.save') }}
                                     </Button>
                                     <output v-if="trackerSaved" class="text-sm text-muted-foreground">
-                                        {{ t('projectShow.trackerSaved') }}
+                                        {{ t('trackers.saved') }}
                                     </output>
                                 </div>
                             </form>
