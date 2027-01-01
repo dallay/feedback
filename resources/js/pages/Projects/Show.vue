@@ -116,6 +116,50 @@ const trackerLinearWorkspaceError = computed(() => {
 const trackerLinearTeamError = computed(() =>
     trackerForm.errors.linear_team_key ? translateFieldError('trackerLinearTeamKey') : '',
 );
+const trackerFields = computed(() =>
+    (
+        [
+            [
+                'github_repository',
+                'tracker-github-repository',
+                'tracker-github',
+                'trackerGithub',
+                trackerGithubError.value,
+                200,
+                'none',
+            ],
+            [
+                'linear_workspace',
+                'tracker-linear-workspace',
+                'tracker-linear-workspace',
+                'trackerLinearWorkspace',
+                trackerLinearWorkspaceError.value,
+                100,
+                'none',
+            ],
+            [
+                'linear_team_key',
+                'tracker-linear-team',
+                'tracker-linear-team',
+                'trackerLinearTeam',
+                trackerLinearTeamError.value,
+                32,
+                'characters',
+            ],
+        ] as const
+    ).map(([key, id, prefix, copyKey, error, maxlength, autocapitalize]) => ({
+        key,
+        id,
+        helpId: `${prefix}-help`,
+        errorId: `${prefix}-error`,
+        label: t(`projectShow.${copyKey}Label`),
+        placeholder: t(`projectShow.${copyKey}Placeholder`),
+        help: t(`projectShow.${copyKey}Help`),
+        error,
+        maxlength,
+        autocapitalize,
+    })),
+);
 const originValue = computed({
     get: () => originForm.origin,
     set: (value: string | number) => {
@@ -757,93 +801,35 @@ function refreshStatus(): void {
                         <CardContent>
                             <form class="flex max-w-xl flex-col gap-5" @submit.prevent="saveTrackers">
                                 <FieldGroup>
-                                    <Field :data-invalid="trackerGithubError ? 'true' : undefined">
-                                        <FieldLabel for="tracker-github-repository">
-                                            {{ t('projectShow.trackerGithubLabel') }}
+                                    <Field
+                                        v-for="field in trackerFields"
+                                        :key="field.key"
+                                        :data-invalid="field.error ? 'true' : undefined"
+                                    >
+                                        <FieldLabel :for="field.id">
+                                            {{ field.label }}
                                         </FieldLabel>
                                         <Input
-                                            id="tracker-github-repository"
-                                            v-model="trackerForm.github_repository"
+                                            :id="field.id"
+                                            v-model="trackerForm[field.key]"
                                             type="text"
                                             autocomplete="off"
-                                            autocapitalize="none"
+                                            :autocapitalize="field.autocapitalize"
                                             autocorrect="off"
                                             spellcheck="false"
-                                            maxlength="200"
-                                            :placeholder="t('projectShow.trackerGithubPlaceholder')"
-                                            :aria-invalid="Boolean(trackerGithubError)"
+                                            :maxlength="field.maxlength"
+                                            :aria-label="field.label"
+                                            :placeholder="field.placeholder"
+                                            :aria-invalid="Boolean(field.error)"
                                             :aria-describedby="
-                                                trackerGithubError
-                                                    ? 'tracker-github-help tracker-github-error'
-                                                    : 'tracker-github-help'
+                                                field.error ? `${field.helpId} ${field.errorId}` : field.helpId
                                             "
                                         />
-                                        <p id="tracker-github-help" class="text-sm text-muted-foreground">
-                                            {{ t('projectShow.trackerGithubHelp') }}
+                                        <p :id="field.helpId" class="text-sm text-muted-foreground">
+                                            {{ field.help }}
                                         </p>
-                                        <FieldError v-if="trackerGithubError" id="tracker-github-error">
-                                            {{ trackerGithubError }}
-                                        </FieldError>
-                                    </Field>
-
-                                    <Field :data-invalid="trackerLinearWorkspaceError ? 'true' : undefined">
-                                        <FieldLabel for="tracker-linear-workspace">
-                                            {{ t('projectShow.trackerLinearWorkspaceLabel') }}
-                                        </FieldLabel>
-                                        <Input
-                                            id="tracker-linear-workspace"
-                                            v-model="trackerForm.linear_workspace"
-                                            type="text"
-                                            autocomplete="off"
-                                            autocapitalize="none"
-                                            autocorrect="off"
-                                            spellcheck="false"
-                                            maxlength="100"
-                                            :placeholder="t('projectShow.trackerLinearWorkspacePlaceholder')"
-                                            :aria-invalid="Boolean(trackerLinearWorkspaceError)"
-                                            :aria-describedby="
-                                                trackerLinearWorkspaceError
-                                                    ? 'tracker-linear-workspace-help tracker-linear-workspace-error'
-                                                    : 'tracker-linear-workspace-help'
-                                            "
-                                        />
-                                        <p id="tracker-linear-workspace-help" class="text-sm text-muted-foreground">
-                                            {{ t('projectShow.trackerLinearWorkspaceHelp') }}
-                                        </p>
-                                        <FieldError
-                                            v-if="trackerLinearWorkspaceError"
-                                            id="tracker-linear-workspace-error"
-                                        >
-                                            {{ trackerLinearWorkspaceError }}
-                                        </FieldError>
-                                    </Field>
-
-                                    <Field :data-invalid="trackerLinearTeamError ? 'true' : undefined">
-                                        <FieldLabel for="tracker-linear-team">
-                                            {{ t('projectShow.trackerLinearTeamLabel') }}
-                                        </FieldLabel>
-                                        <Input
-                                            id="tracker-linear-team"
-                                            v-model="trackerForm.linear_team_key"
-                                            type="text"
-                                            autocomplete="off"
-                                            autocapitalize="characters"
-                                            autocorrect="off"
-                                            spellcheck="false"
-                                            maxlength="32"
-                                            :placeholder="t('projectShow.trackerLinearTeamPlaceholder')"
-                                            :aria-invalid="Boolean(trackerLinearTeamError)"
-                                            :aria-describedby="
-                                                trackerLinearTeamError
-                                                    ? 'tracker-linear-team-help tracker-linear-team-error'
-                                                    : 'tracker-linear-team-help'
-                                            "
-                                        />
-                                        <p id="tracker-linear-team-help" class="text-sm text-muted-foreground">
-                                            {{ t('projectShow.trackerLinearTeamHelp') }}
-                                        </p>
-                                        <FieldError v-if="trackerLinearTeamError" id="tracker-linear-team-error">
-                                            {{ trackerLinearTeamError }}
+                                        <FieldError v-if="field.error" :id="field.errorId">
+                                            {{ field.error }}
                                         </FieldError>
                                     </Field>
                                 </FieldGroup>
@@ -856,9 +842,9 @@ function refreshStatus(): void {
                                                 : t('projectShow.trackerSave')
                                         }}
                                     </Button>
-                                    <p v-if="trackerSaved" role="status" class="text-sm text-muted-foreground">
+                                    <output v-if="trackerSaved" class="text-sm text-muted-foreground">
                                         {{ t('projectShow.trackerSaved') }}
-                                    </p>
+                                    </output>
                                 </div>
                             </form>
                         </CardContent>

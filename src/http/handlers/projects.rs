@@ -277,27 +277,7 @@ pub(crate) async fn update_trackers(
     };
     let project_id = match save_project_trackers(&store, params.project_id, trackers).await? {
         TrackersWrite::Saved(project_id) => project_id,
-        TrackersWrite::Invalid(issues) => {
-            let mut errors = laravel::validation::InvalidInput::new();
-            for issue in issues {
-                let message = match issue.kind {
-                    TrackerIssueKind::InvalidGithubRepository => {
-                        "Enter a GitHub repository in owner/repo format without a URL."
-                    }
-                    TrackerIssueKind::InvalidLinearWorkspace => {
-                        "Enter a Linear workspace slug using only letters, numbers, hyphens, underscores, or dots."
-                    }
-                    TrackerIssueKind::LinearWorkspaceRequired => {
-                        "Enter a Linear workspace slug when specifying a team key."
-                    }
-                    TrackerIssueKind::InvalidLinearTeamKey => {
-                        "Enter a Linear team key using only letters, numbers, hyphens, underscores, or dots."
-                    }
-                };
-                errors.add(issue.field, message);
-            }
-            return Err(errors.into());
-        }
+        TrackersWrite::Invalid(issues) => return Err(tracker_validation_errors(issues).into()),
     };
 
     Ok(Redirect::to(workspace.project_tab_url(
@@ -305,4 +285,29 @@ pub(crate) async fn update_trackers(
         project_id,
         ProjectTab::Trackers,
     )))
+}
+
+fn tracker_validation_errors(
+    issues: Vec<crate::projects::domain::trackers::TrackerIssue>,
+) -> laravel::validation::InvalidInput {
+    issues
+        .into_iter()
+        .fold(laravel::validation::InvalidInput::new(), |mut errors, issue| {
+            let message = match issue.kind {
+                TrackerIssueKind::InvalidGithubRepository => {
+                    "Enter a GitHub repository in owner/repo format without a URL."
+                }
+                TrackerIssueKind::InvalidLinearWorkspace => {
+                    "Enter a Linear workspace slug using only letters, numbers, hyphens, underscores, or dots."
+                }
+                TrackerIssueKind::LinearWorkspaceRequired => {
+                    "Enter a Linear workspace slug when specifying a team key."
+                }
+                TrackerIssueKind::InvalidLinearTeamKey => {
+                    "Enter a Linear team key using only letters, numbers, hyphens, underscores, or dots."
+                }
+            };
+            errors.add(issue.field, message);
+            errors
+        })
 }

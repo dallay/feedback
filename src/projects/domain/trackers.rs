@@ -154,8 +154,14 @@ mod tests {
         assert_eq!(valid.linear_team_key, None);
     }
 
+    fn assert_invalid(trackers: ProjectTrackers, field: &'static str, kind: TrackerIssueKind) {
+        let issues = trackers.validate().err().expect("expected validation error");
+        assert_eq!(issues, vec![TrackerIssue { field, kind }]);
+    }
+
     #[test]
     fn rejects_invalid_github_repositories_including_urls_credentials_and_queries() {
+        let too_long = format!("{}/repo", "a".repeat(101));
         for invalid in [
             "acme",
             "/acme/repo",
@@ -170,27 +176,22 @@ mod tests {
             "acme%2Fgroup/repo",
             "./repo",
             "acme/..",
-            &format!("{}/repo", "a".repeat(101)),
+            &too_long,
         ] {
-            let Err(issues) = (ProjectTrackers {
-                github_repository: Some(invalid.into()),
-                ..ProjectTrackers::default()
-            })
-            .validate() else {
-                panic!("expected invalid github_repository to fail: {invalid}");
-            };
-            assert_eq!(
-                issues,
-                vec![TrackerIssue {
-                    field: "github_repository",
-                    kind: TrackerIssueKind::InvalidGithubRepository,
-                }]
+            assert_invalid(
+                ProjectTrackers {
+                    github_repository: Some(invalid.into()),
+                    ..ProjectTrackers::default()
+                },
+                "github_repository",
+                TrackerIssueKind::InvalidGithubRepository,
             );
         }
     }
 
     #[test]
     fn rejects_invalid_linear_workspace_and_team_key_and_requires_workspace_for_team() {
+        let too_long_workspace = "w".repeat(101);
         for invalid in [
             "https://linear.app/acme",
             "user:pass@acme",
@@ -199,55 +200,37 @@ mod tests {
             "acme#frag",
             "acme corp",
             "..",
-            &"w".repeat(101),
+            &too_long_workspace,
         ] {
-            let Err(issues) = (ProjectTrackers {
-                linear_workspace: Some(invalid.into()),
-                ..ProjectTrackers::default()
-            })
-            .validate() else {
-                panic!("expected invalid linear_workspace to fail: {invalid}");
-            };
-            assert_eq!(
-                issues,
-                vec![TrackerIssue {
-                    field: "linear_workspace",
-                    kind: TrackerIssueKind::InvalidLinearWorkspace,
-                }]
+            assert_invalid(
+                ProjectTrackers {
+                    linear_workspace: Some(invalid.into()),
+                    ..ProjectTrackers::default()
+                },
+                "linear_workspace",
+                TrackerIssueKind::InvalidLinearWorkspace,
             );
         }
 
-        let Err(missing_workspace) = (ProjectTrackers {
-            github_repository: None,
-            linear_workspace: None,
-            linear_team_key: Some("ENG".into()),
-        })
-        .validate() else {
-            panic!("expected missing linear_workspace with team key to fail");
-        };
-        assert_eq!(
-            missing_workspace,
-            vec![TrackerIssue {
-                field: "linear_workspace",
-                kind: TrackerIssueKind::LinearWorkspaceRequired,
-            }]
+        assert_invalid(
+            ProjectTrackers {
+                linear_team_key: Some("ENG".into()),
+                ..ProjectTrackers::default()
+            },
+            "linear_workspace",
+            TrackerIssueKind::LinearWorkspaceRequired,
         );
 
-        for invalid_team in ["ENG/sub", "ENG?x=1", "ENG#1", "ENG 1", "..", &"T".repeat(33)] {
-            let Err(issues) = (ProjectTrackers {
-                github_repository: None,
-                linear_workspace: Some("acme".into()),
-                linear_team_key: Some(invalid_team.into()),
-            })
-            .validate() else {
-                panic!("expected invalid linear_team_key to fail: {invalid_team}");
-            };
-            assert_eq!(
-                issues,
-                vec![TrackerIssue {
-                    field: "linear_team_key",
-                    kind: TrackerIssueKind::InvalidLinearTeamKey,
-                }]
+        let too_long_team = "T".repeat(33);
+        for invalid_team in ["ENG/sub", "ENG?x=1", "ENG#1", "ENG 1", "..", &too_long_team] {
+            assert_invalid(
+                ProjectTrackers {
+                    linear_workspace: Some("acme".into()),
+                    linear_team_key: Some(invalid_team.into()),
+                    ..ProjectTrackers::default()
+                },
+                "linear_team_key",
+                TrackerIssueKind::InvalidLinearTeamKey,
             );
         }
     }

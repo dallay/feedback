@@ -206,6 +206,37 @@ const hasTruncatedLaunchUrl = computed(() =>
 const linearTargetLabel = computed(
     () => props.projectTrackers.linear_team_key || props.projectTrackers.linear_workspace || '',
 );
+const trackerLaunchTargets = computed(() => {
+    const targets: Array<{
+        id: 'github' | 'linear';
+        url: string;
+        label: string;
+        targetLabel: string;
+        variant: 'default' | 'outline';
+        sublabelClass: string;
+    }> = [];
+    if (githubLaunchLink.value && props.projectTrackers.github_repository) {
+        targets.push({
+            id: 'github',
+            url: githubLaunchLink.value.url,
+            label: t('feedback.trackerCreateGithub'),
+            targetLabel: props.projectTrackers.github_repository,
+            variant: 'default',
+            sublabelClass: 'opacity-75',
+        });
+    }
+    if (linearLaunchLink.value) {
+        targets.push({
+            id: 'linear',
+            url: linearLaunchLink.value.url,
+            label: t('feedback.trackerCreateLinear'),
+            targetLabel: linearTargetLabel.value,
+            variant: 'outline',
+            sublabelClass: 'text-muted-foreground',
+        });
+    }
+    return targets;
+});
 const issueUrlPlaceholder = computed(() =>
     props.projectTrackers.github_repository
         ? `https://github.com/${props.projectTrackers.github_repository}/issues/...`
@@ -1098,38 +1129,23 @@ onUnmounted(() => {
                     >
                         <div class="flex flex-col gap-4">
                             <div v-if="hasTrackersConfigured" class="flex flex-col gap-2.5">
-                                <Button v-if="githubLaunchLink" as-child class="w-full justify-between">
-                                    <a
-                                        :href="githubLaunchLink.url"
-                                        rel="noopener noreferrer"
-                                        target="_blank"
-                                        @click="handleTrackerLaunch"
-                                    >
-                                        <span class="flex min-w-0 items-center gap-2">
-                                            <span class="shrink-0">{{ t('feedback.trackerCreateGithub') }}</span>
-                                            <span class="truncate text-xs opacity-75">
-                                                {{ props.projectTrackers.github_repository }}
-                                            </span>
-                                        </span>
-                                        <ExternalLink aria-hidden="true" data-icon="inline-end" />
-                                    </a>
-                                </Button>
                                 <Button
-                                    v-if="linearLaunchLink"
+                                    v-for="target in trackerLaunchTargets"
+                                    :key="target.id"
                                     as-child
                                     class="w-full justify-between"
-                                    variant="outline"
+                                    :variant="target.variant"
                                 >
                                     <a
-                                        :href="linearLaunchLink.url"
+                                        :href="target.url"
                                         rel="noopener noreferrer"
                                         target="_blank"
                                         @click="handleTrackerLaunch"
                                     >
                                         <span class="flex min-w-0 items-center gap-2">
-                                            <span class="shrink-0">{{ t('feedback.trackerCreateLinear') }}</span>
-                                            <span class="truncate text-xs text-muted-foreground">
-                                                {{ linearTargetLabel }}
+                                            <span class="shrink-0">{{ target.label }}</span>
+                                            <span :class="cn('truncate text-xs', target.sublabelClass)">
+                                                {{ target.targetLabel }}
                                             </span>
                                         </span>
                                         <ExternalLink aria-hidden="true" data-icon="inline-end" />
@@ -1172,9 +1188,9 @@ onUnmounted(() => {
                                             : t('feedback.trackerCopySummary')
                                     }}
                                 </Button>
-                                <p v-if="issueSummaryCopyError" role="status" class="text-xs text-destructive">
+                                <output v-if="issueSummaryCopyError" class="block text-xs text-destructive">
                                     {{ t('feedback.trackerCopyFailed') }}
-                                </p>
+                                </output>
                                 <p class="text-xs text-muted-foreground">
                                     {{ t('feedback.trackerPrivacyNote') }}
                                 </p>
@@ -1194,9 +1210,9 @@ onUnmounted(() => {
                                 "
                                 @submit.prevent="saveIssueLink()"
                             >
-                                <p v-if="recentlyLaunchedTracker" role="status" class="text-xs text-muted-foreground">
+                                <output v-if="recentlyLaunchedTracker" class="block text-xs text-muted-foreground">
                                     {{ t('feedback.trackerPastePrompt') }}
-                                </p>
+                                </output>
                                 <FieldGroup>
                                     <Field :data-invalid="issueLinkForm.errors.external_issue_url ? 'true' : undefined">
                                         <FieldLabel for="issue-link">{{ t('feedback.trackerPasteLabel') }}</FieldLabel>

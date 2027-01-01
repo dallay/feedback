@@ -3,77 +3,65 @@ use laravel::db::{self, values};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
+async fn patch_trackers(
+    app: &Application,
+    project_id: u64,
+    actor: &User,
+    github: &str,
+    linear_workspace: &str,
+    linear_team_key: &str,
+) -> laravel::testing::TestResponse {
+    let project_path = format!("/projects/{project_id}");
+    app.patch(format!("/projects/{project_id}/trackers"))
+        .acting_as(actor)
+        .from(&project_path)
+        .form([
+            ("github_repository", github),
+            ("linear_workspace", linear_workspace),
+            ("linear_team_key", linear_team_key),
+        ])
+        .await
+}
+
+async fn assert_project_trackers(
+    app: &Application,
+    project_id: u64,
+    github: Option<&str>,
+    linear_workspace: Option<&str>,
+    linear_team_key: Option<&str>,
+) {
+    app.assert_database_has(
+        "projects",
+        json!({
+            "id": project_id,
+            "github_repository": github,
+            "linear_workspace": linear_workspace,
+            "linear_team_key": linear_team_key,
+        }),
+    )
+    .await;
+}
+
 #[laravel::test]
 async fn owner_can_save_update_and_clear_project_tracker_defaults(app: Application) -> laravel::Result<()> {
     let owner = app::testing::legacy_owner().await?;
     let project = app::testing::legacy_project().await?;
-    let project_path = format!("/projects/{}", project.id);
+    let trackers_tab = format!("/projects/{}?tab=trackers", project.id);
 
-    app.patch(format!("/projects/{}/trackers", project.id))
-        .acting_as(&owner)
-        .from(&project_path)
-        .form([
-            ("github_repository", "acme/web-app"),
-            ("linear_workspace", "acme"),
-            ("linear_team_key", "ENG"),
-        ])
+    patch_trackers(&app, project.id, &owner, "acme/web-app", "acme", "ENG")
         .await
-        .assert_redirect_to(format!("/projects/{}?tab=trackers", project.id));
+        .assert_redirect_to(&trackers_tab);
+    assert_project_trackers(&app, project.id, Some("acme/web-app"), Some("acme"), Some("ENG")).await;
 
-    app.assert_database_has(
-        "projects",
-        json!({
-            "id": project.id,
-            "github_repository": "acme/web-app",
-            "linear_workspace": "acme",
-            "linear_team_key": "ENG",
-        }),
-    )
-    .await;
-
-    app.patch(format!("/projects/{}/trackers", project.id))
-        .acting_as(&owner)
-        .from(&project_path)
-        .form([
-            ("github_repository", "acme/mobile"),
-            ("linear_workspace", "acme-mobile"),
-            ("linear_team_key", ""),
-        ])
+    patch_trackers(&app, project.id, &owner, "acme/mobile", "acme-mobile", "")
         .await
-        .assert_redirect_to(format!("/projects/{}?tab=trackers", project.id));
+        .assert_redirect_to(&trackers_tab);
+    assert_project_trackers(&app, project.id, Some("acme/mobile"), Some("acme-mobile"), None).await;
 
-    app.assert_database_has(
-        "projects",
-        json!({
-            "id": project.id,
-            "github_repository": "acme/mobile",
-            "linear_workspace": "acme-mobile",
-            "linear_team_key": null,
-        }),
-    )
-    .await;
-
-    app.patch(format!("/projects/{}/trackers", project.id))
-        .acting_as(&owner)
-        .from(&project_path)
-        .form([
-            ("github_repository", "   "),
-            ("linear_workspace", ""),
-            ("linear_team_key", ""),
-        ])
+    patch_trackers(&app, project.id, &owner, "   ", "", "")
         .await
-        .assert_redirect_to(format!("/projects/{}?tab=trackers", project.id));
-
-    app.assert_database_has(
-        "projects",
-        json!({
-            "id": project.id,
-            "github_repository": null,
-            "linear_workspace": null,
-            "linear_team_key": null,
-        }),
-    )
-    .await;
+        .assert_redirect_to(&trackers_tab);
+    assert_project_trackers(&app, project.id, None, None, None).await;
 
     Ok(())
 }
@@ -99,10 +87,7 @@ async fn guest_and_non_owner_cannot_modify_project_tracker_defaults(app: Applica
         })
         .await?;
 
-    app.patch(format!("/projects/{}/trackers", project.id))
-        .acting_as(&member)
-        .from(&project_path)
-        .form([("github_repository", "acme/web-app")])
+    patch_trackers(&app, project.id, &member, "acme/web-app", "", "")
         .await
         .assert_not_found();
 
@@ -112,16 +97,7 @@ async fn guest_and_non_owner_cannot_modify_project_tracker_defaults(app: Applica
         .assert_inertia()
         .equals("canManageTrackers", false);
 
-    app.assert_database_has(
-        "projects",
-        json!({
-            "id": project.id,
-            "github_repository": null,
-            "linear_workspace": null,
-            "linear_team_key": null,
-        }),
-    )
-    .await;
+    assert_project_trackers(&app, project.id, None, None, None).await;
 
     Ok(())
 }
@@ -130,40 +106,23 @@ async fn guest_and_non_owner_cannot_modify_project_tracker_defaults(app: Applica
 async fn invalid_project_tracker_defaults_are_rejected(app: Application) -> laravel::Result<()> {
     let owner = app::testing::legacy_owner().await?;
     let project = app::testing::legacy_project().await?;
-    let project_path = format!("/projects/{}", project.id);
 
-    app.patch(format!("/projects/{}/trackers", project.id))
-        .acting_as(&owner)
-        .from(&project_path)
-        .form([
-            ("github_repository", "https://github.com/acme/web-app"),
-            ("linear_workspace", "acme?secret=1"),
-            ("linear_team_key", "ENG/1"),
-        ])
-        .await
-        .assert_redirect_back_with_errors(&["github_repository", "linear_workspace", "linear_team_key"]);
+    patch_trackers(
+        &app,
+        project.id,
+        &owner,
+        "https://github.com/acme/web-app",
+        "acme?secret=1",
+        "ENG/1",
+    )
+    .await
+    .assert_redirect_back_with_errors(&["github_repository", "linear_workspace", "linear_team_key"]);
 
-    app.patch(format!("/projects/{}/trackers", project.id))
-        .acting_as(&owner)
-        .from(&project_path)
-        .form([
-            ("github_repository", ""),
-            ("linear_workspace", ""),
-            ("linear_team_key", "ENG"),
-        ])
+    patch_trackers(&app, project.id, &owner, "", "", "ENG")
         .await
         .assert_redirect_back_with_errors(&["linear_workspace"]);
 
-    app.assert_database_has(
-        "projects",
-        json!({
-            "id": project.id,
-            "github_repository": null,
-            "linear_workspace": null,
-            "linear_team_key": null,
-        }),
-    )
-    .await;
+    assert_project_trackers(&app, project.id, None, None, None).await;
 
     Ok(())
 }
@@ -191,13 +150,7 @@ async fn feedback_detail_payload_includes_project_tracker_defaults(app: Applicat
     let owner = app::testing::legacy_owner().await?;
     let project = app::testing::legacy_project().await?;
 
-    app.patch(format!("/projects/{}/trackers", project.id))
-        .acting_as(&owner)
-        .form([
-            ("github_repository", "acme/web-app"),
-            ("linear_workspace", "acme"),
-            ("linear_team_key", "ENG"),
-        ])
+    patch_trackers(&app, project.id, &owner, "acme/web-app", "acme", "ENG")
         .await
         .assert_redirect();
 
