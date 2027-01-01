@@ -1,10 +1,13 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import inertia from '@inertiajs/vite';
 import tailwindcss from '@tailwindcss/vite';
 import vue from '@vitejs/plugin-vue';
 import laravel from 'laravel-vite-plugin';
-import { defineConfig, lazyPlugins, minifySync, type Plugin } from 'vite-plus';
+import { build, defineConfig, lazyPlugins, minifySync, type Plugin } from 'vite-plus';
+
+const WIDGET_ENTRY = 'resources/js/widget.ts';
+const WIDGET_MANIFEST_FILE = '.widget-manifest.json';
 
 function minifyFeedbackLoader(): Plugin {
     return {
@@ -28,6 +31,64 @@ function minifyFeedbackLoader(): Plugin {
     };
 }
 
+function buildStandaloneWidget(): Plugin {
+    let isSsrBuild = false;
+    let outDir = resolve(process.cwd(), 'public/build');
+
+    return {
+        name: 'build-standalone-widget',
+        apply: 'build',
+        configResolved(config) {
+            isSsrBuild = Boolean(config.build.ssr);
+            outDir = resolve(config.root, config.build.outDir);
+        },
+        async closeBundle() {
+            if (isSsrBuild) {
+                return;
+            }
+
+            const rootDir = process.cwd();
+            await build({
+                configFile: false,
+                root: rootDir,
+                base: '/build/',
+                publicDir: false,
+                resolve: {
+                    alias: {
+                        '@': resolve(rootDir, 'resources/js'),
+                    },
+                },
+                plugins: [vue(), tailwindcss()],
+                build: {
+                    outDir,
+                    emptyOutDir: false,
+                    manifest: WIDGET_MANIFEST_FILE,
+                    rolldownOptions: {
+                        input: WIDGET_ENTRY,
+                        output: {
+                            codeSplitting: false,
+                        },
+                    },
+                },
+            });
+
+            const appManifestPath = resolve(outDir, 'manifest.json');
+            const widgetManifestPath = resolve(outDir, WIDGET_MANIFEST_FILE);
+            const appManifest = JSON.parse(readFileSync(appManifestPath, 'utf8')) as Record<string, unknown>;
+            const widgetManifest = JSON.parse(readFileSync(widgetManifestPath, 'utf8')) as Record<string, unknown>;
+            const widgetEntry = widgetManifest[WIDGET_ENTRY];
+
+            if (!widgetEntry) {
+                throw new Error(`Standalone widget build did not emit a manifest entry for ${WIDGET_ENTRY}.`);
+            }
+
+            appManifest[WIDGET_ENTRY] = widgetEntry;
+            writeFileSync(appManifestPath, `${JSON.stringify(appManifest, null, 2)}\n`, 'utf8');
+            rmSync(widgetManifestPath, { force: true });
+        },
+    };
+}
+
 export default defineConfig({
     lint: {
         ignorePatterns: ['public/**', 'bootstrap/ssr/**', 'storage/**', 'target/**'],
@@ -42,7 +103,7 @@ export default defineConfig({
     },
     plugins: lazyPlugins(() => [
         laravel({
-            input: ['resources/js/app.ts', 'resources/js/widget.ts'],
+            input: ['resources/js/app.ts'],
             refresh: ['resources/views/**'],
             // The Rust server uses HTTP by default.
             detectTls: false,
@@ -51,6 +112,7 @@ export default defineConfig({
         vue(),
         tailwindcss(),
         minifyFeedbackLoader(),
+        buildStandaloneWidget(),
     ]),
     server: {
         host: 'localhost',
