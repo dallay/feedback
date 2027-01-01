@@ -1,9 +1,9 @@
-import { test } from './owner-auth.js';
+import { expect, test } from './owner-auth.js';
 import { assertLocalizedWidgetErrorMapping } from './widget-host.js';
 
 test('maps structured errors, preserves inputs, counts characters, and confirms submission in en', async ({ page }) => {
     // Verify English structured error mapping, draft preservation, live counter, and confirmation reset.
-    await assertLocalizedWidgetErrorMapping(page, {
+    const widget = await assertLocalizedWidgetErrorMapping(page, {
         locale: 'en',
         toggleName: 'Share feedback',
         categoryBug: 'Bug',
@@ -18,4 +18,6 @@ test('maps structured errors, preserves inputs, counts characters, and confirms 
         initialCounter: '0 / 2,000 characters',
         typedCounter: '16 / 2,000 characters',
     });
+    await expect(widget.getByLabel('Message')).toHaveValue('');
+    await expect(widget.getByText('0 / 2,000 characters', { exact: true })).toBeVisible();
 });

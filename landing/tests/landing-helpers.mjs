@@ -1,4 +1,4 @@
-import { test as base, expect } from "@playwright/test";
+import { test as base } from "@playwright/test";
 
 export const wcagTags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 export const analyticsScript = "https://analytics.ahrefs.com/analytics.js";
@@ -39,4 +39,4 @@ export async function ensureConsentMarkup(page) {
   return consent;
 }
 
-export { expect };
+export { expect } from "@playwright/test";

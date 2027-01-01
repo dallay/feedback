@@ -15,9 +15,14 @@ export const multiMemberEnabled =
 
 export function seedInvitationToken() {
     const debugBinary = resolve(process.cwd(), 'target/debug/feedback');
-    const output = existsSync(debugBinary)
-        ? execFileSync(debugBinary, ['ci:seed-invitation'], { encoding: 'utf8' })
-        : execFileSync('cargo', ['run', '--quiet', '--', 'ci:seed-invitation'], { encoding: 'utf8' });
+    const releaseBinary = resolve(process.cwd(), 'target/release/feedback');
+    const binaryPath = existsSync(debugBinary) ? debugBinary : releaseBinary;
+    if (!existsSync(binaryPath)) {
+        throw new Error(
+            `Built feedback binary not found at ${debugBinary} or ${releaseBinary}. Run \`cargo build\` before running multi-member E2E specs.`,
+        );
+    }
+    const output = execFileSync(binaryPath, ['ci:seed-invitation'], { encoding: 'utf8' });
     const token = output.trim();
     expect(token).toMatch(/^[a-f0-9]{64}$/);
     return token;

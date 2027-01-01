@@ -35,6 +35,7 @@ export async function assertRoomyComposerKeyboardReachable(page, viewport) {
     // Step 1: Set the target viewport and measure the default composer height as a baseline.
     await page.setViewportSize(viewport);
     let defaultHeight;
+    let roomyHeight;
     for (const composer of [undefined, 'roomy']) {
         await page.goto(hostUrl(allowedOrigin, projectId, { composer }));
         await page.getByRole('button', { name: 'Share feedback' }).click();
@@ -42,12 +43,13 @@ export async function assertRoomyComposerKeyboardReachable(page, viewport) {
         const textarea = widget.getByLabel('Message');
         await expect(textarea).toBeVisible();
 
-        const minHeight = await textarea.evaluate((element) => parseFloat(getComputedStyle(element).minHeight));
+        const minHeight = await textarea.evaluate((element) => Number.parseFloat(getComputedStyle(element).minHeight));
         if (!composer) {
             defaultHeight = minHeight;
             continue;
         }
 
+        roomyHeight = minHeight;
         // Step 2: Confirm the roomy composer is taller, accepts keyboard input, and keeps Send reachable.
         expect(minHeight).toBeGreaterThan(defaultHeight);
         expect(minHeight).toBeGreaterThanOrEqual(96);
@@ -67,6 +69,8 @@ export async function assertRoomyComposerKeyboardReachable(page, viewport) {
         await page.keyboard.press('Escape');
         await expect(page.getByRole('button', { name: 'Share feedback' })).toBeFocused();
     }
+
+    return { defaultHeight, roomyHeight };
 }
 
 export async function assertLocalizedWidgetErrorMapping(page, localeConfig) {
@@ -182,4 +186,5 @@ export async function assertLocalizedWidgetErrorMapping(page, localeConfig) {
     await expect(widget.getByLabel(localeConfig.messageLabel)).toBeVisible();
     await expect(widget.getByLabel(localeConfig.messageLabel)).toHaveValue('');
     await expect(widget.getByText(localeConfig.initialCounter, { exact: true })).toBeVisible();
+    return widget;
 }
