@@ -5,6 +5,7 @@ import { ChevronDown } from '@lucide/vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import DashboardOverview from '@/components/DashboardOverview.vue';
 import type { DashboardMetrics, MetricsDays } from '@/types/dashboard-metrics';
+import FeedbackExportMenu from '@/components/FeedbackExportMenu.vue';
 import FeedbackList from '@/components/FeedbackList.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -95,7 +96,19 @@ function isFeedbackFilter(value: unknown): value is FeedbackFilter {
         :description="`${t('dashboard.greeting')} ${props.ownerName}. ${t('dashboard.description')}`"
     >
         <section id="dashboard-messages" tabindex="-1" data-tour="dashboard-inbox" class="flex min-w-0 flex-col gap-3">
-            <h2 class="text-lg font-medium">{{ t('dashboard.messages') }}</h2>
+            <div class="flex items-center justify-between gap-2">
+                <h2 class="text-lg font-medium">{{ t('dashboard.messages') }}</h2>
+                <div class="xl:hidden">
+                    <FeedbackExportMenu
+                        base-path="/dashboard/export"
+                        :status="props.selectedStatus"
+                        :category="props.selectedCategory"
+                        :search="props.selectedSearch"
+                        :total="props.pagination.total"
+                        trigger-class="h-9"
+                    />
+                </div>
+            </div>
             <div class="grid gap-2 xl:grid-cols-[minmax(14rem,1fr)_auto] xl:items-center">
                 <form role="search" class="flex min-w-0 gap-2" @submit.prevent="searchMessages">
                     <Input
@@ -108,7 +121,7 @@ function isFeedbackFilter(value: unknown): value is FeedbackFilter {
                     />
                     <Button type="submit" variant="outline" class="min-h-11">{{ t('dashboard.search') }}</Button>
                 </form>
-                <div class="grid grid-cols-2 gap-2 xl:flex">
+                <div class="grid grid-cols-2 gap-2 xl:flex xl:items-center">
                     <label class="sr-only" for="dashboard-status">{{ t('dashboard.filterStatus') }}</label>
                     <select
                         id="dashboard-status"
@@ -134,6 +147,16 @@ function isFeedbackFilter(value: unknown): value is FeedbackFilter {
                         </option>
                         <option value="uncategorized">{{ t('category.uncategorized') }}</option>
                     </select>
+                    <div class="hidden xl:block">
+                        <FeedbackExportMenu
+                            base-path="/dashboard/export"
+                            :status="props.selectedStatus"
+                            :category="props.selectedCategory"
+                            :search="props.selectedSearch"
+                            :total="props.pagination.total"
+                            trigger-class="min-h-11"
+                        />
+                    </div>
                 </div>
             </div>
             <details class="group rounded-xl border bg-card">

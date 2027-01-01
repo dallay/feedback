@@ -3,6 +3,7 @@ pub(crate) mod beta_waitlist;
 pub mod dashboard;
 pub mod feedback;
 pub(crate) mod feedback_attachments;
+pub(crate) mod feedback_export;
 pub(crate) mod invitations;
 pub mod projects;
 mod social_preview;
