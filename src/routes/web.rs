@@ -79,6 +79,7 @@ fn private_routes(route: &mut Router) {
     route.post("/projects", projects::store);
     route.post("/projects/{project_id}/origins", projects::store_origin);
     route.patch("/projects/{project_id}/appearance", projects::update_appearance);
+    route.patch("/projects/{project_id}/trackers", projects::update_trackers);
     route.post("/projects/{project_id}/webhooks", webhooks::store);
     route.post("/projects/{project_id}/webhooks/rotate-secret", webhooks::rotate_secret);
     route.delete("/projects/{project_id}/webhooks", webhooks::disable);

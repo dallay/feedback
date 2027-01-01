@@ -78,6 +78,8 @@ pub(crate) async fn show(
         "Feedback/Show",
         props! {
             projectName => snapshot.project_name,
+            projectTrackers => snapshot.project_trackers,
+            canConfigureTrackers => workspace.is_owner(),
             feedback => snapshot.feedback,
             reproductionContext => snapshot.reproduction_context,
             attachment => snapshot.attachment,

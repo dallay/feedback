@@ -31,6 +31,7 @@ pub(crate) struct ProjectParams {
 pub(super) enum ProjectTab {
     Installation,
     Appearance,
+    Trackers,
     Webhooks,
 }
 
@@ -39,6 +40,7 @@ impl ProjectTab {
         match self {
             Self::Installation => "installation",
             Self::Appearance => "appearance",
+            Self::Trackers => "trackers",
             Self::Webhooks => "webhooks",
         }
     }

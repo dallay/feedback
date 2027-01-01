@@ -188,7 +188,70 @@ const pairedMessages = {
     'projectShow.tab.feedback': ['Feedback', 'Comentarios'],
     'projectShow.tab.installation': ['Installation', 'Instalación'],
     'projectShow.tab.appearance': ['Appearance', 'Apariencia'],
+    'projectShow.tab.trackers': ['Issue trackers', 'Rastreadores'],
     'projectShow.tab.webhooks': ['Webhooks', 'Webhooks'],
+    'projectShow.trackersTitle': ['Default issue trackers', 'Rastreadores de incidencias predeterminados'],
+    'projectShow.trackersDescription': [
+        'Configure default GitHub and Linear targets so triage owners can launch prefilled issues in one click. Margindrop stores no tracker tokens or API keys.',
+        'Configura destinos predeterminados de GitHub y Linear para abrir incidencias prellenadas en un clic. Margindrop no guarda tokens ni claves API.',
+    ],
+    'projectShow.trackerGithubLabel': ['GitHub repository', 'Repositorio de GitHub'],
+    'projectShow.trackerGithubPlaceholder': ['acme/web-app', 'acme/web-app'],
+    'projectShow.trackerGithubHelp': [
+        'Use owner/repo format without https://github.com/. Leave blank to disable GitHub launch links.',
+        'Usa el formato propietario/repositorio sin https://github.com/. Déjalo vacío para desactivar los enlaces de GitHub.',
+    ],
+    'projectShow.trackerLinearWorkspaceLabel': ['Linear workspace slug', 'Slug del espacio de trabajo en Linear'],
+    'projectShow.trackerLinearWorkspacePlaceholder': ['acme', 'acme'],
+    'projectShow.trackerLinearWorkspaceHelp': [
+        'The workspace segment from https://linear.app/<workspace>. Leave blank to disable Linear launch links.',
+        'El segmento del espacio de trabajo en https://linear.app/<espacio>. Déjalo vacío para desactivar los enlaces de Linear.',
+    ],
+    'projectShow.trackerLinearTeamLabel': ['Linear team key (optional)', 'Clave de equipo en Linear (opcional)'],
+    'projectShow.trackerLinearTeamPlaceholder': ['ENG', 'ENG'],
+    'projectShow.trackerLinearTeamHelp': [
+        'Optional team key such as ENG to open https://linear.app/<workspace>/team/<key>/new.',
+        'Clave de equipo opcional como ENG para abrir https://linear.app/<espacio>/team/<clave>/new.',
+    ],
+    'projectShow.trackerSave': ['Save tracker defaults', 'Guardar rastreadores'],
+    'projectShow.trackerSaving': ['Saving…', 'Guardando…'],
+    'projectShow.trackerSaved': ['Tracker defaults saved.', 'Rastreadores predeterminados guardados.'],
+    'feedback.trackerCardTitle': ['Tracker issue', 'Incidencia en rastreador'],
+    'feedback.trackerPrimaryBadge': ['Primary', 'Principal'],
+    'feedback.trackerCreateGithub': ['Create in GitHub', 'Crear en GitHub'],
+    'feedback.trackerCreateLinear': ['Create in Linear', 'Crear en Linear'],
+    'feedback.trackerCopySummary': ['Copy issue summary', 'Copiar resumen de la incidencia'],
+    'feedback.trackerCopiedSummary': ['Copied to clipboard', 'Copiado al portapapeles'],
+    'feedback.trackerCopyFailed': [
+        'Clipboard access is unavailable in this browser.',
+        'El navegador no permite acceder al portapapeles.',
+    ],
+    'feedback.trackerPrivacyNote': [
+        'Opens prefilled form in a new tab. Visitor email excluded.',
+        'Abre el formulario prellenado en una pestaña nueva. Se excluye el correo del visitante.',
+    ],
+    'feedback.trackerTruncatedNote': [
+        'Long report text was truncated in the launch URL. Use Copy issue summary for the complete markdown.',
+        'El texto largo se truncó en la URL de apertura. Usa Copiar resumen de la incidencia para obtener el markdown completo.',
+    ],
+    'feedback.trackerNotConfigured': [
+        'No default GitHub repository or Linear workspace is configured for this project yet.',
+        'Todavía no hay un repositorio de GitHub ni un espacio de Linear configurado para este proyecto.',
+    ],
+    'feedback.trackerConfigureLink': ['Configure tracker defaults', 'Configurar rastreadores'],
+    'feedback.trackerAskOwner': [
+        'Ask a workspace owner to configure default issue trackers in project settings.',
+        'Pide a un propietario del espacio de trabajo que configure los rastreadores en ajustes del proyecto.',
+    ],
+    'feedback.trackerPasteLabel': ['Paste created issue URL', 'Pega la URL de la incidencia creada'],
+    'feedback.trackerPastePrompt': [
+        'After creating the issue in the new tab, paste its URL here to link it to this report.',
+        'Después de crear la incidencia en la nueva pestaña, pega su URL aquí para vincularla a este reporte.',
+    ],
+    'feedback.trackerUrlPlaceholder': [
+        'https://github.com/owner/repo/issues/...',
+        'https://github.com/owner/repo/issues/...',
+    ],
     'projectShow.setupTitle': ['Set up the feedback widget', 'Configura el widget de comentarios'],
     'projectShow.setupDescription': [
         'Authorize your website, install the snippet, and verify that the widget loads.',
@@ -486,6 +549,12 @@ const en = {
     'error.appearanceRadius': 'Choose one of the supported corner radii.',
     'error.appearancePosition': 'Choose one of the four supported button positions.',
     'error.appearanceWidth': 'Choose a panel width between 320 and 520 pixels.',
+    'error.trackerGithubRepository':
+        'Enter a GitHub repository in owner/repo format without a URL, credentials, or query string.',
+    'error.trackerLinearWorkspace':
+        'Enter a Linear workspace slug using only letters, numbers, hyphens, underscores, or dots.',
+    'error.trackerLinearWorkspaceRequired': 'Enter a Linear workspace slug when specifying a team key.',
+    'error.trackerLinearTeamKey': 'Enter a Linear team key using only letters, numbers, hyphens, underscores, or dots.',
 } as const;
 
 export type TranslationKey =
@@ -625,6 +694,13 @@ const es: Record<CatalogKey, string> = {
     'error.appearanceRadius': 'Elige uno de los radios de esquina disponibles.',
     'error.appearancePosition': 'Elige una de las cuatro posiciones disponibles para el botón.',
     'error.appearanceWidth': 'Elige un ancho de panel entre 320 y 520 píxeles.',
+    'error.trackerGithubRepository':
+        'Escribe un repositorio de GitHub con el formato propietario/repositorio sin URL, credenciales ni parámetros.',
+    'error.trackerLinearWorkspace':
+        'Escribe un slug de espacio de Linear usando solo letras, números, guiones, guiones bajos o puntos.',
+    'error.trackerLinearWorkspaceRequired': 'Escribe un slug de espacio de Linear al indicar una clave de equipo.',
+    'error.trackerLinearTeamKey':
+        'Escribe una clave de equipo de Linear usando solo letras, números, guiones, guiones bajos o puntos.',
 };
 
 const catalogs: Record<Locale, Record<CatalogKey, string>> = { en, es };
@@ -640,6 +716,10 @@ export type FieldError =
     | 'appearanceRadius'
     | 'appearancePosition'
     | 'appearanceWidth'
+    | 'trackerGithubRepository'
+    | 'trackerLinearWorkspace'
+    | 'trackerLinearWorkspaceRequired'
+    | 'trackerLinearTeamKey'
     | 'feedbackMessage'
     | 'feedbackEmail'
     | 'feedbackCategory';
@@ -655,6 +735,10 @@ const fieldErrorKeys: Record<FieldError, TranslationKey> = {
     appearanceRadius: 'error.appearanceRadius',
     appearancePosition: 'error.appearancePosition',
     appearanceWidth: 'error.appearanceWidth',
+    trackerGithubRepository: 'error.trackerGithubRepository',
+    trackerLinearWorkspace: 'error.trackerLinearWorkspace',
+    trackerLinearWorkspaceRequired: 'error.trackerLinearWorkspaceRequired',
+    trackerLinearTeamKey: 'error.trackerLinearTeamKey',
     feedbackMessage: 'error.feedbackMessage',
     feedbackEmail: 'error.feedbackEmail',
     feedbackCategory: 'error.feedbackCategory',
