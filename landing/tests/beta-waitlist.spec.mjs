@@ -10,13 +10,14 @@ test("static previews show the form but never send a production request", async 
     requests += 1;
     await route.fulfill({ status: 404 });
   });
+  // Navigate to the landing page and wait for the hero heading and waitlist form to render.
   await page.goto("/");
-  await page.waitForLoadState("networkidle");
   await expect(
     page.getByRole("heading", {
       name: "Build better products by listening.",
     }),
   ).toBeVisible();
+  await expect(page.locator("#beta-waitlist-form")).toBeVisible();
   const email = page.getByLabel("Email address");
   const submit = page.getByRole("button", { name: "Request beta access" });
   await submit.click();
@@ -45,13 +46,7 @@ test("static previews show the form but never send a production request", async 
 
 test("development preview shows beta access without sending a request", async ({
   page,
-  baseURL,
 }) => {
-  test.skip(
-    new URL(baseURL).port !== "4322",
-    "The local form preview is available only in the Astro development server.",
-  );
-
   let requests = 0;
   await page.route("**/api/beta-waitlist", async (route) => {
     requests += 1;
@@ -64,6 +59,7 @@ test("development preview shows beta access without sending a request", async ({
       name: "Build better products by listening.",
     }),
   ).toBeVisible();
+  await expect(page.locator("#beta-waitlist-form")).toBeVisible();
   await page.getByLabel("Email address").fill("preview@example.test");
   await page.getByRole("button", { name: "Request beta access" }).click();
   await expect(page.locator("#beta-status")).toContainText(
