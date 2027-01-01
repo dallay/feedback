@@ -2004,3 +2004,428 @@ async fn quarantined_outbox_rows_are_preserved_never_reclaimed_and_enforce_db_in
 
     Ok(())
 }
+
+fn database_queue_app() -> Application {
+    app::testing::configure()
+        .with_env("QUEUE_CONNECTION", "database")
+        .create()
+}
+
+#[tokio::test]
+async fn workspace_delete_enqueues_outbox_in_one_query_and_drains_asynchronously_via_queue() -> laravel::Result<()> {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::time::{Duration, Instant};
+
+    let app = database_queue_app();
+    app.scope(async || {
+        let fake_disk = storage::fake("local")?;
+        let owner = User::factory().create().await?;
+        let (workspace_id, project) = workspace_project("att-async-100", &owner).await?;
+        let now = laravel::now().timestamp();
+        let expires_at = now
+            .checked_add((90 * 86_400).seconds())
+            .map_err(|_| laravel::abort(500))?;
+
+        let total_screenshots = 100usize;
+        let mut keys = Vec::with_capacity(total_screenshots);
+        for index in 0..total_screenshots {
+            let feedback_id = db::table("feedbacks")
+                .insert_get_id(
+                    values! {
+                        project_id: project.id,
+                        workspace_id: workspace_id,
+                        message: format!("Async delete screenshot {index}"),
+                        category: "bug",
+                        status: "new",
+                    },
+                    "id",
+                )
+                .await?;
+            let key = format!("feedback-attachments/{workspace_id}/{}/shot-{index:03}.png", project.id);
+            fake_disk.put(&key, sample_png_with_text_metadata()).await?;
+            db::table("feedback_attachments")
+                .insert(values! {
+                    feedback_id: feedback_id,
+                    project_id: project.id,
+                    workspace_id: workspace_id,
+                    disk: "local",
+                    storage_path: key.as_str(),
+                    mime_type: "image/png",
+                    byte_size: 128i64,
+                    width: 4i32,
+                    height: 3i32,
+                    expires_at: expires_at,
+                    created_at: now,
+                    updated_at: now,
+                })
+                .await?;
+            keys.push(key);
+        }
+
+        // Pre-insert one duplicate outbox row to prove ON CONFLICT (storage_path) DO NOTHING
+        // handles pre-existing tombstones cleanly without failing the set-based insert.
+        db::table("attachment_deletions")
+            .insert(values! {
+                workspace_id: workspace_id,
+                disk: "local",
+                storage_path: keys[0].as_str(),
+                state: "pending_delete",
+                claim_token: None::<String>,
+                claimed_until: None::<laravel::time::Timestamp>,
+                attempts: 0i32,
+                next_attempt_at: now,
+                created_at: now,
+                updated_at: now,
+            })
+            .await?;
+
+        let recording = Arc::new(AtomicBool::new(true));
+        let outbox_inserts = Arc::new(AtomicUsize::new(0));
+        let outbox_selects = Arc::new(AtomicUsize::new(0));
+        let total_sql_queries = Arc::new(AtomicUsize::new(0));
+
+        {
+            let recording = Arc::clone(&recording);
+            let outbox_inserts = Arc::clone(&outbox_inserts);
+            let outbox_selects = Arc::clone(&outbox_selects);
+            let total_sql_queries = Arc::clone(&total_sql_queries);
+            db::listen(move |info| {
+                if !recording.load(Ordering::SeqCst) {
+                    return;
+                }
+                total_sql_queries.fetch_add(1, Ordering::SeqCst);
+                let sql = info.sql.to_ascii_lowercase();
+                if sql.contains("attachment_deletions") {
+                    if sql.trim_start().starts_with("insert") {
+                        outbox_inserts.fetch_add(1, Ordering::SeqCst);
+                    } else if sql.trim_start().starts_with("select") {
+                        outbox_selects.fetch_add(1, Ordering::SeqCst);
+                    }
+                }
+            });
+        }
+
+        let started = Instant::now();
+        app.post("/w/att-async-100/settings/delete")
+            .acting_as(&owner)
+            .json(json!({ "password": "password" }))
+            .await
+            .assert_ok()
+            .assert_json(json!({ "redirect": "/workspaces" }));
+        let http_elapsed = started.elapsed();
+        recording.store(false, Ordering::SeqCst);
+
+        // Regression guard: workspace deletion must use one set-based INSERT into attachment_deletions
+        // (O(1) queries inside the FOR UPDATE lock), never per-row SELECT EXISTS + INSERT loops.
+        assert_eq!(
+            outbox_inserts.load(Ordering::SeqCst),
+            1,
+            "expected exactly 1 set-based INSERT into attachment_deletions for 100 screenshots"
+        );
+        assert_eq!(
+            outbox_selects.load(Ordering::SeqCst),
+            0,
+            "expected 0 SELECT queries on attachment_deletions during HTTP workspace delete"
+        );
+        let total_queries = total_sql_queries.load(Ordering::SeqCst);
+        assert!(
+            total_queries < 40,
+            "expected O(1) SQL queries during 100-screenshot workspace delete, got {total_queries}"
+        );
+        eprintln!(
+            "[bench] 100-screenshot HTTP delete: {http_elapsed:?}, total_sql={total_queries}, outbox_inserts={}",
+            outbox_inserts.load(Ordering::SeqCst)
+        );
+
+        // Workspace cascaded, all 100 outbox rows committed, and ZERO storage calls ran on the HTTP path.
+        app.assert_database_missing("workspaces", json!({ "id": workspace_id }))
+            .await;
+        assert_eq!(
+            db::table("attachment_deletions")
+                .filter(col("workspace_id").eq(workspace_id))
+                .count()
+                .await?,
+            u64::try_from(total_screenshots).map_err(|_| laravel::abort(500))?
+        );
+        assert_eq!(db::table("jobs").count().await?, 1);
+        for key in &keys {
+            fake_disk.assert_exists(key).await;
+        }
+
+        // Running the background worker drains all 100 objects and clears attachment_deletions.
+        tokio::time::timeout(
+            Duration::from_secs(30),
+            app.command("queue:work database --stop-when-empty"),
+        )
+        .await
+        .map_err(|_| laravel::abort(500))?
+        .assert_successful();
+
+        for key in &keys {
+            fake_disk.assert_missing(key).await;
+        }
+        assert_eq!(
+            db::table("attachment_deletions")
+                .filter(col("workspace_id").eq(workspace_id))
+                .count()
+                .await?,
+            0
+        );
+
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn workspace_delete_succeeds_when_queue_dispatch_fails_and_recovers_via_purge_command() -> laravel::Result<()> {
+    let app = database_queue_app();
+    app.scope(async || {
+        let fake_disk = storage::fake("local")?;
+        let owner = User::factory().create().await?;
+        let (workspace_id, project) = workspace_project("att-dispatch-fail", &owner).await?;
+        let now = laravel::now().timestamp();
+        let expires_at = now
+            .checked_add((90 * 86_400).seconds())
+            .map_err(|_| laravel::abort(500))?;
+
+        let mut keys = Vec::new();
+        for index in 0..5usize {
+            let feedback_id = db::table("feedbacks")
+                .insert_get_id(
+                    values! {
+                        project_id: project.id,
+                        workspace_id: workspace_id,
+                        message: format!("Dispatch fail screenshot {index}"),
+                        category: "bug",
+                        status: "new",
+                    },
+                    "id",
+                )
+                .await?;
+            let key = format!("feedback-attachments/{workspace_id}/{}/fail-{index}.png", project.id);
+            fake_disk.put(&key, sample_png_with_text_metadata()).await?;
+            db::table("feedback_attachments")
+                .insert(values! {
+                    feedback_id: feedback_id,
+                    project_id: project.id,
+                    workspace_id: workspace_id,
+                    disk: "local",
+                    storage_path: key.as_str(),
+                    mime_type: "image/png",
+                    byte_size: 128i64,
+                    width: 4i32,
+                    height: 3i32,
+                    expires_at: expires_at,
+                    created_at: now,
+                    updated_at: now,
+                })
+                .await?;
+            keys.push(key);
+        }
+
+        // Break the database queue table so background job dispatch fails after commit.
+        laravel::db::query!("DROP TABLE jobs").statement().await?;
+
+        // Committed workspace deletion MUST succeed even when queue dispatch fails.
+        app.post("/w/att-dispatch-fail/settings/delete")
+            .acting_as(&owner)
+            .json(json!({ "password": "password" }))
+            .await
+            .assert_ok()
+            .assert_json(json!({ "redirect": "/workspaces" }));
+
+        app.assert_database_missing("workspaces", json!({ "id": workspace_id }))
+            .await;
+        assert_eq!(
+            db::table("attachment_deletions")
+                .filter(col("workspace_id").eq(workspace_id))
+                .count()
+                .await?,
+            5
+        );
+        for key in &keys {
+            fake_disk.assert_exists(key).await;
+        }
+
+        // Hourly scheduled purge reconciles all committed outbox rows.
+        app.command("attachments:purge-expired").await.assert_successful();
+        for key in &keys {
+            fake_disk.assert_missing(key).await;
+        }
+        assert_eq!(
+            db::table("attachment_deletions")
+                .filter(col("workspace_id").eq(workspace_id))
+                .count()
+                .await?,
+            0
+        );
+
+        Ok(())
+    })
+    .await
+}
+
+#[laravel::test]
+async fn batch_purge_uses_bulk_db_deletes_for_outbox_and_expired_attachments(app: Application) -> laravel::Result<()> {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::time::Instant;
+
+    let fake_disk = storage::fake("local")?;
+    let owner = User::factory().create().await?;
+    let (workspace_id, project) = workspace_project("att-bulk-purge", &owner).await?;
+    let now = laravel::now().timestamp();
+    let expired_at = now.checked_sub(86_400.seconds()).map_err(|_| laravel::abort(500))?;
+    let future_at = now.checked_add(86_400.seconds()).map_err(|_| laravel::abort(500))?;
+
+    let batch_size = 100usize;
+    let mut all_keys = Vec::with_capacity(batch_size * 2);
+
+    // 100 due outbox rows with tombstoned feedback_attachments rows.
+    for index in 0..batch_size {
+        let feedback_id = db::table("feedbacks")
+            .insert_get_id(
+                values! {
+                    project_id: project.id,
+                    workspace_id: workspace_id,
+                    message: format!("Outbox tombstone {index}"),
+                    category: "bug",
+                    status: "new",
+                },
+                "id",
+            )
+            .await?;
+        let key = format!(
+            "feedback-attachments/{workspace_id}/{}/outbox-{index:03}.png",
+            project.id
+        );
+        fake_disk.put(&key, sample_png_with_text_metadata()).await?;
+        db::table("feedback_attachments")
+            .insert(values! {
+                feedback_id: feedback_id,
+                project_id: project.id,
+                workspace_id: workspace_id,
+                disk: "local",
+                storage_path: key.as_str(),
+                mime_type: "image/png",
+                byte_size: 128i64,
+                width: 4i32,
+                height: 3i32,
+                expires_at: future_at,
+                deleted_at: Some(expired_at),
+                created_at: expired_at,
+                updated_at: expired_at,
+            })
+            .await?;
+        db::table("attachment_deletions")
+            .insert(values! {
+                workspace_id: workspace_id,
+                disk: "local",
+                storage_path: key.as_str(),
+                state: "pending_delete",
+                claim_token: None::<String>,
+                claimed_until: None::<laravel::time::Timestamp>,
+                attempts: 0i32,
+                next_attempt_at: expired_at,
+                created_at: expired_at,
+                updated_at: expired_at,
+            })
+            .await?;
+        all_keys.push(key);
+    }
+
+    // 100 expired active feedback_attachments rows.
+    for index in 0..batch_size {
+        let feedback_id = db::table("feedbacks")
+            .insert_get_id(
+                values! {
+                    project_id: project.id,
+                    workspace_id: workspace_id,
+                    message: format!("Expired active {index}"),
+                    category: "bug",
+                    status: "new",
+                },
+                "id",
+            )
+            .await?;
+        let key = format!(
+            "feedback-attachments/{workspace_id}/{}/expired-{index:03}.png",
+            project.id
+        );
+        fake_disk.put(&key, sample_png_with_text_metadata()).await?;
+        db::table("feedback_attachments")
+            .insert(values! {
+                feedback_id: feedback_id,
+                project_id: project.id,
+                workspace_id: workspace_id,
+                disk: "local",
+                storage_path: key.as_str(),
+                mime_type: "image/png",
+                byte_size: 128i64,
+                width: 4i32,
+                height: 3i32,
+                expires_at: expired_at,
+                created_at: expired_at,
+                updated_at: expired_at,
+            })
+            .await?;
+        all_keys.push(key);
+    }
+
+    let recording = Arc::new(AtomicBool::new(true));
+    let outbox_deletes = Arc::new(AtomicUsize::new(0));
+    let attachment_deletes = Arc::new(AtomicUsize::new(0));
+    {
+        let recording = Arc::clone(&recording);
+        let outbox_deletes = Arc::clone(&outbox_deletes);
+        let attachment_deletes = Arc::clone(&attachment_deletes);
+        db::listen(move |info| {
+            if !recording.load(Ordering::SeqCst) {
+                return;
+            }
+            let sql = info.sql.to_ascii_lowercase();
+            if sql.trim_start().starts_with("delete") {
+                if sql.contains("attachment_deletions") {
+                    outbox_deletes.fetch_add(1, Ordering::SeqCst);
+                } else if sql.contains("feedback_attachments") {
+                    attachment_deletes.fetch_add(1, Ordering::SeqCst);
+                }
+            }
+        });
+    }
+
+    let started = Instant::now();
+    app.command("attachments:purge-expired")
+        .await
+        .assert_successful()
+        .assert_error_output_contains("Purged 200 expired attachment(s).");
+    let purge_elapsed = started.elapsed();
+    recording.store(false, Ordering::SeqCst);
+
+    // Regression guard: each 100-row batch must issue 1 bulk DELETE per table, never per-row DELETE loops.
+    assert_eq!(
+        outbox_deletes.load(Ordering::SeqCst),
+        1,
+        "expected 1 bulk DELETE on attachment_deletions for 100-row batch"
+    );
+    assert_eq!(
+        attachment_deletes.load(Ordering::SeqCst),
+        2,
+        "expected 2 bulk DELETEs on feedback_attachments (1 for outbox tombstones + 1 for expired active batch)"
+    );
+    eprintln!(
+        "[bench] 200-attachment purge-expired: {purge_elapsed:?}, outbox_deletes={}, attachment_deletes={}",
+        outbox_deletes.load(Ordering::SeqCst),
+        attachment_deletes.load(Ordering::SeqCst)
+    );
+
+    for key in &all_keys {
+        fake_disk.assert_missing(key).await;
+    }
+    assert_eq!(db::table("attachment_deletions").count().await?, 0);
+    assert_eq!(db::table("feedback_attachments").count().await?, 0);
+
+    Ok(())
+}
