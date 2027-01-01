@@ -369,18 +369,18 @@ const faqSchema = {
       function primeLauncher(script: HTMLScriptElement) {
         const section = document.querySelector<HTMLElement>("#live-feedback");
         const mount = document.querySelector("#live-feedback-mount");
-        if (!section || !mount) return;
-        const embedUrl = new URL(`/embed/${script.dataset.projectId}`, script.src);
-        const observer = new MutationObserver(() => {
-          const frame = document.querySelector(
-            `body > * > iframe[src^="${embedUrl.href}?"]`,
+        const projectId = script.dataset.projectId;
+        if (!section || !mount || !projectId) return;
+        const widgetId = `margindrop-widget-${projectId}`;
+        const mountLauncher = () => {
+          const launcher = document.querySelector<HTMLButtonElement>(
+            `body > * > button[aria-controls="${widgetId}"][aria-expanded]`,
           );
-          const wrapper = frame?.parentElement;
-          const launcher = wrapper?.querySelector<HTMLButtonElement>(":scope > button[aria-expanded]");
-          if (!launcher || !wrapper) return;
+          const wrapper = launcher?.parentElement;
+          if (!launcher || !wrapper) return false;
 
-          // Paint the landing palette before the iframe replies. Later dashboard styles
-          // can still replace these inline values as usual.
+          // Paint the landing palette before saved dashboard styles arrive. Later config
+          // or iframe appearance messages can still replace these inline values as usual.
           launcher.style.background = "var(--lime)";
           launcher.style.color = "var(--ink)";
           launcher.style.borderRadius = "8px";
@@ -389,11 +389,18 @@ const faqSchema = {
           wrapper.style.position = "static";
           mount.append(wrapper);
           section.hidden = false;
+          return true;
+        };
+        const observer = new MutationObserver(() => {
+          mountLauncher();
         });
         observer.observe(document.body, { childList: true });
-        const stop = () => observer.disconnect();
+        const stop = () => {
+          mountLauncher();
+          observer.disconnect();
+        };
         script.addEventListener("load", stop, { once: true });
-        script.addEventListener("error", stop, { once: true });
+        script.addEventListener("error", () => observer.disconnect(), { once: true });
       }
 
       const copyButton = document.querySelector<HTMLButtonElement>("#copy-embed");

@@ -891,23 +891,38 @@ test("the launcher matches the landing before the iframe can send its saved styl
     const path = new URL(route.request().url()).pathname;
     await route.fulfill({ response: await page.request.get(local + path) });
   });
+  const appearance = {
+    button_label_en: "Share feedback",
+    button_label_es: null,
+    button_background_color: "#ffffff",
+    button_text_color: "#000000",
+    button_radius: "16",
+    button_position: "bottom-right",
+    panel_background_color: null,
+    panel_text_color: null,
+    panel_accent_color: null,
+    panel_width: null,
+  };
   await page.route(`${app}/feedback-loader.js`, (route) =>
     route.fulfill({ contentType: "text/javascript", body: loader }),
   );
+  await page.route(`${app}/api/widget-config/1`, async (route) => {
+    await frameGate;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      headers: { "access-control-allow-origin": landing },
+      body: JSON.stringify({ appearance }),
+    });
+  });
+  await page.route(`${app}/api/widget-presence/1`, (route) =>
+    route.fulfill({
+      status: 204,
+      headers: { "access-control-allow-origin": landing },
+    }),
+  );
   await page.route(`${app}/embed/1?**`, async (route) => {
     await frameGate;
-    const appearance = {
-      button_label_en: "Share feedback",
-      button_label_es: null,
-      button_background_color: "#ffffff",
-      button_text_color: "#000000",
-      button_radius: "16",
-      button_position: "bottom-right",
-      panel_background_color: null,
-      panel_text_color: null,
-      panel_accent_color: null,
-      panel_width: null,
-    };
     await route.fulfill({
       contentType: "text/html",
       body: `<script>parent.postMessage({type:"feedback:appearance", appearance:${JSON.stringify(
