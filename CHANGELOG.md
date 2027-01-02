@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.1](https://github.com/dallay/feedback/compare/v0.18.0...v0.18.1) (2027-01-02)
+
+
+### Chores
+
+* **deploy:** promote Margindrop v0.18.0 ([#278](https://github.com/dallay/feedback/issues/278)) ([335ca87](https://github.com/dallay/feedback/commit/335ca87aa271311b47d7b9be0c50cb5c7b45dd9c))
+
 ## [0.18.0](https://github.com/dallay/feedback/compare/v0.17.2...v0.18.0) (2027-01-01)
 
 
