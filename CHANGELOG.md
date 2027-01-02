@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.18.0](https://github.com/dallay/feedback/compare/v0.17.2...v0.18.0) (2027-01-01)
+
+
+### Features
+
+* **a11y:** wire field aria-describedby via provide/inject context ([#267](https://github.com/dallay/feedback/issues/267)) ([f567c75](https://github.com/dallay/feedback/commit/f567c759ea9069f06903a9b1add5cb1e1b349867))
+* **feedback:** add synchronous CSV and JSON export ([#273](https://github.com/dallay/feedback/issues/273)) ([dd9bc79](https://github.com/dallay/feedback/commit/dd9bc79b7affffbdc60a15e5aa71d4575f17cd3f))
+* **triage:** add prefilled GitHub and Linear issue launcher ([#274](https://github.com/dallay/feedback/issues/274)) ([296de25](https://github.com/dallay/feedback/commit/296de253f8440d67174eef0a59fcd57617ab6e8a))
+
+
+### Bug Fixes
+
+* **test:** unify frontend test and coverage globs ([#262](https://github.com/dallay/feedback/issues/262)) ([a17bf8c](https://github.com/dallay/feedback/commit/a17bf8cd310bebd39359f6a8d6c7f497f4bbd952))
+* **triage:** make duplicate picker combobox accessible ([#268](https://github.com/dallay/feedback/issues/268)) ([e378681](https://github.com/dallay/feedback/commit/e378681ea9fb1d716be011af55fd812f8d3eaaa8))
+* **ui:** recalibrate contrast tokens and shared focus rings ([#266](https://github.com/dallay/feedback/issues/266)) ([a07f841](https://github.com/dallay/feedback/commit/a07f8411706471465f4caa1b017877ab232c12d9))
+
+
+### Performance
+
+* **attachments:** batch outbox enqueue and async deletion draining ([#270](https://github.com/dallay/feedback/issues/270)) ([703aab3](https://github.com/dallay/feedback/commit/703aab3dc22654e111372c7a77e2b3991f60b254))
+* **feedback:** add pg_trgm GIN indexes and use NOT EXISTS ([#271](https://github.com/dallay/feedback/issues/271)) ([e7b3a30](https://github.com/dallay/feedback/commit/e7b3a308f30dafecb9e7df27080e4297353c6127))
+* **widget:** replace UI wrappers with native controls and dedicated build ([#269](https://github.com/dallay/feedback/issues/269)) ([bdd4e7c](https://github.com/dallay/feedback/commit/bdd4e7c2172e501dc8d4d921df313e02bb594f50))
+* **workspaces:** index workspace columns and split conflict checks ([#272](https://github.com/dallay/feedback/issues/272)) ([57a5132](https://github.com/dallay/feedback/commit/57a51328ed067793ba41093386a398e66dbfdde3))
+
+
+### Code Refactoring
+
+* **feedback:** extract shared status, category, and filter helpers ([#264](https://github.com/dallay/feedback/issues/264)) ([9b32273](https://github.com/dallay/feedback/commit/9b32273dafcea8c7d52a20304ab3cc2baf9c2639))
+* remove unused laravel-rust starter stubs and modules ([#265](https://github.com/dallay/feedback/issues/265)) ([cf2d0f5](https://github.com/dallay/feedback/commit/cf2d0f524b04c7237a6051bf234492c07a3ef6e1))
+
+
+### Continuous Integration
+
+* **release-please:** scope GitHub App token permissions ([#261](https://github.com/dallay/feedback/issues/261)) ([01ad595](https://github.com/dallay/feedback/commit/01ad5957a32f41d421f78174f518a9fee9cfcdc3))
+
+
+### Tests
+
+* **e2e:** stabilize playwright waits and split monolithic specs ([#276](https://github.com/dallay/feedback/issues/276)) ([ac6f420](https://github.com/dallay/feedback/commit/ac6f420a746701b70629ee86390a2736c734a98f))
+
+
+### Chores
+
+* **deploy:** promote Margindrop v0.17.2 ([#260](https://github.com/dallay/feedback/issues/260)) ([b89fcce](https://github.com/dallay/feedback/commit/b89fcce0df52df1293bd70662e8cffefc55dab33))
+* **deps:** update codecov/codecov-action digest to 84b9289 ([#254](https://github.com/dallay/feedback/issues/254)) ([95f6776](https://github.com/dallay/feedback/commit/95f6776f21377b15a8f1142aa87ebe21ad46d5ec))
+
 ## [0.17.2](https://github.com/dallay/feedback/compare/v0.17.1...v0.17.2) (2026-12-31)
 
 
