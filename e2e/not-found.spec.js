@@ -1,10 +1,16 @@
 import { expect, test } from '@playwright/test';
 
 test('unknown root app routes return a 404 fallback response', async ({ page }) => {
-    // Step 1: Request an unknown route that falls through to the web.rs 404 fallback handler.
-    const response = await page.goto('/does-not-exist-root-route-e2e');
+    let responseStatus;
 
-    // Step 2: Verify the server responds with HTTP 404 and does not render the owner app shell.
-    expect(response?.status()).toBe(404);
-    await expect(page.getByRole('button', { name: 'Sign in' })).toHaveCount(0);
+    await test.step('Request an unknown route that falls through to the 404 fallback handler', async () => {
+        const response = await page.goto('/does-not-exist-root-route-e2e');
+        responseStatus = response?.status();
+    });
+
+    await test.step('Verify the server responds with HTTP 404 and does not render the owner app shell', async () => {
+        expect(responseStatus).toBe(404);
+        await expect(page).toHaveURL(/\/does-not-exist-root-route-e2e$/);
+        await expect(page.getByRole('button', { name: 'Sign in' })).toHaveCount(0);
+    });
 });

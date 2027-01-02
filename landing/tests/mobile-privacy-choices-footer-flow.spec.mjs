@@ -8,9 +8,10 @@ test("mobile privacy choices and settings stay in the footer flow", async ({
   await page.goto("/");
 
   const choices = page.locator("#analytics-consent");
-  if ((await choices.count()) === 0) {
-    test.skip(true, "This build has no Ahrefs key configured.");
-  }
+  test.skip(
+    (await choices.count()) === 0,
+    "This build has no Ahrefs key configured.",
+  );
 
   // Step 2: Verify consent choices stay statically positioned inside the footer and focusable.
   await expect(choices).toBeVisible();

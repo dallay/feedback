@@ -2,7 +2,7 @@ import { expect, test } from './owner-auth.js';
 import { assertLocalizedWidgetErrorMapping } from './widget-host.js';
 
 test('maps structured errors, preserves inputs, counts characters, and confirms submission in es', async ({ page }) => {
-    // Verify Spanish structured error mapping, draft preservation, live counter, and confirmation reset.
+    // Step 1: Verify Spanish structured error mapping, draft preservation, live counter, and confirmation reset.
     const widget = await assertLocalizedWidgetErrorMapping(page, {
         locale: 'es',
         toggleName: 'Compartir comentarios',

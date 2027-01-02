@@ -227,7 +227,7 @@ jobs:
               run: |
                   token="$(cargo run --quiet -- ci:seed-invitation)"
                   printf '::add-mask::%s\n' "$token"
-                  E2E_INVITATION_TOKEN="$token" pnpm run test:e2e e2e/invitations.spec.js
+                  E2E_INVITATION_TOKEN="$token" pnpm run test:e2e e2e/invitations.spec.js e2e/invitation-malformed-token.spec.js e2e/invitation-reused-token.spec.js
 
             - name: Exercise multi-member workspace settings actions
               env:

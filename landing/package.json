@@ -9,6 +9,7 @@
     "preview": "astro preview",
     "check": "astro check",
     "lint": "biome ci --error-on-warnings .",
+    "lint:e2e": "eslint --config eslint.playwright.config.mjs tests playwright.config.mjs",
     "test:a11y": "playwright test",
     "test:lighthouse": "lhci autorun"
   },
@@ -22,6 +23,8 @@
     "@biomejs/biome": "2.6.11",
     "@lhci/cli": "0.17.0",
     "@playwright/test": "1.66.0",
+    "eslint": "10.17.0",
+    "eslint-plugin-playwright": "2.12.3",
     "typescript": "6.0.3"
   },
   "engines": {

@@ -13,9 +13,10 @@ test("configured analytics waits for consent and respects rejection", async ({
   await page.goto("/");
 
   const privacyChoices = page.locator("#analytics-consent");
-  if ((await privacyChoices.count()) === 0) {
-    test.skip(true, "This build has no Ahrefs key configured.");
-  }
+  test.skip(
+    (await privacyChoices.count()) === 0,
+    "This build has no Ahrefs key configured.",
+  );
 
   // Step 2: Verify analytics stays unloaded before consent and after rejecting.
   await expect(privacyChoices).toBeVisible();
