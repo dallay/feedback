@@ -3,10 +3,8 @@ name: Landing
 on:
   pull_request:
     branches: [main]
-    paths:
-      - "landing/**"
-      - "assets/fonts/**"
-      - ".github/workflows/landing.yml"
+  merge_group:
+    types: [checks_requested]
   push:
     branches: [main]
     paths:
@@ -18,9 +16,52 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: landing-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
+  changes:
+    name: Detect landing changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      landing: ${{ steps.detect.outputs.landing }}
+    steps:
+      - name: Check out source
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Detect landing path changes
+        id: detect
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_COMMIT: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "push" || "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            printf 'landing=true\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ "$BASE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          if ! git cat-file -e "$BASE_COMMIT^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$BASE_COMMIT"
+          fi
+          changed_files="$(git diff --name-only --no-renames "$BASE_COMMIT" HEAD -- landing assets/fonts .github/workflows/landing.yml)"
+          if [[ -n "$changed_files" ]]; then
+            printf 'Landing-related files changed:\n%s\n' "$changed_files"
+            printf 'landing=true\n' >> "$GITHUB_OUTPUT"
+          else
+            echo "No landing-related files changed."
+            printf 'landing=false\n' >> "$GITHUB_OUTPUT"
+          fi
+
   verify:
     name: Astro checks
+    needs: changes
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || needs.changes.outputs.landing == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -112,9 +153,40 @@ jobs:
           pnpm run build
           pnpm exec playwright test --grep='sample is keyboard-operable|configured analytics waits|automated WCAG'
 
+  landing-gate:
+    name: Landing checks gate
+    if: always()
+    needs: [changes, verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Evaluate landing checks
+        shell: bash
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          LANDING_CHANGED: ${{ needs.changes.outputs.landing }}
+          VERIFY_RESULT: ${{ needs.verify.result }}
+        run: |
+          set -euo pipefail
+          if [[ "$CHANGES_RESULT" != "success" ]]; then
+            echo "Path detection job did not succeed (result: ${CHANGES_RESULT})." >&2
+            exit 1
+          fi
+          if [[ "$VERIFY_RESULT" == "success" ]]; then
+            echo "Astro checks succeeded."
+            exit 0
+          fi
+          if [[ "$LANDING_CHANGED" == "false" && "$VERIFY_RESULT" == "skipped" ]]; then
+            echo "No landing paths changed; Astro checks skipped."
+            exit 0
+          fi
+          echo "Astro checks did not pass (landing_changed=${LANDING_CHANGED}, verify_result=${VERIFY_RESULT})." >&2
+          exit 1
+
   deploy:
     name: Cloudflare Pages production
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.LANDING_PAGES_PROJECT != ''
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.LANDING_PAGES_PROJECT != ''
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 10
