@@ -1,4 +1,7 @@
-use laravel::testing::MakesHttpRequests;
+use app::models::ProjectOrigin;
+use laravel::http::Method;
+use laravel::model::create;
+use laravel::testing::prelude::*;
 
 use sha2::{Digest, Sha256};
 
@@ -45,4 +48,83 @@ async fn scrape_requires_a_token_and_exports_only_bounded_labels() {
         .assert_dont_see("private-value")
         .assert_dont_see("private-path-id-123")
         .assert_dont_see(TOKEN);
+}
+
+fn configured() -> Application {
+    app::testing::configure()
+        .with_env(DIGEST_ENV, hex::encode(Sha256::digest(TOKEN)))
+        .create()
+}
+
+#[laravel::test(app = configured)]
+async fn widget_origin_denials_keep_the_same_response_and_bounded_metric_labels(
+    app: Application,
+) -> laravel::Result<()> {
+    let project = app::testing::legacy_project().await?;
+    create!(ProjectOrigin {
+        project_id: project.id,
+        origin: "https://synthetic-allowed.example",
+    })
+    .await?;
+
+    for path in [
+        format!("/api/widget-presence/{}", project.id),
+        format!("/api/feedback/{}", project.id),
+    ] {
+        app.post(&path)
+            .await
+            .assert_status(403)
+            .assert_json(json!({ "error": "Origin not allowed." }))
+            .assert_header_missing("access-control-allow-origin");
+        app.post(&path)
+            .header("origin", "https://synthetic-unregistered.example")
+            .await
+            .assert_status(403)
+            .assert_json(json!({ "error": "Origin not allowed." }))
+            .assert_header_missing("access-control-allow-origin");
+    }
+
+    app.post("/api/widget-presence/invalid-synthetic-locator")
+        .await
+        .assert_status(403)
+        .assert_json(json!({ "error": "Origin not allowed." }))
+        .assert_header_missing("access-control-allow-origin");
+    app.post("/api/widget-presence/987654321")
+        .header("origin", "https://synthetic-allowed.example")
+        .await
+        .assert_status(403)
+        .assert_json(json!({ "error": "Origin not allowed." }))
+        .assert_header_missing("access-control-allow-origin");
+    let presence = format!("/api/widget-presence/{}", project.id);
+    app.request(Method::OPTIONS, &presence)
+        .header("origin", "https://synthetic-allowed.example")
+        .header("access-control-request-method", "GET")
+        .await
+        .assert_status(403)
+        .assert_json(json!({ "error": "Preflight request not allowed." }))
+        .assert_header_missing("access-control-allow-origin");
+    app.post(&presence)
+        .header("origin", "https://synthetic-allowed.example")
+        .await
+        .assert_no_content()
+        .assert_header("access-control-allow-origin", "https://synthetic-allowed.example");
+
+    app.get("/metrics")
+        .header("authorization", format!("Bearer {TOKEN}"))
+        .await
+        .assert_ok()
+        .assert_see(r#"margindrop_widget_origin_denials_total{reason="missing_origin",route="widget_presence"} 1"#)
+        .assert_see(r#"margindrop_widget_origin_denials_total{reason="scope_not_resolved",route="widget_presence"} 2"#)
+        .assert_see(
+            r#"margindrop_widget_origin_denials_total{reason="invalid_project_locator",route="widget_presence"} 1"#,
+        )
+        .assert_see(r#"margindrop_widget_origin_denials_total{reason="invalid_preflight",route="widget_presence"} 1"#)
+        .assert_see(r#"margindrop_widget_origin_denials_total{reason="missing_origin",route="widget_submit"} 1"#)
+        .assert_see(r#"margindrop_widget_origin_denials_total{reason="scope_not_resolved",route="widget_submit"} 1"#)
+        .assert_dont_see("987654321")
+        .assert_dont_see("invalid-synthetic-locator")
+        .assert_dont_see("synthetic-unregistered.example")
+        .assert_dont_see("synthetic-allowed.example")
+        .assert_dont_see(TOKEN);
+    Ok(())
 }

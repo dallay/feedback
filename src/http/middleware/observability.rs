@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use laravel::config::Section;
 use laravel::http::{Method, Middleware, Next, Request, Response, StatusCode};
-use prometheus::{Encoder, HistogramOpts, HistogramVec, Registry, TextEncoder};
+use prometheus::{Encoder, HistogramOpts, HistogramVec, IntCounterVec, Registry, TextEncoder};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
@@ -16,6 +16,35 @@ pub(crate) struct HttpMetrics {
     token_digest: [u8; 32],
     registry: Registry,
     duration: HistogramVec,
+    widget_origin_denials: WidgetOriginDenials,
+}
+
+#[derive(Clone)]
+struct WidgetOriginDenials(IntCounterVec);
+
+pub(super) enum WidgetOriginDenial {
+    InvalidProjectLocator,
+    MissingOrigin,
+    ScopeNotResolved,
+    InvalidPreflight,
+}
+
+pub(super) fn record_widget_origin_denial(request: &Request, reason: WidgetOriginDenial) {
+    let Some(counters) = request.extension::<WidgetOriginDenials>() else {
+        return;
+    };
+    let reason = match reason {
+        WidgetOriginDenial::InvalidProjectLocator => "invalid_project_locator",
+        WidgetOriginDenial::MissingOrigin => "missing_origin",
+        // The authorization query intentionally cannot distinguish an unknown or inactive
+        // project from an origin that is not registered. Do not query again to infer it.
+        WidgetOriginDenial::ScopeNotResolved => "scope_not_resolved",
+        WidgetOriginDenial::InvalidPreflight => "invalid_preflight",
+    };
+    counters
+        .0
+        .with_label_values(&[route_group(request.path()), reason])
+        .inc();
 }
 
 impl HttpMetrics {
@@ -46,10 +75,22 @@ impl HttpMetrics {
         registry
             .register(Box::new(duration.clone()))
             .expect("first metric registration is unique");
+        let widget_origin_denials = IntCounterVec::new(
+            prometheus::Opts::new(
+                "margindrop_widget_origin_denials_total",
+                "Widget requests rejected by the origin guard, grouped by bounded route and reason.",
+            ),
+            &["route", "reason"],
+        )
+        .expect("static metric definition is valid");
+        registry
+            .register(Box::new(widget_origin_denials.clone()))
+            .expect("first metric registration is unique");
         Some(Self {
             token_digest,
             registry,
             duration,
+            widget_origin_denials: WidgetOriginDenials(widget_origin_denials),
         })
     }
 
@@ -76,7 +117,7 @@ impl HttpMetrics {
 }
 
 impl Middleware for HttpMetrics {
-    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+    async fn handle(&self, mut request: Request, next: Next) -> laravel::Result<Response> {
         if request.path() == "/metrics" {
             return Ok(self.scrape(&request));
         }
@@ -84,6 +125,9 @@ impl Middleware for HttpMetrics {
             return Ok(next.run(request).await);
         }
         let route = route_group(request.path());
+        if matches!(route, "widget_submit" | "widget_presence") {
+            request.extensions_mut().insert(self.widget_origin_denials.clone());
+        }
         let start = Instant::now();
         let response = next.run(request).await;
         let status_class = match response.status().as_u16() / 100 {
