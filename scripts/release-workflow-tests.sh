@@ -372,3 +372,45 @@ ruby -e 'File.write(ARGV[1], File.read(ARGV[0]).sub("steps.app-token.outputs.tok
   "$release_please_workflow" "$tmp_dir/release-please-bad-handoff.yml"
 assert_failure 'release-please contract rejects changed Release Please token handoff' \
   check_release_please_token_contract "$tmp_dir/release-please-bad-handoff.yml"
+
+ci_workflow="$repo_root/.github/workflows/ci.yml"
+
+check_ci_concurrency_contract() {
+  local workflow_file="${1:-$ci_workflow}"
+  ruby -ryaml -e '
+    workflow = YAML.safe_load_file(ARGV[0], permitted_classes: [], aliases: false)
+    abort("Expected workflow mapping") unless workflow.is_a?(Hash)
+
+    concurrency = workflow["concurrency"]
+    abort("Expected workflow concurrency mapping") unless concurrency.is_a?(Hash)
+
+    expected_concurrency = {
+      "group" => "ci-${{ github.workflow }}-${{ github.event_name == '\''pull_request'\'' && github.ref || github.sha }}",
+      "cancel-in-progress" => "${{ github.event_name == '\''pull_request'\'' }}"
+    }
+    unless concurrency == expected_concurrency
+      abort("Unexpected CI concurrency config: expected #{expected_concurrency.inspect}, got #{concurrency.inspect}")
+    end
+  ' "$workflow_file"
+}
+
+assert_success 'ci workflow scopes non-PR concurrency by commit SHA and cancels only pull_request runs' \
+  check_ci_concurrency_contract
+
+ruby -e '
+  src = File.read(ARGV[0])
+  out = src.sub(/^\s*cancel-in-progress:.*$/, "    cancel-in-progress: true")
+  abort("Expected cancel-in-progress mutation to change workflow") if out == src
+  File.write(ARGV[1], out)
+' "$ci_workflow" "$tmp_dir/ci-cancel-true.yml"
+assert_failure 'ci contract rejects unconditional cancel-in-progress: true' \
+  check_ci_concurrency_contract "$tmp_dir/ci-cancel-true.yml"
+
+ruby -e '
+  src = File.read(ARGV[0])
+  out = src.sub(/^\s*group:.*$/, "    group: ci-${{ github.workflow }}-${{ github.ref }}")
+  abort("Expected group mutation to change workflow") if out == src
+  File.write(ARGV[1], out)
+' "$ci_workflow" "$tmp_dir/ci-ref-only.yml"
+assert_failure 'ci contract rejects ref-only concurrency grouping on push' \
+  check_ci_concurrency_contract "$tmp_dir/ci-ref-only.yml"
