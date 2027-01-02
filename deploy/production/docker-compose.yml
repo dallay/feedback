@@ -1,5 +1,5 @@
 x-application: &application
-    image: ghcr.io/dallay/feedback:0.17.2@sha256:bc8a735a367076fd283a1e1a4033595b9592b9593160bc9457b6bce7cc72148f
+    image: ghcr.io/dallay/feedback:0.18.0@sha256:9529db47e9b084f099143d06920958db29be7e3fb744535efd821fbae97a73f3
     environment: &application_env
         APP_NAME: Margindrop
         APP_ENV: production
