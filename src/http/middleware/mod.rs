@@ -9,6 +9,8 @@ use serde_json::json;
 
 use crate::services::widget_scope::WidgetScope;
 
+use self::observability::{WidgetOriginDenial, record_widget_origin_denial};
+
 pub use handle_inertia_requests::HandleInertiaRequests;
 
 #[derive(Clone, Section)]
@@ -39,18 +41,22 @@ impl Middleware for FeedbackOrigin {
             .next()
             .and_then(|value| value.parse::<u64>().ok());
         let Some(project_id) = project_id else {
+            record_widget_origin_denial(&request, WidgetOriginDenial::InvalidProjectLocator);
             return Ok(Json(json!({ "error": "Origin not allowed." })).with_status(StatusCode::FORBIDDEN));
         };
         let Some(origin) = request.header("origin").map(str::to_owned) else {
+            record_widget_origin_denial(&request, WidgetOriginDenial::MissingOrigin);
             return Ok(Json(json!({ "error": "Origin not allowed." })).with_status(StatusCode::FORBIDDEN));
         };
         let Some(scope) = WidgetScope::resolve(project_id, &origin).await? else {
+            record_widget_origin_denial(&request, WidgetOriginDenial::ScopeNotResolved);
             return Ok(Json(json!({ "error": "Origin not allowed." })).with_status(StatusCode::FORBIDDEN));
         };
         let workspace_id = scope.workspace_id;
 
         if request.method() == Method::OPTIONS {
             if request.header("access-control-request-method") != Some("POST") {
+                record_widget_origin_denial(&request, WidgetOriginDenial::InvalidPreflight);
                 return Ok(
                     Json(json!({ "error": "Preflight request not allowed." })).with_status(StatusCode::FORBIDDEN)
                 );
