@@ -372,3 +372,125 @@ ruby -e 'File.write(ARGV[1], File.read(ARGV[0]).sub("steps.app-token.outputs.tok
   "$release_please_workflow" "$tmp_dir/release-please-bad-handoff.yml"
 assert_failure 'release-please contract rejects changed Release Please token handoff' \
   check_release_please_token_contract "$tmp_dir/release-please-bad-handoff.yml"
+
+release_workflow="$repo_root/.github/workflows/release.yml"
+
+check_release_attestation_contract() {
+  local workflow_file="${1:-$release_workflow}"
+  ruby -ryaml -e '
+    workflow = YAML.safe_load_file(ARGV[0], permitted_classes: [], aliases: false)
+    abort("Expected workflow mapping") unless workflow.is_a?(Hash)
+
+    jobs = workflow["jobs"]
+    abort("Expected jobs mapping") unless jobs.is_a?(Hash)
+
+    expected_names = {
+      "verify-release" => "Verify release tag and CI",
+      "image-smoke" => "Build and smoke-test release image (${{ matrix.arch }})",
+      "assemble-images" => "Validate and assemble both native images",
+      "publish-images" => "Publish image to GHCR and Docker Hub"
+    }
+    expected_names.each do |job_id, display_name|
+      actual_name = jobs.dig(job_id, "name")
+      unless actual_name == display_name
+        abort("Expected #{job_id} display name #{display_name.inspect}, got #{actual_name.inspect}")
+      end
+    end
+
+    publish_job = jobs["publish-images"]
+    expected_publish_perms = { "contents" => "read", "packages" => "write" }
+    unless publish_job["permissions"] == expected_publish_perms
+      abort("Unexpected publish-images permissions: #{publish_job["permissions"].inspect}")
+    end
+
+    attest_job = jobs["attest-images"]
+    abort("Missing attest-images job") unless attest_job.is_a?(Hash)
+
+    unless attest_job["needs"] == ["verify-release", "publish-images"]
+      abort("Unexpected attest-images needs: #{attest_job["needs"].inspect}")
+    end
+
+    attest_if = attest_job["if"].to_s
+    %w[workflow_dispatch refs/heads/main needs.publish-images.result].each do |token|
+      abort("Expected attest-images if to check #{token}: #{attest_if.inspect}") unless attest_if.include?(token)
+    end
+
+    expected_attest_perms = {
+      "contents" => "read",
+      "id-token" => "write",
+      "attestations" => "write"
+    }
+    unless attest_job["permissions"] == expected_attest_perms
+      abort("Unexpected attest-images permissions: #{attest_job["permissions"].inspect}")
+    end
+
+    if attest_job.inspect.include?("DOCKERHUB_TOKEN")
+      abort("attest-images must not reference DOCKERHUB_TOKEN")
+    end
+
+    steps = attest_job["steps"]
+    abort("Expected attest-images steps array") unless steps.is_a?(Array)
+
+    steps.each do |step|
+      if step["if"].to_s.include?("secrets.")
+        abort("Step if must not directly reference secrets: #{step["if"].inspect}")
+      end
+    end
+
+    attest_steps = steps.select { |s| s.is_a?(Hash) && s["uses"].to_s.start_with?("actions/attest-build-provenance@") }
+    abort("Expected 2 attest-build-provenance steps, got #{attest_steps.length}") unless attest_steps.length == 2
+
+    sha_pattern = /\Aactions\/attest-build-provenance@[0-9a-f]{40}\z/
+    attest_steps.each do |step|
+      unless sha_pattern.match?(step["uses"].to_s)
+        abort("Expected 40-char SHA pin on #{step["uses"].inspect}")
+      end
+      digest = step.dig("with", "subject-digest")
+      unless digest == "${{ needs.publish-images.outputs.digest }}"
+        abort("Unexpected subject-digest: #{digest.inspect}")
+      end
+    end
+
+    ghcr_step = attest_steps.find { |s| s.dig("with", "subject-name") == "ghcr.io/${{ github.repository }}" }
+    abort("Missing GHCR attestation step") if ghcr_step.nil?
+
+    dockerhub_step = attest_steps.find { |s| s.dig("with", "subject-name") == "docker.io/${{ secrets.DOCKERHUB_USERNAME }}/feedback" }
+    abort("Missing Docker Hub attestation step") if dockerhub_step.nil?
+    abort("Docker Hub attestation step must be gated when DOCKERHUB_USERNAME is configured") if dockerhub_step["if"].to_s.empty?
+
+    %w[update-latest propose-production-promotion].each do |downstream|
+      job = jobs[downstream]
+      abort("Missing #{downstream} job") unless job.is_a?(Hash)
+      needs = Array(job["needs"])
+      abort("#{downstream} must depend on attest-images") unless needs.include?("attest-images")
+      unless job["if"].to_s.include?("needs.attest-images.result == '\''success'\''")
+        abort("#{downstream} must require attest-images to succeed: #{job["if"].inspect}")
+      end
+    end
+
+    summary_job = jobs["release-summary"]
+    abort("release-summary must depend on attest-images") unless Array(summary_job["needs"]).include?("attest-images")
+    summary_env = summary_job["steps"].first["env"]
+    unless summary_env["ATTEST_RESULT"] == "${{ needs.attest-images.result }}"
+      abort("release-summary must expose ATTEST_RESULT from needs.attest-images.result")
+    end
+  ' "$workflow_file"
+}
+
+assert_success 'release workflow isolates post-publish attestation with least privilege and gates promotion' \
+  check_release_attestation_contract
+
+ruby -e 'File.write(ARGV[1], File.read(ARGV[0]).sub(/(attestations: write\n)/, "\\1            packages: write\n"))' \
+  "$release_workflow" "$tmp_dir/release-attest-extra-perm.yml"
+assert_failure 'release attestation contract rejects packages: write on attest-images' \
+  check_release_attestation_contract "$tmp_dir/release-attest-extra-perm.yml"
+
+ruby -e 'File.write(ARGV[1], File.read(ARGV[0]).sub(/(packages: write\n)/, "\\1            id-token: write\n"))' \
+  "$release_workflow" "$tmp_dir/release-publish-extra-perm.yml"
+assert_failure 'release attestation contract rejects id-token: write on publish-images' \
+  check_release_attestation_contract "$tmp_dir/release-publish-extra-perm.yml"
+
+ruby -e 'File.write(ARGV[1], File.read(ARGV[0]).sub(/actions\/attest-build-provenance@[0-9a-f]{40}/, "actions/attest-build-provenance@v4"))' \
+  "$release_workflow" "$tmp_dir/release-unpinned-attest.yml"
+assert_failure 'release attestation contract rejects unpinned attest-build-provenance action' \
+  check_release_attestation_contract "$tmp_dir/release-unpinned-attest.yml"

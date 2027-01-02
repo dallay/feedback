@@ -355,12 +355,53 @@ jobs:
                     exit 1
                   fi
 
-    update-latest:
-        name: Update latest tag for newest stable release
+    attest-images:
+        name: Attest published release images
         needs: [verify-release, publish-images]
         if: >-
+            github.event_name == 'workflow_dispatch' &&
             github.ref == 'refs/heads/main' &&
             needs.publish-images.result == 'success'
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        permissions:
+            contents: read
+            id-token: write
+            attestations: write
+        steps:
+            - name: Attest GHCR image provenance
+              uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+              with:
+                  subject-name: ghcr.io/${{ github.repository }}
+                  subject-digest: ${{ needs.publish-images.outputs.digest }}
+
+            - name: Check Docker Hub attestation target
+              id: dockerhub-target
+              shell: bash
+              env:
+                  DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+              run: |
+                  set -euo pipefail
+                  if [[ -n "$DOCKERHUB_USERNAME" ]]; then
+                    printf 'configured=true\n' >> "$GITHUB_OUTPUT"
+                  else
+                    printf 'configured=false\n' >> "$GITHUB_OUTPUT"
+                  fi
+
+            - name: Attest Docker Hub image provenance
+              if: steps.dockerhub-target.outputs.configured == 'true'
+              uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+              with:
+                  subject-name: docker.io/${{ secrets.DOCKERHUB_USERNAME }}/feedback
+                  subject-digest: ${{ needs.publish-images.outputs.digest }}
+
+    update-latest:
+        name: Update latest tag for newest stable release
+        needs: [verify-release, publish-images, attest-images]
+        if: >-
+            github.ref == 'refs/heads/main' &&
+            needs.publish-images.result == 'success' &&
+            needs.attest-images.result == 'success'
         runs-on: ubuntu-latest
         concurrency:
             group: release-latest-${{ github.repository }}
@@ -498,12 +539,13 @@ jobs:
 
     propose-production-promotion:
         name: Open production promotion PR
-        needs: [verify-release, publish-images]
+        needs: [verify-release, publish-images, attest-images]
         if: >-
             github.repository == 'dallay/feedback' &&
             github.ref == 'refs/heads/main' &&
             needs.publish-images.result == 'success' &&
-            needs.publish-images.outputs.ghcr_result == 'success'
+            needs.publish-images.outputs.ghcr_result == 'success' &&
+            needs.attest-images.result == 'success'
         runs-on: ubuntu-latest
         timeout-minutes: 10
         permissions:
@@ -538,7 +580,7 @@ jobs:
 
     release-summary:
         name: Release summary
-        needs: [verify-release, image-smoke, assemble-images, publish-images, update-latest, propose-production-promotion]
+        needs: [verify-release, image-smoke, assemble-images, publish-images, attest-images, update-latest, propose-production-promotion]
         if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         runs-on: ubuntu-latest
         steps:
@@ -551,6 +593,7 @@ jobs:
                   PUBLISH_RESULT: ${{ needs.publish-images.result }}
                   VERSION_GHCR_RESULT: ${{ needs.publish-images.outputs.ghcr_result }}
                   VERSION_DOCKERHUB_RESULT: ${{ needs.publish-images.outputs.dockerhub_result }}
+                  ATTEST_RESULT: ${{ needs.attest-images.result }}
                   LATEST_RESULT: ${{ needs.update-latest.result }}
                   LATEST_GHCR_RESULT: ${{ needs.update-latest.outputs.ghcr_result }}
                   LATEST_DOCKERHUB_RESULT: ${{ needs.update-latest.outputs.dockerhub_result }}
@@ -570,6 +613,7 @@ jobs:
                       printf '| Version publication job | %s |\n' "$PUBLISH_RESULT"
                       printf '| GHCR version | %s |\n' "${VERSION_GHCR_RESULT:-not verified}"
                       printf '| Docker Hub version | %s |\n' "${VERSION_DOCKERHUB_RESULT:-not verified}"
+                      printf '| Provenance attestation job | %s |\n' "${ATTEST_RESULT:-not verified}"
                       printf '| Latest update job | %s |\n' "${LATEST_RESULT:-not verified}"
                       printf '| GHCR latest | %s |\n' "${LATEST_GHCR_RESULT:-not verified}"
                       printf '| Production promotion | %s |\n' "$PROMOTION_RESULT"
